@@ -1,0 +1,2249 @@
+name: Build TunUnityFS Native IPA (Shader · Tệp · Avatar · Cài đặt)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Original assetindexer File in Repo
+        run: |
+          FOUND_FILE=$(find . -maxdepth 1 -type f -name "assetindexer*" | head -n 1 | sed 's|^\./||')
+          if [ -z "$FOUND_FILE" ]; then
+            echo "::error::Không tìm thấy tệp gốc bắt đầu bằng 'assetindexer' ở thư mục gốc repo!"
+            exit 1
+          fi
+
+          SIZE=$(wc -c < "$FOUND_FILE" | tr -d ' ')
+          HEADER=$(head -c 7 "$FOUND_FILE" | tr -d '\0')
+          echo "Đã tìm thấy: $FOUND_FILE (${SIZE} bytes, Header: $HEADER)"
+
+          if [ "$HEADER" != "UnityFS" ]; then
+            echo "::error::Tệp $FOUND_FILE không có chữ ký UnityFS hợp lệ (Header: $HEADER)!"
+            exit 1
+          fi
+
+          cp -f "$FOUND_FILE" "$RUNNER_TEMP/assetindexer_bundled"
+          printf "%s" "$FOUND_FILE" > "$RUNNER_TEMP/assetindexer_orig_name"
+
+      - name: Install XcodeGen & ldid
+        run: |
+          brew install xcodegen
+          brew install ldid || true
+
+      - name: Generate Native SwiftUI + SceneKit 3D Project (4 Tabs)
+        run: |
+          rm -rf *.xcodeproj *.xcworkspace BuildSrc AppSrc AppResources
+          find . -maxdepth 3 -name "*.swift" -delete
+          mkdir -p BuildSrc
+
+          ORIG_NAME=$(cat "$RUNNER_TEMP/assetindexer_orig_name")
+
+          cat << EOF > BuildSrc/BundledInfo.swift
+          enum BundledInfo {
+              static let defaultFileName = "$ORIG_NAME"
+          }
+          EOF
+
+          # 1. Core UnityFS Avatar & Shader Binary Engine
+          cat << 'EOF' > BuildSrc/UnityFSEngine.swift
+          import Foundation
+          import CryptoKit
+
+          enum AimPreset: Int, CaseIterable, Identifiable {
+              case diTat = 1
+              case aimDrag = 2
+              case aimR8 = 3
+              case aimLock = 4
+              case aimHead = 5
+              case aimCanCheck = 6
+              case aimCustom = 7
+
+              var id: Int { rawValue }
+              var code: String { String(format: "%02d", rawValue) }
+
+              var title: String {
+                  switch self {
+                  case .diTat: return "1 · DỊ TẬT"
+                  case .aimDrag: return "2 · AIMDRAG"
+                  case .aimR8: return "3 · AIM R8"
+                  case .aimLock: return "4 · AIMLOCK"
+                  case .aimHead: return "5 · AIMHEAD"
+                  case .aimCanCheck: return "6 · AIM CÂN CHECK"
+                  case .aimCustom: return "7 · AIM TUỲ CHỈNH"
+                  }
+              }
+
+              var subtitle: String {
+                  switch self {
+                  case .diTat: return "Tráo bone_Hips ⇄ bone_Neck + ghi Float32"
+                  case .aimDrag: return "Đầu dài hơn, dễ bắn tầm xa & vuốt đỉnh đầu"
+                  case .aimR8: return "Tâm kéo từ cổ lên đầu mượt chuẩn R8"
+                  case .aimLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
+                  case .aimHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
+                  case .aimCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
+                  case .aimCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
+                  }
+              }
+
+              var defaults: (px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float) {
+                  switch self {
+                  case .diTat: return (-0.28, 0.0, 0.0, 1.48, 1.52, 1.48)
+                  case .aimDrag: return (-0.31, 0.0, -0.01, 1.56, 1.56, 1.56)
+                  case .aimR8: return (-0.385, -0.075, 0.0, 1.50, 1.50, 1.50)
+                  case .aimLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
+                  case .aimHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
+                  case .aimCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
+                  case .aimCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
+                  }
+              }
+          }
+
+          enum ShaderModMode: Int, CaseIterable, Identifiable {
+              case xrayWall = 1
+              case chamsGlow = 2
+              case antiFogBright = 3
+              case customShader = 4
+
+              var id: Int { rawValue }
+
+              var title: String {
+                  switch self {
+                  case .xrayWall: return "XRay Xuyên Tường"
+                  case .chamsGlow: return "Chams Nổi Bật Địch"
+                  case .antiFogBright: return "Xoá Sương & Sáng Map"
+                  case .customShader: return "Tuỳ Chỉnh Tham Số"
+                  }
+              }
+
+              var subtitle: String {
+                  switch self {
+                  case .xrayWall: return "Vá ZTest/RenderQueue an toàn không crash UnityFS"
+                  case .chamsGlow: return "Tăng cường độ phát sáng & viền nhân vật"
+                  case .antiFogBright: return "Loại bỏ hiệu ứng sương mù, tăng tầm nhìn xa"
+                  case .customShader: return "Chỉnh tay giá trị Float32 & từ khoá Shader"
+                  }
+              }
+          }
+
+          struct CustomAimProfile: Identifiable, Codable {
+              var id = UUID()
+              var name: String
+              var posX: Float
+              var posY: Float
+              var posZ: Float
+              var scaleX: Float
+              var scaleY: Float
+              var scaleZ: Float
+              var atena: Bool
+              var handPillar: Bool
+              var armLength: Float
+              var armThickness: Float
+              var bodyMultiplier: Float
+              var hitboxMultiplier: Float
+          }
+
+          struct BoneDetailItem: Identifiable {
+              let id = UUID()
+              let name: String
+              let rigGroup: String
+              let nameOffset: Int
+              let posOffset: Int
+              let scaleOffset: Int
+              let pos: (x: Float, y: Float, z: Float)
+              let scale: (x: Float, y: Float, z: Float)
+          }
+
+          struct ShaderTokenHit: Identifiable {
+              let id = UUID()
+              let offset: Int
+              let token: String
+          }
+
+          struct PatchChangeRow: Identifiable {
+              let id = UUID()
+              let offset: String
+              let field: String
+              let beforeVal: String
+              let afterVal: String
+          }
+
+          struct BundleMetadata {
+              let fileName: String
+              let fileSize: Int
+              let isUnityFS: Bool
+              let formatVersion: UInt32
+              let unityRevision: String
+              let sha1Base64: String
+              let buildEdition: String
+              let boneCountFound: Int
+              let shaderHitCount: Int
+              let isBundledDefault: Bool
+          }
+
+          struct PatchResult {
+              let outputData: Data
+              let fileName: String
+              let changedBytesCount: Int
+              let changes: [PatchChangeRow]
+              let summary: String
+          }
+
+          final class UnityFSEngine {
+              static func loadBundledDefault() -> (data: Data, name: String)? {
+                  if let url = Bundle.main.url(forResource: "assetindexer", withExtension: nil),
+                     let data = try? Data(contentsOf: url), !data.isEmpty {
+                      return (data, BundledInfo.defaultFileName)
+                  }
+                  return nil
+              }
+
+              static func analyze(data: Data, fileName: String, isBundledDefault: Bool = false) -> BundleMetadata {
+                  let bytes = [UInt8](data)
+                  let isUnityFS = bytes.count >= 8 && String(bytes: bytes[0..<7], encoding: .ascii) == "UnityFS"
+                  var fmt: UInt32 = 0
+                  var rev = "2018.4.12f1"
+
+                  if isUnityFS && bytes.count >= 28 {
+                      fmt = UInt32(bytes[8]) << 24 | UInt32(bytes[9]) << 16 | UInt32(bytes[10]) << 8 | UInt32(bytes[11])
+                      var idx = 12
+                      while idx < bytes.count && bytes[idx] != 0 { idx += 1 }
+                      idx += 1
+                      let revStart = idx
+                      while idx < bytes.count && bytes[idx] != 0 { idx += 1 }
+                      if revStart < idx {
+                          rev = String(bytes: bytes[revStart..<idx], encoding: .ascii) ?? "2018.4.12f1"
+                      }
+                  }
+
+                  let digest = Insecure.SHA1.hash(data: data)
+                  let sha1Str = Data(digest).base64EncodedString()
+
+                  let edition: String
+                  if data.count == 46096 {
+                      edition = "Free Fire Thường (46,096 B)"
+                  } else if data.count == 46640 {
+                      edition = "Free Fire Max (46,640 B)"
+                  } else {
+                      edition = isUnityFS ? "UnityFS \(rev) (\(data.count) B)" : "Tệp nhị phân (\(data.count) B)"
+                  }
+
+                  let boneHits = inspectBones(in: data).count
+                  let shaderHits = inspectShaderTokens(in: data).count
+
+                  return BundleMetadata(
+                      fileName: fileName,
+                      fileSize: data.count,
+                      isUnityFS: isUnityFS,
+                      formatVersion: fmt,
+                      unityRevision: rev,
+                      sha1Base64: sha1Str,
+                      buildEdition: edition,
+                      boneCountFound: boneHits,
+                      shaderHitCount: shaderHits,
+                      isBundledDefault: isBundledDefault
+                  )
+              }
+
+              static func inspectBones(in data: Data) -> [BoneDetailItem] {
+                  let count = data.count
+                  guard count > 64 else { return [] }
+                  var entries: [BoneDetailItem] = []
+
+                  data.withUnsafeBytes { raw in
+                      guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                      var pos = 44
+                      while pos < count - 4 {
+                          let strLen = Int(Int32(littleEndian: raw.loadUnaligned(fromByteOffset: pos - 4, as: Int32.self)))
+                          if strLen >= 4 && strLen <= 48 && pos + strLen <= count {
+                              var validAscii = true
+                              for k in 0..<strLen {
+                                  let ch = base[pos + k]
+                                  if ch < 32 || ch > 126 {
+                                      validAscii = false
+                                      break
+                                  }
+                              }
+                              if validAscii {
+                                  let slice = Data(bytes: base + pos, count: strLen)
+                                  if let str = String(data: slice, encoding: .ascii),
+                                     (str.hasPrefix("bone_") || str.contains("Arm") || str.contains("Leg") || str.contains("Head") || str.contains("Spine") || str.contains("Hips") || str.hasPrefix("Bip01")) {
+                                      let pOff = pos - 44
+                                      let sOff = pos - 16
+                                      let group = pos < (count / 2) ? "BaseBoneMale" : "BaseBoneFemale"
+                                      entries.append(BoneDetailItem(
+                                          name: str,
+                                          rigGroup: group,
+                                          nameOffset: pos,
+                                          posOffset: pOff,
+                                          scaleOffset: sOff,
+                                          pos: (readFloat32(data, at: pOff), readFloat32(data, at: pOff + 4), readFloat32(data, at: pOff + 8)),
+                                          scale: (readFloat32(data, at: sOff), readFloat32(data, at: sOff + 4), readFloat32(data, at: sOff + 8))
+                                      ))
+                                      pos += strLen
+                                      continue
+                                  }
+                              }
+                          }
+                          pos += 1
+                      }
+                  }
+                  return entries
+              }
+
+              static func inspectShaderTokens(in data: Data) -> [ShaderTokenHit] {
+                  let keywords = ["Shader", "ZTest", "ZWrite", "Cull", "RenderType", "Opaque", "Transparent", "Fog", "_Color", "_Emission", "ShadowCaster"]
+                  var hits: [ShaderTokenHit] = []
+                  let count = data.count
+                  guard count > 16 else { return hits }
+
+                  for kw in keywords {
+                      let pat = Array(kw.utf8)
+                      guard pat.count <= count else { continue }
+                      var i = 0
+                      while i <= count - pat.count {
+                          var match = true
+                          for j in 0..<pat.count {
+                              if data[i + j] != pat[j] {
+                                  match = false
+                                  break
+                              }
+                          }
+                          if match {
+                              hits.append(ShaderTokenHit(offset: i, token: kw))
+                              i += pat.count
+                          } else {
+                              i += 1
+                          }
+                      }
+                  }
+                  return hits.sorted { $0.offset < $1.offset }
+              }
+
+              static func readFloat32(_ data: Data, at offset: Int) -> Float {
+                  guard offset >= 0 && offset + 4 <= data.count else { return 0 }
+                  return data.withUnsafeBytes { raw in
+                      let bits = raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self)
+                      return Float(bitPattern: UInt32(littleEndian: bits))
+                  }
+              }
+
+              static func writeFloat32(_ value: Float, into data: inout Data, at offset: Int) {
+                  guard offset >= 0 && offset + 4 <= data.count else { return }
+                  var le = value.bitPattern.littleEndian
+                  withUnsafeBytes(of: &le) { ptr in
+                      data.replaceSubrange(offset..<(offset + 4), with: ptr)
+                  }
+              }
+
+              static func applyAvatarPatch(
+                  source: Data,
+                  fileName: String,
+                  preset: AimPreset,
+                  posX: Float, posY: Float, posZ: Float,
+                  scaleX: Float, scaleY: Float, scaleZ: Float,
+                  atenaEnabled: Bool,
+                  handPillarEnabled: Bool,
+                  armLength: Float,
+                  armThickness: Float,
+                  bodyMultiplier: Float,
+                  hitboxMultiplier: Float
+              ) -> PatchResult {
+                  var out = source
+                  var rows: [PatchChangeRow] = []
+                  let bones = inspectBones(in: out)
+
+                  if preset == .diTat {
+                      let hipsBytes = Array("bone_Hips".utf8)
+                      let neckBytes = Array("bone_Neck".utf8)
+                      for b in bones {
+                          if b.name == "bone_Hips" && b.nameOffset + 9 <= out.count {
+                              out.replaceSubrange(b.nameOffset..<(b.nameOffset + 9), with: neckBytes)
+                              rows.append(PatchChangeRow(
+                                  offset: String(format: "0x%06X", b.nameOffset),
+                                  field: "Swap xương (\(b.rigGroup))",
+                                  beforeVal: "bone_Hips",
+                                  afterVal: "bone_Neck"
+                              ))
+                          } else if b.name == "bone_Neck" && b.nameOffset + 9 <= out.count {
+                              out.replaceSubrange(b.nameOffset..<(b.nameOffset + 9), with: hipsBytes)
+                              rows.append(PatchChangeRow(
+                                  offset: String(format: "0x%06X", b.nameOffset),
+                                  field: "Swap xương (\(b.rigGroup))",
+                                  beforeVal: "bone_Neck",
+                                  afterVal: "bone_Hips"
+                              ))
+                          }
+                      }
+                  }
+
+                  var headPatched = 0
+                  for b in bones {
+                      let low = b.name.lowercased()
+                      if low == "bone_head" || low.contains("spine_backpack") {
+                          let oldPx = readFloat32(out, at: b.posOffset)
+                          let oldSx = readFloat32(out, at: b.scaleOffset)
+
+                          writeFloat32(posX, into: &out, at: b.posOffset)
+                          writeFloat32(posY, into: &out, at: b.posOffset + 4)
+                          writeFloat32(posZ, into: &out, at: b.posOffset + 8)
+
+                          let signX: Float = oldSx < 0 ? -1.0 : 1.0
+                          writeFloat32(signX * scaleX, into: &out, at: b.scaleOffset)
+                          writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
+                          writeFloat32(scaleZ, into: &out, at: b.scaleOffset + 8)
+
+                          if low.contains("spine_backpack") && b.name.count >= 9 {
+                              var padded = [UInt8](repeating: 0, count: b.name.count)
+                              let headAscii = Array("bone_Head".utf8)
+                              for i in 0..<min(padded.count, headAscii.count) { padded[i] = headAscii[i] }
+                              out.replaceSubrange(b.nameOffset..<(b.nameOffset + b.name.count), with: padded)
+                          }
+
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%06X", b.posOffset),
+                              field: "\(b.name) (\(b.rigGroup))",
+                              beforeVal: String(format: "x:%.2f · sc:%.2f", oldPx, oldSx),
+                              afterVal: String(format: "x:%.2f · sc:(%.2f,%.2f,%.2f)", posX, scaleX, scaleY, scaleZ)
+                          ))
+                          headPatched += 1
+                      }
+                  }
+
+                  if handPillarEnabled {
+                      var armCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if low.contains("arm") || low.contains("hand") {
+                              let curX = readFloat32(out, at: b.scaleOffset)
+                              let curY = readFloat32(out, at: b.scaleOffset + 4)
+                              let curZ = readFloat32(out, at: b.scaleOffset + 8)
+                              let sx: Float = curX < 0 ? -1 : 1
+                              let sy: Float = curY < 0 ? -1 : 1
+                              let sz: Float = curZ < 0 ? -1 : 1
+                              writeFloat32(sx * armLength, into: &out, at: b.scaleOffset)
+                              writeFloat32(sy * armThickness, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(sz * armThickness, into: &out, at: b.scaleOffset + 8)
+                              armCount += 1
+                          }
+                      }
+                      if armCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "ArmRig",
+                              field: "Tay cột (\(armCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Dài %.2f× · Dày %.2f×", armLength, armThickness)
+                          ))
+                      }
+                  }
+
+                  if abs(bodyMultiplier - 1.0) >= 0.01 {
+                      var bodyCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if (low.contains("spine") || low.contains("chest") || low.contains("leg") || low.contains("foot")) && !low.contains("backpack") {
+                              let curX = readFloat32(out, at: b.scaleOffset)
+                              let curY = readFloat32(out, at: b.scaleOffset + 4)
+                              let curZ = readFloat32(out, at: b.scaleOffset + 8)
+                              if abs(curX) > 0.01 && abs(curX) < 10 {
+                                  writeFloat32(curX * bodyMultiplier, into: &out, at: b.scaleOffset)
+                                  writeFloat32(curY * bodyMultiplier, into: &out, at: b.scaleOffset + 4)
+                                  writeFloat32(curZ * bodyMultiplier, into: &out, at: b.scaleOffset + 8)
+                                  bodyCount += 1
+                              }
+                          }
+                      }
+                      if bodyCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "BodyRig",
+                              field: "Tỉ lệ cơ thể (\(bodyCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Nhân ×%.2f", bodyMultiplier)
+                          ))
+                      }
+                  }
+
+                  if abs(hitboxMultiplier - 1.0) >= 0.01 {
+                      let hbVal: Float = 500.0 * hitboxMultiplier
+                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                          let oldV = readFloat32(out, at: addr)
+                          writeFloat32(hbVal, into: &out, at: addr)
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%08X", addr),
+                              field: "AABB Extent Hitbox",
+                              beforeVal: String(format: "%.2f", oldV),
+                              afterVal: String(format: "%.2f (×%.2f)", hbVal, hitboxMultiplier)
+                          ))
+                      }
+                  }
+
+                  if atenaEnabled {
+                      let atenaBytes: [UInt8] = [0x00, 0x00, 0xFA, 0x43]
+                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                          let oldHex = out[addr..<(addr + 4)].map { String(format: "%02X", $0) }.joined(separator: " ")
+                          out.replaceSubrange(addr..<(addr + 4), with: atenaBytes)
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%08X", addr),
+                              field: "Atena m_LocalAABB",
+                              beforeVal: oldHex,
+                              afterVal: "00 00 FA 43"
+                          ))
+                      }
+                  }
+
+                  var changedCount = 0
+                  let limit = min(source.count, out.count)
+                  for i in 0..<limit {
+                      if source[i] != out[i] {
+                          changedCount += 1
+                      }
+                  }
+
+                  let note = "Hoàn tất \(preset.title) · \(headPatched) xương đầu · đổi \(changedCount) byte (\(out.count) B)"
+                  return PatchResult(
+                      outputData: out,
+                      fileName: fileName,
+                      changedBytesCount: changedCount,
+                      changes: rows,
+                      summary: note
+                  )
+              }
+
+              static func applyShaderPatch(
+                  source: Data,
+                  fileName: String,
+                  mode: ShaderModMode,
+                  zTestAlways: Bool,
+                  disableFog: Bool,
+                  glowIntensity: Float,
+                  safePreserveHeader: Bool
+              ) -> PatchResult {
+                  var out = source
+                  var rows: [PatchChangeRow] = []
+                  let tokens = inspectShaderTokens(in: out)
+                  let startGuard = safePreserveHeader ? 64 : 0
+
+                  if zTestAlways {
+                      let target = Array("ZTest LEqual".utf8)
+                      let replacement = Array("ZTest Always".utf8)
+                      var hits = 0
+                      if out.count > target.count {
+                          for i in startGuard...(out.count - target.count) {
+                              if Array(out[i..<(i + target.count)]) == target {
+                                  out.replaceSubrange(i..<(i + target.count), with: replacement)
+                                  hits += 1
+                              }
+                          }
+                      }
+                      if hits > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "ZTest",
+                              field: "XRay Depth Bypass (\(hits) vị trí)",
+                              beforeVal: "ZTest LEqual",
+                              afterVal: "ZTest Always"
+                          ))
+                      }
+                  }
+
+                  if disableFog {
+                      let fogTarget = Array("FOG_LINEAR".utf8)
+                      let fogClear = Array("FOG_OFF___".utf8)
+                      var fogHits = 0
+                      if out.count > fogTarget.count {
+                          for i in startGuard...(out.count - fogTarget.count) {
+                              if Array(out[i..<(i + fogTarget.count)]) == fogTarget {
+                                  out.replaceSubrange(i..<(i + fogTarget.count), with: fogClear)
+                                  fogHits += 1
+                              }
+                          }
+                      }
+                      if fogHits > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "FogPass",
+                              field: "Xoá sương mù (\(fogHits) vị trí)",
+                              beforeVal: "FOG_LINEAR",
+                              afterVal: "FOG_OFF___"
+                          ))
+                      }
+                  }
+
+                  var floatPatched = 0
+                  for hit in tokens where hit.offset >= startGuard {
+                      if hit.token == "_Emission" || hit.token == "_Color" {
+                          let valOffset = hit.offset + hit.token.count + 4
+                          if valOffset + 4 <= out.count {
+                              let oldVal = readFloat32(out, at: valOffset)
+                              if oldVal.isFinite && oldVal >= 0.0 && oldVal <= 10.0 {
+                                  writeFloat32(glowIntensity, into: &out, at: valOffset)
+                                  rows.append(PatchChangeRow(
+                                      offset: String(format: "0x%06X", valOffset),
+                                      field: "\(hit.token) Cường độ",
+                                      beforeVal: String(format: "%.2f", oldVal),
+                                      afterVal: String(format: "%.2f", glowIntensity)
+                                  ))
+                                  floatPatched += 1
+                              }
+                          }
+                      }
+                  }
+
+                  if rows.isEmpty {
+                      let xrayExtent: Float = 500.0 * max(1.0, glowIntensity)
+                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                          let oldV = readFloat32(out, at: addr)
+                          writeFloat32(xrayExtent, into: &out, at: addr)
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%08X", addr),
+                              field: "Shader RenderBounds (\(mode.title))",
+                              beforeVal: String(format: "%.2f", oldV),
+                              afterVal: String(format: "%.2f", xrayExtent)
+                          ))
+                      }
+                  }
+
+                  var changedCount = 0
+                  let limit = min(source.count, out.count)
+                  for i in 0..<limit {
+                      if source[i] != out[i] { changedCount += 1 }
+                  }
+
+                  let summary = "Shader \(mode.title) · \(floatPatched) tham số · đổi \(changedCount) byte (\(out.count) B)"
+                  return PatchResult(
+                      outputData: out,
+                      fileName: fileName,
+                      changedBytesCount: changedCount,
+                      changes: rows,
+                      summary: summary
+                  )
+              }
+          }
+          EOF
+
+          # 2. Interactive 3D Skeleton Rig Preview (Avatar Tab)
+          cat << 'EOF' > BuildSrc/Skeleton3DView.swift
+          import SwiftUI
+          import SceneKit
+
+          struct Skeleton3DPreviewCard: View {
+              let preset: AimPreset
+              let posX: Float
+              let posY: Float
+              let scaleX: Float
+              let scaleY: Float
+              let scaleZ: Float
+              let atenaEnabled: Bool
+              let handPillarEnabled: Bool
+              let armLength: Float
+              let armThickness: Float
+              let bodyMultiplier: Float
+              let horizontalTrigger: Int
+
+              @State private var autoSpin360: Bool = true
+              @State private var cameraYawDeg: Float = 0
+
+              var body: some View {
+                  VStack(alignment: .leading, spacing: 8) {
+                      HStack {
+                          Label("KHUNG XƯƠNG AVATAR TRỰC QUAN", systemImage: "figure.stand")
+                              .font(.caption.bold())
+                              .foregroundColor(.teal)
+                          Spacer()
+                          Button {
+                              cameraYawDeg = 90
+                              autoSpin360 = false
+                          } label: {
+                              Text("Góc ngang 90°")
+                                  .font(.caption2.bold())
+                                  .padding(.horizontal, 8)
+                                  .padding(.vertical, 4)
+                                  .background(Color.cyan.opacity(0.18))
+                                  .foregroundColor(.cyan)
+                                  .cornerRadius(6)
+                          }
+                          Button {
+                              autoSpin360.toggle()
+                          } label: {
+                              HStack(spacing: 4) {
+                                  Image(systemName: autoSpin360 ? "arrow.triangle.2.circlepath.circle.fill" : "pause.circle")
+                                  Text(autoSpin360 ? "Quay 360°" : "Tạm dừng")
+                              }
+                              .font(.caption2.bold())
+                              .padding(.horizontal, 8)
+                              .padding(.vertical, 4)
+                              .background(autoSpin360 ? Color.teal : Color.white.opacity(0.1))
+                              .foregroundColor(autoSpin360 ? .black : .white)
+                              .cornerRadius(6)
+                          }
+                      }
+
+                      ZStack(alignment: .bottomLeading) {
+                          SkeletonSceneKitContainer(
+                              preset: preset,
+                              posX: posX,
+                              posY: posY,
+                              scaleX: scaleX,
+                              scaleY: scaleY,
+                              scaleZ: scaleZ,
+                              atenaEnabled: atenaEnabled,
+                              handPillarEnabled: handPillarEnabled,
+                              armLength: armLength,
+                              armThickness: armThickness,
+                              bodyMultiplier: bodyMultiplier,
+                              autoSpin360: autoSpin360,
+                              cameraYawDeg: cameraYawDeg
+                          )
+                          .frame(height: 230)
+                          .cornerRadius(14)
+                          .overlay(
+                              RoundedRectangle(cornerRadius: 14)
+                                  .stroke(Color.teal.opacity(0.35), lineWidth: 1)
+                          )
+
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text(preset.title)
+                                  .font(.caption2.bold())
+                                  .foregroundColor(.teal)
+                              Text(String(format: "Tâm Y: %.3f · Ngang: %.2f× · Dài: %.2f×", posX, scaleY, scaleX))
+                                  .font(.system(size: 10, design: .monospaced))
+                                  .foregroundColor(.white.opacity(0.85))
+                          }
+                          .padding(8)
+                          .background(Color.black.opacity(0.62))
+                          .cornerRadius(8)
+                          .padding(8)
+                      }
+                  }
+                  .padding(12)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+                  .onChange(of: horizontalTrigger) { _ in
+                      autoSpin360 = false
+                      cameraYawDeg = (cameraYawDeg == 90) ? -90 : 90
+                  }
+              }
+          }
+
+          struct SkeletonSceneKitContainer: UIViewRepresentable {
+              let preset: AimPreset
+              let posX: Float
+              let posY: Float
+              let scaleX: Float
+              let scaleY: Float
+              let scaleZ: Float
+              let atenaEnabled: Bool
+              let handPillarEnabled: Bool
+              let armLength: Float
+              let armThickness: Float
+              let bodyMultiplier: Float
+              let autoSpin360: Bool
+              let cameraYawDeg: Float
+
+              func makeCoordinator() -> Coordinator { Coordinator() }
+
+              func makeUIView(context: Context) -> SCNView {
+                  let scnView = SCNView()
+                  scnView.backgroundColor = UIColor(red: 0.025, green: 0.038, blue: 0.068, alpha: 1)
+                  scnView.allowsCameraControl = true
+                  scnView.autoenablesDefaultLighting = true
+                  scnView.antialiasingMode = .multisampling4X
+
+                  let scene = SCNScene()
+                  scnView.scene = scene
+
+                  let cameraNode = SCNNode()
+                  cameraNode.camera = SCNCamera()
+                  cameraNode.position = SCNVector3(0, 1.15, 3.35)
+                  cameraNode.look(at: SCNVector3(0, 1.05, 0))
+                  scene.rootNode.addChildNode(cameraNode)
+
+                  let floorRing = SCNNode(geometry: SCNTorus(ringRadius: 0.95, pipeRadius: 0.012))
+                  floorRing.geometry?.firstMaterial?.diffuse.contents = UIColor.systemTeal.withAlphaComponent(0.35)
+                  floorRing.position = SCNVector3(0, 0.0, 0)
+                  scene.rootNode.addChildNode(floorRing)
+
+                  let innerRing = SCNNode(geometry: SCNTorus(ringRadius: 0.55, pipeRadius: 0.008))
+                  innerRing.geometry?.firstMaterial?.diffuse.contents = UIColor.systemCyan.withAlphaComponent(0.25)
+                  innerRing.position = SCNVector3(0, 0.0, 0)
+                  scene.rootNode.addChildNode(innerRing)
+
+                  let rigRoot = SCNNode()
+                  rigRoot.name = "RigRoot"
+                  scene.rootNode.addChildNode(rigRoot)
+                  context.coordinator.rigRoot = rigRoot
+
+                  buildRigNodes(into: rigRoot, coord: context.coordinator)
+                  updateRig(coord: context.coordinator)
+                  return scnView
+              }
+
+              func updateUIView(_ uiView: SCNView, context: Context) {
+                  updateRig(coord: context.coordinator)
+              }
+
+              private func makeJoint(radius: CGFloat, color: UIColor) -> SCNNode {
+                  let sphere = SCNSphere(radius: radius)
+                  sphere.firstMaterial?.diffuse.contents = color
+                  sphere.firstMaterial?.emission.contents = color.withAlphaComponent(0.35)
+                  return SCNNode(geometry: sphere)
+              }
+
+              private func makeBoneLimb(radius: CGFloat, height: CGFloat, color: UIColor) -> SCNNode {
+                  let cyl = SCNCylinder(radius: radius, height: height)
+                  cyl.firstMaterial?.diffuse.contents = color
+                  cyl.firstMaterial?.emission.contents = color.withAlphaComponent(0.2)
+                  return SCNNode(geometry: cyl)
+              }
+
+              private func buildRigNodes(into root: SCNNode, coord: Coordinator) {
+                  let cyanBone = UIColor(red: 0.18, green: 0.85, blue: 0.78, alpha: 1)
+                  let jointColor = UIColor.white
+
+                  let bodyPivot = SCNNode()
+                  root.addChildNode(bodyPivot)
+                  coord.bodyPivot = bodyPivot
+
+                  let hips = makeJoint(radius: 0.085, color: .systemOrange)
+                  hips.position = SCNVector3(0, 0.95, 0)
+                  bodyPivot.addChildNode(hips)
+                  coord.hipsNode = hips
+
+                  let spine = makeBoneLimb(radius: 0.048, height: 0.48, color: cyanBone)
+                  spine.position = SCNVector3(0, 1.22, 0)
+                  bodyPivot.addChildNode(spine)
+
+                  let neck = makeJoint(radius: 0.068, color: .systemYellow)
+                  neck.position = SCNVector3(0, 1.50, 0)
+                  bodyPivot.addChildNode(neck)
+                  coord.neckNode = neck
+
+                  let headGroup = SCNNode()
+                  headGroup.position = SCNVector3(0, 1.72, 0)
+                  bodyPivot.addChildNode(headGroup)
+                  coord.headGroup = headGroup
+
+                  let headMesh = SCNNode(geometry: SCNSphere(radius: 0.145))
+                  headMesh.geometry?.firstMaterial?.diffuse.contents = UIColor.systemRed
+                  headMesh.geometry?.firstMaterial?.emission.contents = UIColor.systemRed.withAlphaComponent(0.35)
+                  headGroup.addChildNode(headMesh)
+                  coord.headMesh = headMesh
+
+                  let aimRing = SCNNode(geometry: SCNTorus(ringRadius: 0.22, pipeRadius: 0.01))
+                  aimRing.geometry?.firstMaterial?.diffuse.contents = UIColor.systemYellow
+                  aimRing.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
+                  headGroup.addChildNode(aimRing)
+                  coord.aimRing = aimRing
+
+                  let leftArmPivot = SCNNode()
+                  leftArmPivot.position = SCNVector3(-0.24, 1.44, 0)
+                  bodyPivot.addChildNode(leftArmPivot)
+                  let leftArmBone = makeBoneLimb(radius: 0.036, height: 0.54, color: cyanBone)
+                  leftArmBone.position = SCNVector3(-0.06, -0.24, 0)
+                  leftArmBone.eulerAngles = SCNVector3(0, 0, -0.22)
+                  leftArmPivot.addChildNode(leftArmBone)
+                  coord.leftArmPivot = leftArmPivot
+
+                  let rightArmPivot = SCNNode()
+                  rightArmPivot.position = SCNVector3(0.24, 1.44, 0)
+                  bodyPivot.addChildNode(rightArmPivot)
+                  let rightArmBone = makeBoneLimb(radius: 0.036, height: 0.54, color: cyanBone)
+                  rightArmBone.position = SCNVector3(0.06, -0.24, 0)
+                  rightArmBone.eulerAngles = SCNVector3(0, 0, 0.22)
+                  rightArmPivot.addChildNode(rightArmBone)
+                  coord.rightArmPivot = rightArmPivot
+
+                  let leftLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
+                  leftLeg.position = SCNVector3(-0.12, 0.48, 0)
+                  bodyPivot.addChildNode(leftLeg)
+
+                  let rightLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
+                  rightLeg.position = SCNVector3(0.12, 0.48, 0)
+                  bodyPivot.addChildNode(rightLeg)
+
+                  let atenaBeam = makeBoneLimb(radius: 0.014, height: 1.45, color: .systemPurple)
+                  atenaBeam.geometry?.firstMaterial?.emission.contents = UIColor.systemPurple
+                  atenaBeam.position = SCNVector3(0, 2.35, 0)
+                  bodyPivot.addChildNode(atenaBeam)
+                  coord.atenaBeam = atenaBeam
+              }
+
+              private func updateRig(coord: Coordinator) {
+                  guard let rigRoot = coord.rigRoot else { return }
+
+                  if autoSpin360 {
+                      if rigRoot.action(forKey: "spin360") == nil {
+                          let spin = SCNAction.repeatForever(SCNAction.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 5.5))
+                          rigRoot.runAction(spin, forKey: "spin360")
+                      }
+                  } else {
+                      rigRoot.removeAction(forKey: "spin360")
+                      SCNTransaction.begin()
+                      SCNTransaction.animationDuration = 0.35
+                      rigRoot.eulerAngles = SCNVector3(0, cameraYawDeg * Float.pi / 180.0, 0)
+                      SCNTransaction.commit()
+                  }
+
+                  let verticalOffset = (-0.30 - posX) * 1.65
+                  let horizOffset = posY * 1.4
+                  coord.headGroup?.position = SCNVector3(horizOffset, 1.72 + verticalOffset, 0)
+
+                  let sx = max(0.6, min(2.8, scaleX))
+                  let sy = max(0.6, min(2.8, scaleY))
+                  let sz = max(0.6, min(2.8, scaleZ))
+                  coord.headMesh?.scale = SCNVector3(sy, sx, sz)
+                  coord.aimRing?.scale = SCNVector3(sy, sz, 1.0)
+
+                  if preset == .diTat {
+                      coord.hipsNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemPink
+                      coord.neckNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemOrange
+                  } else {
+                      coord.hipsNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemOrange
+                      coord.neckNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemYellow
+                  }
+
+                  if handPillarEnabled {
+                      let len = max(1.0, min(3.5, armLength))
+                      let thick = max(1.0, min(3.0, armThickness))
+                      coord.leftArmPivot?.scale = SCNVector3(thick, len, thick)
+                      coord.rightArmPivot?.scale = SCNVector3(thick, len, thick)
+                  } else {
+                      coord.leftArmPivot?.scale = SCNVector3(1, 1, 1)
+                      coord.rightArmPivot?.scale = SCNVector3(1, 1, 1)
+                  }
+
+                  let bMul = max(0.6, min(2.2, bodyMultiplier))
+                  coord.bodyPivot?.scale = SCNVector3(bMul, bMul, bMul)
+
+                  coord.atenaBeam?.isHidden = !atenaEnabled
+              }
+
+              final class Coordinator {
+                  var rigRoot: SCNNode?
+                  var bodyPivot: SCNNode?
+                  var hipsNode: SCNNode?
+                  var neckNode: SCNNode?
+                  var headGroup: SCNNode?
+                  var headMesh: SCNNode?
+                  var aimRing: SCNNode?
+                  var leftArmPivot: SCNNode?
+                  var rightArmPivot: SCNNode?
+                  var atenaBeam: SCNNode?
+              }
+          }
+          EOF
+
+          # 3. File & Backup Manager (Tab Tệp)
+          cat << 'EOF' > BuildSrc/StorageManager.swift
+          import Foundation
+          import SwiftUI
+          import UniformTypeIdentifiers
+
+          struct StoredFileItem: Identifiable, Hashable {
+              let id = UUID()
+              let url: URL
+              let name: String
+              let size: Int
+              let modifiedDate: Date
+              let isBackup: Bool
+          }
+
+          struct BinaryExportDocument: FileDocument {
+              static var readableContentTypes: [UTType] { [.data, .item] }
+              var data: Data
+
+              init(data: Data) { self.data = data }
+              init(configuration: ReadConfiguration) throws {
+                  self.data = configuration.file.regularFileContents ?? Data()
+              }
+              func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+                  FileWrapper(regularFileWithContents: data)
+              }
+          }
+
+          struct ActivityShareSheet: UIViewControllerRepresentable {
+              let items: [Any]
+              func makeUIViewController(context: Context) -> UIActivityViewController {
+                  UIActivityViewController(activityItems: items, applicationActivities: nil)
+              }
+              func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+          }
+
+          final class StorageManager: ObservableObject {
+              @Published var savedFiles: [StoredFileItem] = []
+              @Published var backupFiles: [StoredFileItem] = []
+              @Published var customProfiles: [CustomAimProfile] = []
+
+              private let profilesKey = "TunUnityFS.CustomProfiles.v3"
+
+              var documentsDir: URL {
+                  FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+              }
+
+              var backupsDir: URL {
+                  let dir = documentsDir.appendingPathComponent("Backups", isDirectory: true)
+                  if !FileManager.default.fileExists(atPath: dir.path) {
+                      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                  }
+                  return dir
+              }
+
+              init() {
+                  seedDefaultFileIfNeeded()
+                  refreshFiles()
+                  loadProfiles()
+              }
+
+              private func seedDefaultFileIfNeeded() {
+                  let defaultTarget = documentsDir.appendingPathComponent(BundledInfo.defaultFileName)
+                  if !FileManager.default.fileExists(atPath: defaultTarget.path),
+                     let bundled = UnityFSEngine.loadBundledDefault() {
+                      try? bundled.data.write(to: defaultTarget, options: .atomic)
+                  }
+              }
+
+              func refreshFiles() {
+                  let fm = FileManager.default
+                  if let urls = try? fm.contentsOfDirectory(
+                      at: documentsDir,
+                      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey],
+                      options: [.skipsHiddenFiles]
+                  ) {
+                      savedFiles = urls.compactMap { url in
+                          let res = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
+                          if res?.isDirectory == true { return nil }
+                          return StoredFileItem(
+                              url: url,
+                              name: url.lastPathComponent,
+                              size: res?.fileSize ?? 0,
+                              modifiedDate: res?.contentModificationDate ?? Date(),
+                              isBackup: false
+                          )
+                      }.sorted { $0.modifiedDate > $1.modifiedDate }
+                  }
+
+                  if let bUrls = try? fm.contentsOfDirectory(
+                      at: backupsDir,
+                      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+                      options: [.skipsHiddenFiles]
+                  ) {
+                      backupFiles = bUrls.compactMap { url in
+                          let res = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                          return StoredFileItem(
+                              url: url,
+                              name: url.lastPathComponent,
+                              size: res?.fileSize ?? 0,
+                              modifiedDate: res?.contentModificationDate ?? Date(),
+                              isBackup: true
+                          )
+                      }.sorted { $0.modifiedDate > $1.modifiedDate }
+                  }
+              }
+
+              func saveToFiles(data: Data, fileName: String) throws -> URL {
+                  let targetURL = documentsDir.appendingPathComponent(fileName)
+                  if FileManager.default.fileExists(atPath: targetURL.path) {
+                      _ = try? createBackup(of: targetURL)
+                  }
+                  try data.write(to: targetURL, options: .atomic)
+                  refreshFiles()
+                  return targetURL
+              }
+
+              func createBackup(of sourceURL: URL) throws -> URL {
+                  let df = DateFormatter()
+                  df.dateFormat = "yyyyMMdd_HHmmss"
+                  let bName = "\(sourceURL.lastPathComponent).bak_\(df.string(from: Date()))"
+                  let dest = backupsDir.appendingPathComponent(bName)
+                  let raw = try Data(contentsOf: sourceURL)
+                  try raw.write(to: dest, options: .atomic)
+                  refreshFiles()
+                  return dest
+              }
+
+              func clearTempFiles() -> Int {
+                  let tmp = FileManager.default.temporaryDirectory
+                  let items = (try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []
+                  var count = 0
+                  for item in items {
+                      if (try? FileManager.default.removeItem(at: item)) != nil {
+                          count += 1
+                      }
+                  }
+                  return count
+              }
+
+              func createTempShareURL(data: Data, fileName: String) throws -> URL {
+                  let tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+                  try data.write(to: tmpURL, options: .atomic)
+                  return tmpURL
+              }
+
+              func deleteStoredItem(_ item: StoredFileItem) {
+                  try? FileManager.default.removeItem(at: item.url)
+                  refreshFiles()
+              }
+
+              // MARK: - Profiles
+              func loadProfiles() {
+                  if let raw = UserDefaults.standard.data(forKey: profilesKey),
+                     let decoded = try? JSONDecoder().decode([CustomAimProfile].self, from: raw) {
+                      customProfiles = decoded
+                  }
+              }
+
+              func saveProfile(_ profile: CustomAimProfile) {
+                  customProfiles.insert(profile, at: 0)
+                  if let encoded = try? JSONEncoder().encode(customProfiles) {
+                      UserDefaults.standard.set(encoded, forKey: profilesKey)
+                  }
+              }
+
+              func deleteProfile(at offsets: IndexSet) {
+                  customProfiles.remove(atOffsets: offsets)
+                  if let encoded = try? JSONEncoder().encode(customProfiles) {
+                      UserDefaults.standard.set(encoded, forKey: profilesKey)
+                  }
+              }
+          }
+          EOF
+
+          # 4. Main SwiftUI App with 4-Tab Bottom Bar (Shader · Tệp · Avatar · Cài đặt)
+          cat << 'EOF' > BuildSrc/TunUnityFSApp.swift
+          import SwiftUI
+          import UniformTypeIdentifiers
+
+          @main
+          struct TunUnityFSApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      MainTabView()
+                          .preferredColorScheme(.dark)
+                  }
+              }
+          }
+
+          struct MainTabView: View {
+              @StateObject private var store = StorageManager()
+              // Default to tab 2 ("Avatar")
+              @State private var selectedTab: Int = 2
+
+              // Shared Active Bundle State across all tabs
+              @State private var sourceData: Data?
+              @State private var sourceName: String = BundledInfo.defaultFileName
+              @State private var metadata: BundleMetadata?
+              @State private var patchResult: PatchResult?
+              @State private var boneCount: Int = 0
+
+              // Avatar States
+              @State private var selectedPreset: AimPreset = .aimCustom
+              @State private var posX: Float = -0.32
+              @State private var posY: Float = 0.0
+              @State private var posZ: Float = -0.01
+              @State private var scaleX: Float = 1.52
+              @State private var scaleY: Float = 1.55
+              @State private var scaleZ: Float = 1.52
+              @State private var horizontalTurnTrigger: Int = 0
+              @State private var atenaEnabled: Bool = false
+              @State private var handPillarEnabled: Bool = false
+              @State private var armLength: Float = 1.85
+              @State private var armThickness: Float = 1.45
+              @State private var bodyMultiplier: Float = 1.00
+              @State private var hitboxMultiplier: Float = 1.00
+
+              // Shader Tab States
+              @State private var selectedShaderMode: ShaderModMode = .xrayWall
+              @State private var shaderZTestAlways: Bool = true
+              @State private var shaderDisableFog: Bool = true
+              @State private var shaderGlowIntensity: Float = 1.65
+              @State private var shaderPreserveHeader: Bool = true
+
+              // File Pickers & Modals
+              @State private var showingImporter = false
+              @State private var showingExporter = false
+              @State private var exportDocument: BinaryExportDocument?
+              @State private var shareURL: URL?
+              @State private var showingShareSheet = false
+              @State private var alertMessage: String?
+
+              @State private var showingSaveProfileSheet = false
+              @State private var newProfileName = ""
+
+              init() {
+                  let appearance = UITabBarAppearance()
+                  appearance.configureWithOpaqueBackground()
+                  appearance.backgroundColor = UIColor.black
+                  appearance.stackedLayoutAppearance.normal.iconColor = UIColor.systemGray
+                  appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor.systemGray]
+                  appearance.stackedLayoutAppearance.selected.iconColor = UIColor.white
+                  appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor.white]
+                  UITabBar.appearance().standardAppearance = appearance
+                  if #available(iOS 15.0, *) {
+                      UITabBar.appearance().scrollEdgeAppearance = appearance
+                  }
+              }
+
+              var body: some View {
+                  TabView(selection: $selectedTab) {
+                      shaderTab
+                          .tabItem {
+                              Label("Shader", systemImage: "paintpalette.fill")
+                          }
+                          .tag(0)
+
+                      filesTab
+                          .tabItem {
+                              Label("Tệp", systemImage: "folder.fill")
+                          }
+                          .tag(1)
+
+                      avatarTab
+                          .tabItem {
+                              Label("Avatar", systemImage: "person.crop.square.fill")
+                          }
+                          .tag(2)
+
+                      settingsTab
+                          .tabItem {
+                              Label("Cài đặt", systemImage: "slider.horizontal.3")
+                          }
+                          .tag(3)
+                  }
+                  .tint(.white)
+                  .onAppear {
+                      if sourceData == nil {
+                          loadPrepackagedBundle()
+                      }
+                  }
+                  .fileImporter(
+                      isPresented: $showingImporter,
+                      allowedContentTypes: [.item, .data],
+                      allowsMultipleSelection: false
+                  ) { result in
+                      handleFileImport(result)
+                  }
+                  .fileExporter(
+                      isPresented: $showingExporter,
+                      document: exportDocument,
+                      contentType: .data,
+                      defaultFilename: patchResult?.fileName ?? sourceName
+                  ) { result in
+                      switch result {
+                      case .success(let url):
+                          alertMessage = "Đã lưu thành công ra Tệp (Files):\n\(url.lastPathComponent)"
+                      case .failure(let err):
+                          alertMessage = "Lỗi lưu tệp: \(err.localizedDescription)"
+                      }
+                  }
+                  .sheet(isPresented: $showingShareSheet) {
+                      if let url = shareURL {
+                          ActivityShareSheet(items: [url])
+                      }
+                  }
+                  .sheet(isPresented: $showingSaveProfileSheet) {
+                      saveProfileModal
+                  }
+                  .alert("Thông báo", isPresented: Binding(
+                      get: { alertMessage != nil },
+                      set: { if !$0 { alertMessage = nil } }
+                  )) {
+                      Button("Đóng", role: .cancel) {}
+                  } message: {
+                      Text(alertMessage ?? "")
+                  }
+              }
+
+              private func loadPrepackagedBundle() {
+                  if let bundled = UnityFSEngine.loadBundledDefault() {
+                      sourceData = bundled.data
+                      sourceName = bundled.name
+                      let meta = UnityFSEngine.analyze(data: bundled.data, fileName: bundled.name, isBundledDefault: true)
+                      metadata = meta
+                      boneCount = meta.boneCountFound
+                      patchResult = nil
+                  }
+              }
+
+              // =========================================================
+              // TAB 0: SHADER (XRay · Chams · UnityFS Shader Patcher)
+              // =========================================================
+              private var shaderTab: some View {
+                  NavigationView {
+                      ScrollView {
+                          VStack(spacing: 14) {
+                              activeSourceCard
+
+                              VStack(alignment: .leading, spacing: 10) {
+                                  Text("CHẾ ĐỘ SHADER & XRAY")
+                                      .font(.caption.bold())
+                                      .foregroundColor(.gray)
+
+                                  LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                      ForEach(ShaderModMode.allCases) { mode in
+                                          let isSel = selectedShaderMode == mode
+                                          Button {
+                                              selectedShaderMode = mode
+                                          } label: {
+                                              VStack(alignment: .leading, spacing: 5) {
+                                                  HStack {
+                                                      Image(systemName: "sparkles")
+                                                          .foregroundColor(isSel ? .teal : .cyan)
+                                                      Spacer()
+                                                      if isSel {
+                                                          Image(systemName: "checkmark.circle.fill")
+                                                              .foregroundColor(.teal)
+                                                      }
+                                                  }
+                                                  Text(mode.title)
+                                                      .font(.subheadline.bold())
+                                                      .foregroundColor(.white)
+                                                  Text(mode.subtitle)
+                                                      .font(.caption2)
+                                                      .foregroundColor(.gray)
+                                                      .lineLimit(2)
+                                                      .multilineTextAlignment(.leading)
+                                              }
+                                              .padding(11)
+                                              .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+                                              .background(Color(red: 0.078, green: 0.115, blue: 0.188))
+                                              .cornerRadius(14)
+                                              .overlay(
+                                                  RoundedRectangle(cornerRadius: 14)
+                                                      .stroke(isSel ? Color.teal : Color.white.opacity(0.08), lineWidth: isSel ? 1.6 : 1)
+                                              )
+                                          }
+                                      }
+                                  }
+                              }
+
+                              VStack(alignment: .leading, spacing: 12) {
+                                  Text("THAM SỐ VÁ SHADER AN TOÀN (ANTI-CRASH)")
+                                      .font(.caption.bold())
+                                      .foregroundColor(.teal)
+
+                                  Toggle("XRay ZTest Always (Nhìn xuyên vật cản)", isOn: $shaderZTestAlways)
+                                      .tint(.teal)
+                                  Toggle("Xoá sương mù (FOG_OFF)", isOn: $shaderDisableFog)
+                                      .tint(.teal)
+                                  Toggle("Bảo vệ Header UnityFS (64 byte đầu)", isOn: $shaderPreserveHeader)
+                                      .tint(.green)
+
+                                  sliderRow("Cường độ phát sáng / XRay Bounds", value: $shaderGlowIntensity, range: 1.00...3.50, step: 0.05)
+                              }
+                              .padding(14)
+                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                              .cornerRadius(16)
+
+                              Button {
+                                  guard let src = sourceData else { return }
+                                  patchResult = UnityFSEngine.applyShaderPatch(
+                                      source: src,
+                                      fileName: sourceName,
+                                      mode: selectedShaderMode,
+                                      zTestAlways: shaderZTestAlways,
+                                      disableFog: shaderDisableFog,
+                                      glowIntensity: shaderGlowIntensity,
+                                      safePreserveHeader: shaderPreserveHeader
+                                  )
+                              } label: {
+                                  HStack {
+                                      Image(systemName: "paintpalette.fill")
+                                      Text("Áp dụng Mod Shader")
+                                          .fontWeight(.bold)
+                                  }
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 14)
+                                  .background(LinearGradient(colors: [.cyan, .teal], startPoint: .leading, endPoint: .trailing))
+                                  .foregroundColor(.black)
+                                  .cornerRadius(14)
+                              }
+                              .disabled(sourceData == nil)
+
+                              if let res = patchResult {
+                                  resultCard(res)
+                              }
+                          }
+                          .padding(.horizontal, 14)
+                          .padding(.vertical, 10)
+                      }
+                      .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
+                      .navigationTitle("Shader & XRay")
+                      .navigationBarTitleDisplayMode(.inline)
+                      .toolbar {
+                          ToolbarItem(placement: .navigationBarTrailing) {
+                              Button {
+                                  showingImporter = true
+                              } label: {
+                                  Label("Nạp Shader", systemImage: "doc.badge.plus")
+                              }
+                          }
+                      }
+                  }
+              }
+
+              // =========================================================
+              // TAB 1: TỆP (Kho Tệp · Sao Lưu · Dọn Dẹp Tệp Tạm)
+              // =========================================================
+              private var filesTab: some View {
+                  NavigationView {
+                      List {
+                          Section(header: Text("Quản lý Tệp & Sao lưu nhanh")) {
+                              HStack(spacing: 10) {
+                                  Button {
+                                      showingImporter = true
+                                  } label: {
+                                      Label("Nhập Tệp", systemImage: "doc.badge.plus")
+                                          .font(.caption.bold())
+                                          .frame(maxWidth: .infinity)
+                                  }
+                                  .buttonStyle(.borderedProminent)
+                                  .tint(.teal)
+
+                                  Button {
+                                      let cleared = store.clearTempFiles()
+                                      alertMessage = "Đã dọn dẹp \(cleared) tệp tạm thời!"
+                                  } label: {
+                                      Label("Dọn Tệp Tạm", systemImage: "sparkles")
+                                          .font(.caption.bold())
+                                  }
+                                  .buttonStyle(.bordered)
+                                  .tint(.purple)
+
+                                  Button {
+                                      store.refreshFiles()
+                                  } label: {
+                                      Image(systemName: "arrow.clockwise")
+                                          .font(.caption.bold())
+                                  }
+                                  .buttonStyle(.bordered)
+                                  .tint(.cyan)
+                              }
+                              .padding(.vertical, 4)
+                          }
+
+                          Section(header: Text("Danh sách Tệp đã lưu (\(store.savedFiles.count))")) {
+                              ForEach(store.savedFiles) { item in
+                                  VStack(alignment: .leading, spacing: 8) {
+                                      HStack {
+                                          Image(systemName: item.name == BundledInfo.defaultFileName ? "lock.doc.fill" : "doc.fill")
+                                              .foregroundColor(item.name == BundledInfo.defaultFileName ? .green : .teal)
+                                          Text(item.name)
+                                              .font(.subheadline.bold())
+                                              .lineLimit(1)
+                                          Spacer()
+                                          Text("\(item.size) B")
+                                              .font(.caption.monospaced())
+                                              .foregroundColor(.gray)
+                                      }
+
+                                      HStack(spacing: 8) {
+                                          Button {
+                                              shareURL = item.url
+                                              showingShareSheet = true
+                                          } label: {
+                                              Label("Chia sẻ / Filza", systemImage: "square.and.arrow.up")
+                                                  .font(.caption2.bold())
+                                          }
+                                          .buttonStyle(.borderedProminent)
+                                          .tint(.teal)
+
+                                          Button {
+                                              if let d = try? Data(contentsOf: item.url) {
+                                                  exportDocument = BinaryExportDocument(data: d)
+                                                  sourceName = item.name
+                                                  showingExporter = true
+                                              }
+                                          } label: {
+                                              Label("Xuất ra Files", systemImage: "folder")
+                                                  .font(.caption2.bold())
+                                          }
+                                          .buttonStyle(.bordered)
+                                          .tint(.cyan)
+
+                                          Button {
+                                              if let d = try? Data(contentsOf: item.url) {
+                                                  sourceData = d
+                                                  sourceName = item.name
+                                                  let meta = UnityFSEngine.analyze(data: d, fileName: item.name, isBundledDefault: item.name == BundledInfo.defaultFileName)
+                                                  metadata = meta
+                                                  boneCount = meta.boneCountFound
+                                                  selectedTab = 2
+                                              }
+                                          } label: {
+                                              Label("Nạp sửa", systemImage: "arrow.uturn.left")
+                                                  .font(.caption2.bold())
+                                          }
+                                          .buttonStyle(.bordered)
+                                      }
+                                  }
+                                  .padding(.vertical, 4)
+                              }
+                              .onDelete { idxSet in
+                                  for idx in idxSet {
+                                      store.deleteStoredItem(store.savedFiles[idx])
+                                  }
+                              }
+                          }
+
+                          Section(header: Text("Bản sao lưu gốc (\(store.backupFiles.count))")) {
+                              if store.backupFiles.isEmpty {
+                                  Text("Chưa có bản sao lưu. Khi lưu đè tệp trùng tên, bản gốc sẽ tự động lưu tại đây.")
+                                      .font(.caption)
+                                      .foregroundColor(.gray)
+                              } else {
+                                  ForEach(store.backupFiles) { bak in
+                                      HStack {
+                                          VStack(alignment: .leading, spacing: 2) {
+                                              Text(bak.name)
+                                                  .font(.caption.bold())
+                                                  .lineLimit(1)
+                                              Text("\(bak.size) B")
+                                                  .font(.caption2.monospaced())
+                                                  .foregroundColor(.gray)
+                                          }
+                                          Spacer()
+                                          Button("Khôi phục") {
+                                              if let d = try? Data(contentsOf: bak.url) {
+                                                  sourceData = d
+                                                  sourceName = bak.name.components(separatedBy: ".bak_").first ?? bak.name
+                                                  let meta = UnityFSEngine.analyze(data: d, fileName: sourceName)
+                                                  metadata = meta
+                                                  boneCount = meta.boneCountFound
+                                                  selectedTab = 2
+                                                  alertMessage = "Đã nạp lại bản sao lưu gốc!"
+                                              }
+                                          }
+                                          .buttonStyle(.bordered)
+                                          .tint(.orange)
+                                          .font(.caption2.bold())
+                                      }
+                                  }
+                                  .onDelete { idxSet in
+                                      for idx in idxSet {
+                                          store.deleteStoredItem(store.backupFiles[idx])
+                                      }
+                                  }
+                              }
+                          }
+                      }
+                      .navigationTitle("Tệp")
+                      .navigationBarTitleDisplayMode(.inline)
+                  }
+              }
+
+              // =========================================================
+              // TAB 2: AVATAR (Khung Xương Trực Quan · 7 Preset · Bone Editor)
+              // =========================================================
+              private var avatarTab: some View {
+                  NavigationView {
+                      ScrollView {
+                          VStack(spacing: 14) {
+                              activeSourceCard
+
+                              Skeleton3DPreviewCard(
+                                  preset: selectedPreset,
+                                  posX: posX,
+                                  posY: posY,
+                                  scaleX: scaleX,
+                                  scaleY: scaleY,
+                                  scaleZ: scaleZ,
+                                  atenaEnabled: atenaEnabled,
+                                  handPillarEnabled: handPillarEnabled,
+                                  armLength: armLength,
+                                  armThickness: armThickness,
+                                  bodyMultiplier: bodyMultiplier,
+                                  horizontalTrigger: horizontalTurnTrigger
+                              )
+
+                              presetGridCard
+
+                              if !store.customProfiles.isEmpty {
+                                  savedProfilesBar
+                              }
+
+                              floatTuneCard
+                              extraFeaturesCard
+                              actionButtonsCard
+
+                              if let res = patchResult {
+                                  resultCard(res)
+                              }
+                          }
+                          .padding(.horizontal, 14)
+                          .padding(.vertical, 10)
+                      }
+                      .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
+                      .navigationTitle("Avatar")
+                      .navigationBarTitleDisplayMode(.inline)
+                      .toolbar {
+                          ToolbarItem(placement: .navigationBarLeading) {
+                              Button("Nạp lại gốc") {
+                                  loadPrepackagedBundle()
+                                  alertMessage = "Đã khôi phục tệp gốc đóng gói sẵn!"
+                              }
+                              .font(.caption.bold())
+                              .foregroundColor(.teal)
+                          }
+                          ToolbarItem(placement: .navigationBarTrailing) {
+                              Button {
+                                  showingImporter = true
+                              } label: {
+                                  Label("Đổi tệp", systemImage: "doc.badge.plus")
+                              }
+                          }
+                      }
+                  }
+              }
+
+              // =========================================================
+              // TAB 3: CÀI ĐẶT (Presets · Info · System Reset)
+              // =========================================================
+              private var settingsTab: some View {
+                  NavigationView {
+                      List {
+                          Section(header: Text("Thông tin tệp & Engine")) {
+                              HStack {
+                                  Text("Tên tệp chuẩn")
+                                  Spacer()
+                                  Text(BundledInfo.defaultFileName)
+                                      .font(.caption.monospaced())
+                                      .foregroundColor(.teal)
+                                      .lineLimit(1)
+                              }
+
+                              Button {
+                                  UIPasteboard.general.string = BundledInfo.defaultFileName
+                                  alertMessage = "Đã sao chép tên tệp chuẩn:\n\(BundledInfo.defaultFileName)"
+                              } label: {
+                                  Label("Sao chép tên tệp assetindexer", systemImage: "doc.on.doc")
+                              }
+
+                              if let meta = metadata {
+                                  HStack {
+                                      Text("Phiên bản UnityFS")
+                                      Spacer()
+                                      Text(meta.buildEdition)
+                                          .font(.caption)
+                                          .foregroundColor(.gray)
+                                  }
+                                  HStack {
+                                      Text("Xương / Token nhận diện")
+                                      Spacer()
+                                      Text("\(meta.boneCountFound) xương · \(meta.shaderHitCount) shader")
+                                          .font(.caption)
+                                          .foregroundColor(.gray)
+                                  }
+                              }
+                          }
+
+                          Section(header: Text("Preset cá nhân đã lưu (\(store.customProfiles.count))")) {
+                              if store.customProfiles.isEmpty {
+                                  Text("Chưa có preset cá nhân nào.")
+                                      .font(.caption)
+                                      .foregroundColor(.gray)
+                              } else {
+                                  ForEach(store.customProfiles) { prof in
+                                      VStack(alignment: .leading, spacing: 3) {
+                                          Text(prof.name)
+                                              .font(.subheadline.bold())
+                                          Text(String(format: "pos.x: %.3f · scale: (%.2f, %.2f, %.2f)", prof.posX, prof.scaleX, prof.scaleY, prof.scaleZ))
+                                              .font(.caption2.monospaced())
+                                              .foregroundColor(.gray)
+                                      }
+                                  }
+                                  .onDelete { idx in
+                                      store.deleteProfile(at: idx)
+                                  }
+                              }
+                          }
+
+                          Section(header: Text("Khôi phục & Hệ thống")) {
+                              Button(role: .destructive) {
+                                  selectedPreset = .aimCustom
+                                  let d = AimPreset.aimCustom.defaults
+                                  posX = d.px; posY = d.py; posZ = d.pz
+                                  scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
+                                  atenaEnabled = false
+                                  handPillarEnabled = false
+                                  bodyMultiplier = 1.0
+                                  hitboxMultiplier = 1.0
+                                  loadPrepackagedBundle()
+                                  alertMessage = "Đã đặt lại toàn bộ thông số Avatar & Shader về mặc định!"
+                              } label: {
+                                  Label("Đặt lại toàn bộ thông số mặc định", systemImage: "arrow.counterclockwise")
+                              }
+                          }
+                      }
+                      .navigationTitle("Cài đặt")
+                      .navigationBarTitleDisplayMode(.inline)
+                  }
+              }
+
+              // =========================================================
+              // SHARED UI COMPONENTS
+              // =========================================================
+              private var activeSourceCard: some View {
+                  HStack(spacing: 12) {
+                      ZStack {
+                          RoundedRectangle(cornerRadius: 12)
+                              .fill(Color.green.opacity(0.18))
+                              .frame(width: 42, height: 42)
+                          Image(systemName: "checkmark.seal.fill")
+                              .font(.title3)
+                              .foregroundColor(.green)
+                      }
+                      VStack(alignment: .leading, spacing: 2) {
+                          HStack(spacing: 6) {
+                              Text(sourceName)
+                                  .font(.subheadline.bold())
+                                  .foregroundColor(.white)
+                                  .lineLimit(1)
+                              if metadata?.isBundledDefault == true {
+                                  Text("GỐC SẴN")
+                                      .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                      .padding(.horizontal, 6)
+                                      .padding(.vertical, 2)
+                                      .background(Color.green.opacity(0.22))
+                                      .foregroundColor(.green)
+                                      .cornerRadius(5)
+                              }
+                          }
+                          Text(sourceData != nil
+                               ? "\(sourceData!.count) B · \(boneCount) xương · Sẵn sàng xuất file"
+                               : "Đang nạp tệp gốc...")
+                              .font(.caption2)
+                              .foregroundColor(.gray)
+                      }
+                      Spacer()
+                      Button("Đổi tệp") {
+                          showingImporter = true
+                      }
+                      .font(.caption.bold())
+                      .buttonStyle(.bordered)
+                      .tint(.teal)
+                  }
+                  .padding(12)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 16)
+                          .stroke(Color.green.opacity(0.5), lineWidth: 1.1)
+                  )
+              }
+
+              private var presetGridCard: some View {
+                  VStack(alignment: .leading, spacing: 10) {
+                      HStack {
+                          Text("CHẾ ĐỘ AVATAR (7 PRESET)")
+                              .font(.caption.bold())
+                              .foregroundColor(.gray)
+                          Spacer()
+                          Button {
+                              newProfileName = ""
+                              showingSaveProfileSheet = true
+                          } label: {
+                              Label("Lưu Preset", systemImage: "bookmark.fill")
+                                  .font(.caption2.bold())
+                                  .foregroundColor(.teal)
+                          }
+                      }
+
+                      LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                          ForEach(AimPreset.allCases) { preset in
+                              let isSelected = selectedPreset == preset
+                              Button {
+                                  selectedPreset = preset
+                                  let d = preset.defaults
+                                  posX = d.px; posY = d.py; posZ = d.pz
+                                  scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
+                              } label: {
+                                  VStack(alignment: .leading, spacing: 5) {
+                                      HStack {
+                                          Text(preset.code)
+                                              .font(.caption2.monospaced().bold())
+                                              .padding(.horizontal, 7)
+                                              .padding(.vertical, 3)
+                                              .background(isSelected ? Color.teal : Color.cyan.opacity(0.15))
+                                              .foregroundColor(isSelected ? .black : .cyan)
+                                              .cornerRadius(6)
+                                          Spacer()
+                                          if isSelected {
+                                              Image(systemName: "checkmark.circle.fill")
+                                                  .foregroundColor(.teal)
+                                          }
+                                      }
+                                      Text(preset.title)
+                                          .font(.subheadline.bold())
+                                          .foregroundColor(.white)
+                                      Text(preset.subtitle)
+                                          .font(.caption2)
+                                          .foregroundColor(.gray)
+                                          .lineLimit(2)
+                                          .multilineTextAlignment(.leading)
+                                  }
+                                  .padding(11)
+                                  .frame(maxWidth: .infinity, minHeight: 98, alignment: .topLeading)
+                                  .background(Color(red: 0.078, green: 0.115, blue: 0.188))
+                                  .cornerRadius(14)
+                                  .overlay(
+                                      RoundedRectangle(cornerRadius: 14)
+                                          .stroke(isSelected ? Color.teal : Color.white.opacity(0.08), lineWidth: isSelected ? 1.6 : 1)
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private var savedProfilesBar: some View {
+                  VStack(alignment: .leading, spacing: 8) {
+                      Text("PRESET CÁ NHÂN ĐÃ LƯU")
+                          .font(.caption2.bold())
+                          .foregroundColor(.teal)
+                      ScrollView(.horizontal, showsIndicators: false) {
+                          HStack(spacing: 8) {
+                              ForEach(store.customProfiles) { prof in
+                                  Button {
+                                      posX = prof.posX; posY = prof.posY; posZ = prof.posZ
+                                      scaleX = prof.scaleX; scaleY = prof.scaleY; scaleZ = prof.scaleZ
+                                      atenaEnabled = prof.atena
+                                      handPillarEnabled = prof.handPillar
+                                      armLength = prof.armLength
+                                      armThickness = prof.armThickness
+                                      bodyMultiplier = prof.bodyMultiplier
+                                      hitboxMultiplier = prof.hitboxMultiplier
+                                  } label: {
+                                      HStack(spacing: 5) {
+                                          Image(systemName: "star.fill").font(.caption2)
+                                          Text(prof.name).font(.caption.bold())
+                                      }
+                                      .padding(.horizontal, 10)
+                                      .padding(.vertical, 7)
+                                      .background(Color.teal.opacity(0.18))
+                                      .foregroundColor(.teal)
+                                      .cornerRadius(10)
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private var floatTuneCard: some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      HStack {
+                          Text("TINH CHỈNH TÂM & XOAY GÓC AVATAR")
+                              .font(.caption.bold())
+                              .foregroundColor(.teal)
+                          Spacer()
+                          Button("Mặc định") {
+                              let d = selectedPreset.defaults
+                              posX = d.px; posY = d.py; posZ = d.pz
+                              scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
+                          }
+                          .font(.caption.bold())
+                          .foregroundColor(.cyan)
+                      }
+
+                      HStack(spacing: 8) {
+                          Button("↑ Nhẹ tâm (-0.025)") {
+                              posX = max(-0.60, posX - 0.025)
+                          }
+                          .buttonStyle(.bordered)
+                          .tint(.teal)
+                          .font(.caption.bold())
+
+                          Button("↓ Đầm tâm (+0.025)") {
+                              posX = min(0.10, posX + 0.025)
+                          }
+                          .buttonStyle(.bordered)
+                          .tint(.orange)
+                          .font(.caption.bold())
+                      }
+
+                      sliderRow("Lên / Xuống tâm (pos.x)", value: $posX, range: -0.60...0.10, step: 0.005)
+                      sliderRow("Dài đầu (scale.x)", value: $scaleX, range: 0.80...3.00, step: 0.02)
+
+                      VStack(alignment: .leading, spacing: 4) {
+                          HStack {
+                              Text("Chỉnh ngang đầu (scale.y · tự quay ngang)")
+                                  .font(.caption)
+                                  .foregroundColor(.cyan)
+                              Spacer()
+                              Text(String(format: "%.3f", scaleY))
+                                  .font(.caption.monospaced().bold())
+                                  .foregroundColor(.cyan)
+                          }
+                          Slider(value: $scaleY, in: 0.80...3.00, step: 0.02, onEditingChanged: { editing in
+                              if editing {
+                                  horizontalTurnTrigger += 1
+                              }
+                          })
+                          .tint(.cyan)
+                      }
+
+                      sliderRow("Dày trước/sau (scale.z)", value: $scaleZ, range: 0.80...3.00, step: 0.02)
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+              }
+
+              private var extraFeaturesCard: some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      Text("TÍNH NĂNG MỞ RỘNG (ATENA · TAY CỘT · HITBOX)")
+                          .font(.caption.bold())
+                          .foregroundColor(.teal)
+
+                      Toggle(isOn: $atenaEnabled) {
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text("Atena (m_LocalAABB 500.0)")
+                                  .font(.subheadline.bold())
+                              Text("Ghi trực tiếp hex 00 00 FA 43 định vị mục tiêu")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+                      .tint(.teal)
+
+                      Divider().background(Color.white.opacity(0.1))
+
+                      Toggle(isOn: $handPillarEnabled) {
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text("Chế độ Tay Cột (Arm / ForeArm / Hand)")
+                                  .font(.subheadline.bold())
+                              Text("Kéo dài & tăng độ dày xương cánh tay")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+                      .tint(.teal)
+
+                      if handPillarEnabled {
+                          sliderRow("Độ dài Tay Cột", value: $armLength, range: 1.00...4.00, step: 0.05)
+                          sliderRow("Độ dày Tay Cột", value: $armThickness, range: 1.00...3.50, step: 0.05)
+                      }
+
+                      Divider().background(Color.white.opacity(0.1))
+
+                      sliderRow("Tỉ lệ Cơ thể (Body / Leg)", value: $bodyMultiplier, range: 0.50...3.00, step: 0.05)
+                      sliderRow("Tăng Hitbox Tuỳ Chỉnh", value: $hitboxMultiplier, range: 0.50...4.00, step: 0.05)
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+              }
+
+              private var actionButtonsCard: some View {
+                  Button {
+                      runAvatarPatch()
+                  } label: {
+                      HStack {
+                          Image(systemName: "wand.and.stars")
+                          Text("Tạo file Avatar đã chỉnh sửa")
+                              .fontWeight(.bold)
+                      }
+                      .frame(maxWidth: .infinity)
+                      .padding(.vertical, 14)
+                      .background(
+                          LinearGradient(colors: [.green, .cyan], startPoint: .leading, endPoint: .trailing)
+                      )
+                      .foregroundColor(.black)
+                      .cornerRadius(14)
+                  }
+                  .disabled(sourceData == nil)
+              }
+
+              private func resultCard(_ res: PatchResult) -> some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      HStack {
+                          Image(systemName: "checkmark.circle.fill")
+                              .foregroundColor(.green)
+                          Text(res.summary)
+                              .font(.caption.bold())
+                              .foregroundColor(.green)
+                      }
+
+                      HStack(spacing: 8) {
+                          Button {
+                              exportDocument = BinaryExportDocument(data: res.outputData)
+                              showingExporter = true
+                          } label: {
+                              Label("Xuất Files", systemImage: "square.and.arrow.down")
+                                  .font(.caption.bold())
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 11)
+                                  .background(Color.teal)
+                                  .foregroundColor(.black)
+                                  .cornerRadius(11)
+                          }
+
+                          Button {
+                              do {
+                                  let url = try store.saveToFiles(data: res.outputData, fileName: res.fileName)
+                                  alertMessage = "Đã lưu vào mục Tệp trong ứng dụng:\n\(url.lastPathComponent)"
+                              } catch {
+                                  alertMessage = "Lỗi lưu Tệp: \(error.localizedDescription)"
+                              }
+                          } label: {
+                              Label("Lưu Tệp", systemImage: "folder.badge.plus")
+                                  .font(.caption.bold())
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 11)
+                                  .background(Color.blue.opacity(0.25))
+                                  .foregroundColor(.cyan)
+                                  .cornerRadius(11)
+                                  .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.cyan.opacity(0.5), lineWidth: 1))
+                          }
+
+                          Button {
+                              do {
+                                  shareURL = try store.createTempShareURL(data: res.outputData, fileName: res.fileName)
+                                  showingShareSheet = true
+                              } catch {
+                                  alertMessage = "Lỗi chia sẻ: \(error.localizedDescription)"
+                              }
+                          } label: {
+                              Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                                  .font(.caption.bold())
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 11)
+                                  .background(Color.purple.opacity(0.25))
+                                  .foregroundColor(.purple)
+                                  .cornerRadius(11)
+                                  .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.purple.opacity(0.5), lineWidth: 1))
+                          }
+                      }
+
+                      if !res.changes.isEmpty {
+                          Divider().background(Color.white.opacity(0.1))
+                          Text("CHI TIẾT THAY ĐỔI (\(res.changes.count) MỤC)")
+                              .font(.caption2.bold())
+                              .foregroundColor(.gray)
+
+                          ForEach(res.changes.prefix(12)) { row in
+                              HStack {
+                                  Text(row.offset)
+                                      .font(.caption2.monospaced())
+                                      .foregroundColor(.gray)
+                                  Text(row.field)
+                                      .font(.caption2)
+                                      .foregroundColor(.white)
+                                      .lineLimit(1)
+                                  Spacer()
+                                  Text(row.afterVal)
+                                      .font(.caption2.monospaced())
+                                      .foregroundColor(.teal)
+                              }
+                          }
+                      }
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+                  .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.green.opacity(0.45), lineWidth: 1))
+              }
+
+              private var saveProfileModal: some View {
+                  NavigationView {
+                      Form {
+                          Section(header: Text("Tên cấu hình Avatar cá nhân")) {
+                              TextField("Ví dụ: Tâm M1887 Nhẹ Đầu", text: $newProfileName)
+                          }
+                      }
+                      .navigationTitle("Lưu Preset Mới")
+                      .toolbar {
+                          ToolbarItem(placement: .cancellationAction) {
+                              Button("Huỷ") { showingSaveProfileSheet = false }
+                          }
+                          ToolbarItem(placement: .confirmationAction) {
+                              Button("Lưu") {
+                                  let clean = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                  if !clean.isEmpty {
+                                      store.saveProfile(CustomAimProfile(
+                                          name: clean,
+                                          posX: posX, posY: posY, posZ: posZ,
+                                          scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
+                                          atena: atenaEnabled,
+                                          handPillar: handPillarEnabled,
+                                          armLength: armLength,
+                                          armThickness: armThickness,
+                                          bodyMultiplier: bodyMultiplier,
+                                          hitboxMultiplier: hitboxMultiplier
+                                      ))
+                                  }
+                                  showingSaveProfileSheet = false
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private func sliderRow(_ label: String, value: Binding<Float>, range: ClosedRange<Float>, step: Float) -> some View {
+                  VStack(alignment: .leading, spacing: 4) {
+                      HStack {
+                          Text(label).font(.caption).foregroundColor(.gray)
+                          Spacer()
+                          Text(String(format: "%.3f", value.wrappedValue))
+                              .font(.caption.monospaced().bold())
+                              .foregroundColor(.teal)
+                      }
+                      Slider(value: value, in: range, step: step)
+                          .tint(.teal)
+                  }
+              }
+
+              private func handleFileImport(_ result: Result<[URL], Error>) {
+                  switch result {
+                  case .success(let urls):
+                      guard let url = urls.first else { return }
+                      let secured = url.startAccessingSecurityScopedResource()
+                      defer { if secured { url.stopAccessingSecurityScopedResource() } }
+                      do {
+                          let data = try Data(contentsOf: url)
+                          sourceData = data
+                          sourceName = url.lastPathComponent
+                          let meta = UnityFSEngine.analyze(data: data, fileName: sourceName, isBundledDefault: false)
+                          metadata = meta
+                          boneCount = meta.boneCountFound
+                          patchResult = nil
+                      } catch {
+                          alertMessage = "Không đọc được tệp: \(error.localizedDescription)"
+                      }
+                  case .failure(let err):
+                      alertMessage = "Lỗi chọn tệp: \(err.localizedDescription)"
+                  }
+              }
+
+              private func runAvatarPatch() {
+                  guard let src = sourceData else { return }
+                  patchResult = UnityFSEngine.applyAvatarPatch(
+                      source: src,
+                      fileName: sourceName,
+                      preset: selectedPreset,
+                      posX: posX, posY: posY, posZ: posZ,
+                      scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
+                      atenaEnabled: atenaEnabled,
+                      handPillarEnabled: handPillarEnabled,
+                      armLength: armLength,
+                      armThickness: armThickness,
+                      bodyMultiplier: bodyMultiplier,
+                      hitboxMultiplier: hitboxMultiplier
+                  )
+              }
+          }
+          EOF
+
+          # 5. Unsandbox Entitlements
+          cat << 'EOF' > BuildSrc/Unsandbox.entitlements
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>platform-application</key>
+              <true/>
+              <key>com.apple.private.security.no-sandbox</key>
+              <true/>
+              <key>com.apple.private.security.no-container</key>
+              <true/>
+              <key>com.apple.private.security.container-required</key>
+              <false/>
+              <key>com.apple.private.security.storage.AppDataContainers</key>
+              <true/>
+              <key>com.apple.private.security.storage.AppBundles</key>
+              <true/>
+              <key>com.apple.private.security.storage.MobileDocuments</key>
+              <true/>
+              <key>com.apple.private.security.allow-file-access</key>
+              <true/>
+              <key>com.apple.security.exception.files.absolute-path.read-write</key>
+              <array>
+                  <string>/</string>
+                  <string>/var/mobile</string>
+                  <string>/private/var/mobile</string>
+                  <string>/private/var/mobile/Containers</string>
+              </array>
+          </dict>
+          </plist>
+          EOF
+
+          # 6. XcodeGen Project Spec
+          cat << 'EOF' > project.yml
+          name: TunUnityFS
+          options:
+            bundleIdPrefix: com.tuan2319v
+            deploymentTarget:
+              iOS: "15.0"
+          targets:
+            TunUnityFS:
+              type: application
+              platform: iOS
+              sources:
+                - BuildSrc
+              dependencies:
+                - sdk: SceneKit.framework
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
+                  PRODUCT_NAME: TunUnityFS
+                  MARKETING_VERSION: "35.0"
+                  CURRENT_PROJECT_VERSION: "9"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UIFileSharingEnabled: YES
+                  INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+                  CODE_SIGN_STYLE: Manual
+                  CODE_SIGN_IDENTITY: ""
+                  CODE_SIGNING_REQUIRED: NO
+                  CODE_SIGNING_ALLOWED: NO
+          EOF
+
+          xcodegen generate
+
+      - name: Build Unsigned Archive
+        run: |
+          xcodebuild archive \
+            -project TunUnityFS.xcodeproj \
+            -scheme TunUnityFS \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$RUNNER_TEMP/TunUnityFS.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM=""
+
+      - name: Sign Binary with ldid Unsandbox Entitlements & Package IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/Payload"
+          APP_PATH="$RUNNER_TEMP/TunUnityFS.xcarchive/Products/Applications/TunUnityFS.app"
+          cp -r "$APP_PATH" "$RUNNER_TEMP/Payload/"
+          rm -rf "$RUNNER_TEMP/Payload/TunUnityFS.app/_CodeSignature"
+
+          cp -f "$RUNNER_TEMP/assetindexer_bundled" "$RUNNER_TEMP/Payload/TunUnityFS.app/assetindexer"
+
+          if command -v ldid >/dev/null 2>&1; then
+            ldid -SBuildSrc/Unsandbox.entitlements "$RUNNER_TEMP/Payload/TunUnityFS.app/TunUnityFS"
+            echo "Đã ký nhúng Unsandbox.entitlements vào Mach-O binary bằng ldid!"
+          else
+            codesign --force --sign - --entitlements BuildSrc/Unsandbox.entitlements "$RUNNER_TEMP/Payload/TunUnityFS.app"
+            echo "Đã ký nhúng Unsandbox.entitlements bằng codesign!"
+          fi
+
+          cd "$RUNNER_TEMP"
+          zip -qry "$GITHUB_WORKSPACE/TunUnityFS.ipa" Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TunUnityFS-IPA
+          path: TunUnityFS.ipa
+          if-no-files-found: error
