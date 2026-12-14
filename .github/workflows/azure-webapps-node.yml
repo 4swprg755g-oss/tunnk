@@ -52,19 +52,20 @@ jobs:
           }
           EOF
 
-          # 1. Core UnityFS Avatar & Shader Binary Engine
+          # 1. Core UnityFS Avatar & Character Color Shader Binary Engine
           cat << 'EOF' > BuildSrc/UnityFSEngine.swift
           import Foundation
           import CryptoKit
+          import SwiftUI
 
-          enum AimPreset: Int, CaseIterable, Identifiable {
+          enum AvatarPreset: Int, CaseIterable, Identifiable {
               case diTat = 1
-              case aimDrag = 2
-              case aimR8 = 3
-              case aimLock = 4
-              case aimHead = 5
-              case aimCanCheck = 6
-              case aimCustom = 7
+              case avatarDrag = 2
+              case avatarR8 = 3
+              case avatarLock = 4
+              case avatarHead = 5
+              case avatarCanCheck = 6
+              case avatarCustom = 7
 
               var id: Int { rawValue }
               var code: String { String(format: "%02d", rawValue) }
@@ -72,43 +73,43 @@ jobs:
               var title: String {
                   switch self {
                   case .diTat: return "1 · DỊ TẬT"
-                  case .aimDrag: return "2 · AIMDRAG"
-                  case .aimR8: return "3 · AIM R8"
-                  case .aimLock: return "4 · AIMLOCK"
-                  case .aimHead: return "5 · AIMHEAD"
-                  case .aimCanCheck: return "6 · AIM CÂN CHECK"
-                  case .aimCustom: return "7 · AIM TUỲ CHỈNH"
+                  case .avatarDrag: return "2 · AVATAR DRAG"
+                  case .avatarR8: return "3 · AVATAR R8"
+                  case .avatarLock: return "4 · AVATAR LOCK"
+                  case .avatarHead: return "5 · AVATAR HEAD"
+                  case .avatarCanCheck: return "6 · AVATAR CÂN CHECK"
+                  case .avatarCustom: return "7 · AVATAR TUỲ CHỈNH"
                   }
               }
 
               var subtitle: String {
                   switch self {
                   case .diTat: return "Tráo bone_Hips ⇄ bone_Neck + ghi Float32"
-                  case .aimDrag: return "Đầu dài hơn, dễ bắn tầm xa & vuốt đỉnh đầu"
-                  case .aimR8: return "Tâm kéo từ cổ lên đầu mượt chuẩn R8"
-                  case .aimLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
-                  case .aimHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
-                  case .aimCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
-                  case .aimCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
+                  case .avatarDrag: return "Đầu dài hơn, dễ bắn tầm xa & vuốt đỉnh đầu"
+                  case .avatarR8: return "Tâm kéo từ cổ lên đầu mượt chuẩn R8"
+                  case .avatarLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
+                  case .avatarHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
+                  case .avatarCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
+                  case .avatarCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
                   }
               }
 
               var defaults: (px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float) {
                   switch self {
                   case .diTat: return (-0.28, 0.0, 0.0, 1.48, 1.52, 1.48)
-                  case .aimDrag: return (-0.31, 0.0, -0.01, 1.56, 1.56, 1.56)
-                  case .aimR8: return (-0.385, -0.075, 0.0, 1.50, 1.50, 1.50)
-                  case .aimLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
-                  case .aimHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
-                  case .aimCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
-                  case .aimCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
+                  case .avatarDrag: return (-0.31, 0.0, -0.01, 1.56, 1.56, 1.56)
+                  case .avatarR8: return (-0.385, -0.075, 0.0, 1.50, 1.50, 1.50)
+                  case .avatarLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
+                  case .avatarHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
+                  case .avatarCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
+                  case .avatarCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
                   }
               }
           }
 
           enum ShaderModMode: Int, CaseIterable, Identifiable {
-              case xrayWall = 1
-              case chamsGlow = 2
+              case characterChams = 1
+              case xrayWall = 2
               case antiFogBright = 3
               case customShader = 4
 
@@ -116,8 +117,8 @@ jobs:
 
               var title: String {
                   switch self {
+                  case .characterChams: return "Chỉnh Màu Nhân Vật"
                   case .xrayWall: return "XRay Xuyên Tường"
-                  case .chamsGlow: return "Chams Nổi Bật Địch"
                   case .antiFogBright: return "Xoá Sương & Sáng Map"
                   case .customShader: return "Tuỳ Chỉnh Tham Số"
                   }
@@ -125,15 +126,53 @@ jobs:
 
               var subtitle: String {
                   switch self {
-                  case .xrayWall: return "Vá ZTest/RenderQueue an toàn không crash UnityFS"
-                  case .chamsGlow: return "Tăng cường độ phát sáng & viền nhân vật"
+                  case .characterChams: return "Đổi màu _Color / _Emission nhân vật nổi bật"
+                  case .xrayWall: return "Vá ZTest Always nhìn xuyên vật cản an toàn"
                   case .antiFogBright: return "Loại bỏ hiệu ứng sương mù, tăng tầm nhìn xa"
-                  case .customShader: return "Chỉnh tay giá trị Float32 & từ khoá Shader"
+                  case .customShader: return "Chỉnh tay giá trị Float32 & kênh màu RGBA"
                   }
               }
           }
 
-          struct CustomAimProfile: Identifiable, Codable {
+          enum CharacterColorPreset: Int, CaseIterable, Identifiable {
+              case neonRed = 1
+              case cyberCyan = 2
+              case emeraldGreen = 3
+              case goldYellow = 4
+              case plasmaPurple = 5
+              case pureWhite = 6
+
+              var id: Int { rawValue }
+
+              var name: String {
+                  switch self {
+                  case .neonRed: return "Đỏ Neon"
+                  case .cyberCyan: return "Xanh Băng"
+                  case .emeraldGreen: return "Lục Bảo"
+                  case .goldYellow: return "Vàng Kim"
+                  case .plasmaPurple: return "Tím Plasma"
+                  case .pureWhite: return "Trắng Sáng"
+                  }
+              }
+
+              var rgba: (r: Float, g: Float, b: Float, a: Float) {
+                  switch self {
+                  case .neonRed: return (1.00, 0.14, 0.24, 1.00)
+                  case .cyberCyan: return (0.08, 0.92, 0.96, 1.00)
+                  case .emeraldGreen: return (0.12, 0.96, 0.48, 1.00)
+                  case .goldYellow: return (1.00, 0.84, 0.12, 1.00)
+                  case .plasmaPurple: return (0.78, 0.22, 1.00, 1.00)
+                  case .pureWhite: return (1.00, 1.00, 1.00, 1.00)
+                  }
+              }
+
+              var swiftColor: Color {
+                  let c = rgba
+                  return Color(red: Double(c.r), green: Double(c.g), blue: Double(c.b))
+              }
+          }
+
+          struct CustomAvatarProfile: Identifiable, Codable {
               var id = UUID()
               var name: String
               var posX: Float
@@ -299,7 +338,7 @@ jobs:
               }
 
               static func inspectShaderTokens(in data: Data) -> [ShaderTokenHit] {
-                  let keywords = ["Shader", "ZTest", "ZWrite", "Cull", "RenderType", "Opaque", "Transparent", "Fog", "_Color", "_Emission", "ShadowCaster"]
+                  let keywords = ["Shader", "ZTest", "ZWrite", "Cull", "RenderType", "Opaque", "Transparent", "Fog", "_Color", "_Emission", "_EmissionColor", "_RimColor", "_OutlineColor", "ShadowCaster"]
                   var hits: [ShaderTokenHit] = []
                   let count = data.count
                   guard count > 16 else { return hits }
@@ -346,7 +385,7 @@ jobs:
               static func applyAvatarPatch(
                   source: Data,
                   fileName: String,
-                  preset: AimPreset,
+                  preset: AvatarPreset,
                   posX: Float, posY: Float, posZ: Float,
                   scaleX: Float, scaleY: Float, scaleZ: Float,
                   atenaEnabled: Bool,
@@ -520,6 +559,11 @@ jobs:
                   source: Data,
                   fileName: String,
                   mode: ShaderModMode,
+                  characterColorEnabled: Bool,
+                  colorR: Float,
+                  colorG: Float,
+                  colorB: Float,
+                  colorAlpha: Float,
                   zTestAlways: Bool,
                   disableFog: Bool,
                   glowIntensity: Float,
@@ -574,22 +618,65 @@ jobs:
                       }
                   }
 
-                  var floatPatched = 0
-                  for hit in tokens where hit.offset >= startGuard {
-                      if hit.token == "_Emission" || hit.token == "_Color" {
-                          let valOffset = hit.offset + hit.token.count + 4
-                          if valOffset + 4 <= out.count {
-                              let oldVal = readFloat32(out, at: valOffset)
-                              if oldVal.isFinite && oldVal >= 0.0 && oldVal <= 10.0 {
-                                  writeFloat32(glowIntensity, into: &out, at: valOffset)
+                  var colorPatched = 0
+                  if characterColorEnabled {
+                      let colorKeys: Set<String> = ["_Color", "_Emission", "_EmissionColor", "_RimColor", "_OutlineColor"]
+                      let boost: Float = max(1.0, glowIntensity * 0.75)
+                      let rOut = min(4.0, colorR * boost)
+                      let gOut = min(4.0, colorG * boost)
+                      let bOut = min(4.0, colorB * boost)
+
+                      for hit in tokens where hit.offset >= startGuard && colorKeys.contains(hit.token) {
+                          let alignedPad = (4 - (hit.token.count % 4)) % 4
+                          let valOffset = hit.offset + hit.token.count + alignedPad
+                          if valOffset + 16 <= out.count {
+                              let r0 = readFloat32(out, at: valOffset)
+                              let g0 = readFloat32(out, at: valOffset + 4)
+                              let b0 = readFloat32(out, at: valOffset + 8)
+                              let a0 = readFloat32(out, at: valOffset + 12)
+                              if r0.isFinite && g0.isFinite && b0.isFinite && a0.isFinite &&
+                                 r0 >= 0.0 && r0 <= 10.0 && g0 >= 0.0 && g0 <= 10.0 && b0 >= 0.0 && b0 <= 10.0 {
+                                  writeFloat32(rOut, into: &out, at: valOffset)
+                                  writeFloat32(gOut, into: &out, at: valOffset + 4)
+                                  writeFloat32(bOut, into: &out, at: valOffset + 8)
+                                  writeFloat32(colorAlpha, into: &out, at: valOffset + 12)
                                   rows.append(PatchChangeRow(
                                       offset: String(format: "0x%06X", valOffset),
-                                      field: "\(hit.token) Cường độ",
-                                      beforeVal: String(format: "%.2f", oldVal),
-                                      afterVal: String(format: "%.2f", glowIntensity)
+                                      field: "Màu nhân vật \(hit.token)",
+                                      beforeVal: String(format: "(%.2f,%.2f,%.2f,%.2f)", r0, g0, b0, a0),
+                                      afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", rOut, gOut, bOut, colorAlpha)
                                   ))
-                                  floatPatched += 1
+                                  colorPatched += 1
                               }
+                          }
+                      }
+
+                      // Fallback: patch normalized RGBA float vectors in material block when token names are stripped
+                      if colorPatched == 0 && out.count > 128 {
+                          var i = startGuard
+                          while i + 16 <= out.count && colorPatched < 6 {
+                              let f0 = readFloat32(out, at: i)
+                              let f1 = readFloat32(out, at: i + 4)
+                              let f2 = readFloat32(out, at: i + 8)
+                              let f3 = readFloat32(out, at: i + 12)
+                              let isUnitRGB = (abs(f0 - 1.0) < 0.001 && abs(f1 - 1.0) < 0.001 && abs(f2 - 1.0) < 0.001 && abs(f3 - 1.0) < 0.001)
+                              let isHalfGrey = (abs(f0 - 0.5) < 0.01 && abs(f1 - 0.5) < 0.01 && abs(f2 - 0.5) < 0.01 && abs(f3 - 1.0) < 0.01)
+                              if isUnitRGB || isHalfGrey {
+                                  writeFloat32(rOut, into: &out, at: i)
+                                  writeFloat32(gOut, into: &out, at: i + 4)
+                                  writeFloat32(bOut, into: &out, at: i + 8)
+                                  writeFloat32(colorAlpha, into: &out, at: i + 12)
+                                  rows.append(PatchChangeRow(
+                                      offset: String(format: "0x%06X", i),
+                                      field: "Material Tint Vector4",
+                                      beforeVal: String(format: "(%.2f,%.2f,%.2f,%.2f)", f0, f1, f2, f3),
+                                      afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", rOut, gOut, bOut, colorAlpha)
+                                  ))
+                                  colorPatched += 1
+                                  i += 16
+                                  continue
+                              }
+                              i += 4
                           }
                       }
                   }
@@ -614,7 +701,7 @@ jobs:
                       if source[i] != out[i] { changedCount += 1 }
                   }
 
-                  let summary = "Shader \(mode.title) · \(floatPatched) tham số · đổi \(changedCount) byte (\(out.count) B)"
+                  let summary = "Shader \(mode.title) · \(colorPatched) kênh màu · đổi \(changedCount) byte (\(out.count) B)"
                   return PatchResult(
                       outputData: out,
                       fileName: fileName,
@@ -626,13 +713,14 @@ jobs:
           }
           EOF
 
-          # 2. Interactive 3D Skeleton Rig Preview (Avatar Tab)
+          # 2. Interactive 3D Skeleton Rig Preview (Avatar & Character Color Shader)
           cat << 'EOF' > BuildSrc/Skeleton3DView.swift
           import SwiftUI
           import SceneKit
 
           struct Skeleton3DPreviewCard: View {
-              let preset: AimPreset
+              let titleLabel: String
+              let preset: AvatarPreset
               let posX: Float
               let posY: Float
               let scaleX: Float
@@ -644,6 +732,11 @@ jobs:
               let armThickness: Float
               let bodyMultiplier: Float
               let horizontalTrigger: Int
+              var characterTintEnabled: Bool = false
+              var tintR: Float = 0.18
+              var tintG: Float = 0.85
+              var tintB: Float = 0.78
+              var glowIntensity: Float = 1.0
 
               @State private var autoSpin360: Bool = true
               @State private var cameraYawDeg: Float = 0
@@ -651,7 +744,7 @@ jobs:
               var body: some View {
                   VStack(alignment: .leading, spacing: 8) {
                       HStack {
-                          Label("KHUNG XƯƠNG AVATAR TRỰC QUAN", systemImage: "figure.stand")
+                          Label(titleLabel, systemImage: "figure.stand")
                               .font(.caption.bold())
                               .foregroundColor(.teal)
                           Spacer()
@@ -697,19 +790,33 @@ jobs:
                               armThickness: armThickness,
                               bodyMultiplier: bodyMultiplier,
                               autoSpin360: autoSpin360,
-                              cameraYawDeg: cameraYawDeg
+                              cameraYawDeg: cameraYawDeg,
+                              characterTintEnabled: characterTintEnabled,
+                              tintR: tintR,
+                              tintG: tintG,
+                              tintB: tintB,
+                              glowIntensity: glowIntensity
                           )
-                          .frame(height: 230)
+                          .frame(height: 220)
                           .cornerRadius(14)
                           .overlay(
                               RoundedRectangle(cornerRadius: 14)
-                                  .stroke(Color.teal.opacity(0.35), lineWidth: 1)
+                                  .stroke(
+                                      characterTintEnabled
+                                      ? Color(red: Double(tintR), green: Double(tintG), blue: Double(tintB)).opacity(0.75)
+                                      : Color.teal.opacity(0.35),
+                                      lineWidth: 1.2
+                                  )
                           )
 
                           VStack(alignment: .leading, spacing: 2) {
-                              Text(preset.title)
+                              Text(characterTintEnabled
+                                   ? String(format: "MÀU NHÂN VẬT · RGB(%.0f, %.0f, %.0f)", tintR * 255, tintG * 255, tintB * 255)
+                                   : preset.title)
                                   .font(.caption2.bold())
-                                  .foregroundColor(.teal)
+                                  .foregroundColor(characterTintEnabled
+                                                   ? Color(red: Double(tintR), green: Double(tintG), blue: Double(tintB))
+                                                   : .teal)
                               Text(String(format: "Tâm Y: %.3f · Ngang: %.2f× · Dài: %.2f×", posX, scaleY, scaleX))
                                   .font(.system(size: 10, design: .monospaced))
                                   .foregroundColor(.white.opacity(0.85))
@@ -731,7 +838,7 @@ jobs:
           }
 
           struct SkeletonSceneKitContainer: UIViewRepresentable {
-              let preset: AimPreset
+              let preset: AvatarPreset
               let posX: Float
               let posY: Float
               let scaleX: Float
@@ -744,6 +851,11 @@ jobs:
               let bodyMultiplier: Float
               let autoSpin360: Bool
               let cameraYawDeg: Float
+              let characterTintEnabled: Bool
+              let tintR: Float
+              let tintG: Float
+              let tintB: Float
+              let glowIntensity: Float
 
               func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -817,6 +929,7 @@ jobs:
                   let spine = makeBoneLimb(radius: 0.048, height: 0.48, color: cyanBone)
                   spine.position = SCNVector3(0, 1.22, 0)
                   bodyPivot.addChildNode(spine)
+                  coord.spineNode = spine
 
                   let neck = makeJoint(radius: 0.068, color: .systemYellow)
                   neck.position = SCNVector3(0, 1.50, 0)
@@ -848,6 +961,7 @@ jobs:
                   leftArmBone.eulerAngles = SCNVector3(0, 0, -0.22)
                   leftArmPivot.addChildNode(leftArmBone)
                   coord.leftArmPivot = leftArmPivot
+                  coord.leftArmBone = leftArmBone
 
                   let rightArmPivot = SCNNode()
                   rightArmPivot.position = SCNVector3(0.24, 1.44, 0)
@@ -857,14 +971,17 @@ jobs:
                   rightArmBone.eulerAngles = SCNVector3(0, 0, 0.22)
                   rightArmPivot.addChildNode(rightArmBone)
                   coord.rightArmPivot = rightArmPivot
+                  coord.rightArmBone = rightArmBone
 
                   let leftLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
                   leftLeg.position = SCNVector3(-0.12, 0.48, 0)
                   bodyPivot.addChildNode(leftLeg)
+                  coord.leftLegNode = leftLeg
 
                   let rightLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
                   rightLeg.position = SCNVector3(0.12, 0.48, 0)
                   bodyPivot.addChildNode(rightLeg)
+                  coord.rightLegNode = rightLeg
 
                   let atenaBeam = makeBoneLimb(radius: 0.014, height: 1.45, color: .systemPurple)
                   atenaBeam.geometry?.firstMaterial?.emission.contents = UIColor.systemPurple
@@ -899,6 +1016,31 @@ jobs:
                   coord.headMesh?.scale = SCNVector3(sy, sx, sz)
                   coord.aimRing?.scale = SCNVector3(sy, sz, 1.0)
 
+                  if characterTintEnabled {
+                      let tintUIColor = UIColor(red: CGFloat(tintR), green: CGFloat(tintG), blue: CGFloat(tintB), alpha: 1.0)
+                      let glowAlpha = CGFloat(min(1.0, max(0.25, glowIntensity * 0.45)))
+                      let bodyLimbs = [coord.spineNode, coord.leftArmBone, coord.rightArmBone, coord.leftLegNode, coord.rightLegNode]
+                      for limb in bodyLimbs {
+                          limb?.geometry?.firstMaterial?.diffuse.contents = tintUIColor
+                          limb?.geometry?.firstMaterial?.emission.contents = tintUIColor.withAlphaComponent(glowAlpha)
+                      }
+                      coord.headMesh?.geometry?.firstMaterial?.diffuse.contents = tintUIColor
+                      coord.headMesh?.geometry?.firstMaterial?.emission.contents = tintUIColor.withAlphaComponent(glowAlpha)
+                  } else {
+                      let cyanBone = UIColor(red: 0.18, green: 0.85, blue: 0.78, alpha: 1)
+                      let legColor = UIColor.white.withAlphaComponent(0.75)
+                      for limb in [coord.spineNode, coord.leftArmBone, coord.rightArmBone] {
+                          limb?.geometry?.firstMaterial?.diffuse.contents = cyanBone
+                          limb?.geometry?.firstMaterial?.emission.contents = cyanBone.withAlphaComponent(0.2)
+                      }
+                      for leg in [coord.leftLegNode, coord.rightLegNode] {
+                          leg?.geometry?.firstMaterial?.diffuse.contents = legColor
+                          leg?.geometry?.firstMaterial?.emission.contents = legColor.withAlphaComponent(0.15)
+                      }
+                      coord.headMesh?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemRed
+                      coord.headMesh?.geometry?.firstMaterial?.emission.contents = UIColor.systemRed.withAlphaComponent(0.35)
+                  }
+
                   if preset == .diTat {
                       coord.hipsNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemPink
                       coord.neckNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemOrange
@@ -928,11 +1070,16 @@ jobs:
                   var bodyPivot: SCNNode?
                   var hipsNode: SCNNode?
                   var neckNode: SCNNode?
+                  var spineNode: SCNNode?
                   var headGroup: SCNNode?
                   var headMesh: SCNNode?
                   var aimRing: SCNNode?
                   var leftArmPivot: SCNNode?
                   var rightArmPivot: SCNNode?
+                  var leftArmBone: SCNNode?
+                  var rightArmBone: SCNNode?
+                  var leftLegNode: SCNNode?
+                  var rightLegNode: SCNNode?
                   var atenaBeam: SCNNode?
               }
           }
@@ -977,9 +1124,9 @@ jobs:
           final class StorageManager: ObservableObject {
               @Published var savedFiles: [StoredFileItem] = []
               @Published var backupFiles: [StoredFileItem] = []
-              @Published var customProfiles: [CustomAimProfile] = []
+              @Published var customProfiles: [CustomAvatarProfile] = []
 
-              private let profilesKey = "TunUnityFS.CustomProfiles.v3"
+              private let profilesKey = "TunUnityFS.CustomAvatarProfiles.v4"
 
               var documentsDir: URL {
                   FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -1092,12 +1239,12 @@ jobs:
               // MARK: - Profiles
               func loadProfiles() {
                   if let raw = UserDefaults.standard.data(forKey: profilesKey),
-                     let decoded = try? JSONDecoder().decode([CustomAimProfile].self, from: raw) {
+                     let decoded = try? JSONDecoder().decode([CustomAvatarProfile].self, from: raw) {
                       customProfiles = decoded
                   }
               }
 
-              func saveProfile(_ profile: CustomAimProfile) {
+              func saveProfile(_ profile: CustomAvatarProfile) {
                   customProfiles.insert(profile, at: 0)
                   if let encoded = try? JSONEncoder().encode(customProfiles) {
                       UserDefaults.standard.set(encoded, forKey: profilesKey)
@@ -1141,7 +1288,7 @@ jobs:
               @State private var boneCount: Int = 0
 
               // Avatar States
-              @State private var selectedPreset: AimPreset = .aimCustom
+              @State private var selectedPreset: AvatarPreset = .avatarCustom
               @State private var posX: Float = -0.32
               @State private var posY: Float = 0.0
               @State private var posZ: Float = -0.01
@@ -1156,8 +1303,15 @@ jobs:
               @State private var bodyMultiplier: Float = 1.00
               @State private var hitboxMultiplier: Float = 1.00
 
-              // Shader Tab States
-              @State private var selectedShaderMode: ShaderModMode = .xrayWall
+              // Shader & Character Color States
+              @State private var selectedShaderMode: ShaderModMode = .characterChams
+              @State private var characterColorEnabled: Bool = true
+              @State private var selectedColorPreset: CharacterColorPreset = .neonRed
+              @State private var charColorR: Float = 1.00
+              @State private var charColorG: Float = 0.14
+              @State private var charColorB: Float = 0.24
+              @State private var charColorAlpha: Float = 1.00
+              @State private var pickedSwiftColor: Color = Color(red: 1.0, green: 0.14, blue: 0.24)
               @State private var shaderZTestAlways: Bool = true
               @State private var shaderDisableFog: Bool = true
               @State private var shaderGlowIntensity: Float = 1.65
@@ -1270,7 +1424,7 @@ jobs:
               }
 
               // =========================================================
-              // TAB 0: SHADER (XRay · Chams · UnityFS Shader Patcher)
+              // TAB 0: SHADER (Chỉnh Màu Nhân Vật · XRay · Chams)
               // =========================================================
               private var shaderTab: some View {
                   NavigationView {
@@ -1278,8 +1432,99 @@ jobs:
                           VStack(spacing: 14) {
                               activeSourceCard
 
+                              // Live Character Color 3D Preview
+                              Skeleton3DPreviewCard(
+                                  titleLabel: "XEM TRƯỚC MÀU SHADER NHÂN VẬT",
+                                  preset: selectedPreset,
+                                  posX: posX,
+                                  posY: posY,
+                                  scaleX: scaleX,
+                                  scaleY: scaleY,
+                                  scaleZ: scaleZ,
+                                  atenaEnabled: atenaEnabled,
+                                  handPillarEnabled: handPillarEnabled,
+                                  armLength: armLength,
+                                  armThickness: armThickness,
+                                  bodyMultiplier: bodyMultiplier,
+                                  horizontalTrigger: horizontalTurnTrigger,
+                                  characterTintEnabled: characterColorEnabled,
+                                  tintR: charColorR,
+                                  tintG: charColorG,
+                                  tintB: charColorB,
+                                  glowIntensity: shaderGlowIntensity
+                              )
+
+                              // Character Color Picker & RGB Sliders
+                              VStack(alignment: .leading, spacing: 12) {
+                                  HStack {
+                                      Text("SHADER CHỈNH MÀU NHÂN VẬT (_Color / _Emission)")
+                                          .font(.caption.bold())
+                                          .foregroundColor(.teal)
+                                      Spacer()
+                                      Toggle("", isOn: $characterColorEnabled)
+                                          .labelsHidden()
+                                          .tint(.teal)
+                                  }
+
+                                  if characterColorEnabled {
+                                      ScrollView(.horizontal, showsIndicators: false) {
+                                          HStack(spacing: 8) {
+                                              ForEach(CharacterColorPreset.allCases) { cp in
+                                                  let isSelected = selectedColorPreset == cp
+                                                  Button {
+                                                      selectedColorPreset = cp
+                                                      let c = cp.rgba
+                                                      charColorR = c.r
+                                                      charColorG = c.g
+                                                      charColorB = c.b
+                                                      charColorAlpha = c.a
+                                                      pickedSwiftColor = cp.swiftColor
+                                                  } label: {
+                                                      HStack(spacing: 6) {
+                                                          Circle()
+                                                              .fill(cp.swiftColor)
+                                                              .frame(width: 12, height: 12)
+                                                          Text(cp.name)
+                                                              .font(.caption.bold())
+                                                      }
+                                                      .padding(.horizontal, 10)
+                                                      .padding(.vertical, 7)
+                                                      .background(isSelected ? cp.swiftColor.opacity(0.28) : Color.white.opacity(0.06))
+                                                      .foregroundColor(.white)
+                                                      .cornerRadius(10)
+                                                      .overlay(
+                                                          RoundedRectangle(cornerRadius: 10)
+                                                              .stroke(isSelected ? cp.swiftColor : Color.white.opacity(0.1), lineWidth: 1.3)
+                                                      )
+                                                  }
+                                              }
+                                          }
+                                      }
+
+                                      ColorPicker("Bảng chọn màu nhân vật tự do", selection: $pickedSwiftColor, supportsOpacity: false)
+                                          .font(.subheadline.bold())
+                                          .onChange(of: pickedSwiftColor) { newCol in
+                                              let uiCol = UIColor(newCol)
+                                              var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                                              if uiCol.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                                                  charColorR = Float(r)
+                                                  charColorG = Float(g)
+                                                  charColorB = Float(b)
+                                              }
+                                          }
+
+                                      sliderRow("Kênh Đỏ (Red · R)", value: $charColorR, range: 0.00...1.00, step: 0.01)
+                                      sliderRow("Kênh Xanh Lá (Green · G)", value: $charColorG, range: 0.00...1.00, step: 0.01)
+                                      sliderRow("Kênh Xanh Dương (Blue · B)", value: $charColorB, range: 0.00...1.00, step: 0.01)
+                                      sliderRow("Độ phủ màu / Alpha (A)", value: $charColorAlpha, range: 0.10...1.00, step: 0.02)
+                                  }
+                              }
+                              .padding(14)
+                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                              .cornerRadius(16)
+
                               VStack(alignment: .leading, spacing: 10) {
-                                  Text("CHẾ ĐỘ SHADER & XRAY")
+                                  Text("CHẾ ĐỘ SHADER & HIỂN THỊ")
                                       .font(.caption.bold())
                                       .foregroundColor(.gray)
 
@@ -1333,7 +1578,7 @@ jobs:
                                   Toggle("Bảo vệ Header UnityFS (64 byte đầu)", isOn: $shaderPreserveHeader)
                                       .tint(.green)
 
-                                  sliderRow("Cường độ phát sáng / XRay Bounds", value: $shaderGlowIntensity, range: 1.00...3.50, step: 0.05)
+                                  sliderRow("Cường độ phát sáng nhân vật (Emission)", value: $shaderGlowIntensity, range: 1.00...3.50, step: 0.05)
                               }
                               .padding(14)
                               .background(Color(red: 0.063, green: 0.09, blue: 0.15))
@@ -1345,6 +1590,11 @@ jobs:
                                       source: src,
                                       fileName: sourceName,
                                       mode: selectedShaderMode,
+                                      characterColorEnabled: characterColorEnabled,
+                                      colorR: charColorR,
+                                      colorG: charColorG,
+                                      colorB: charColorB,
+                                      colorAlpha: charColorAlpha,
                                       zTestAlways: shaderZTestAlways,
                                       disableFog: shaderDisableFog,
                                       glowIntensity: shaderGlowIntensity,
@@ -1353,7 +1603,7 @@ jobs:
                               } label: {
                                   HStack {
                                       Image(systemName: "paintpalette.fill")
-                                      Text("Áp dụng Mod Shader")
+                                      Text("Áp dụng Mod Shader & Màu Nhân Vật")
                                           .fontWeight(.bold)
                                   }
                                   .frame(maxWidth: .infinity)
@@ -1372,7 +1622,7 @@ jobs:
                           .padding(.vertical, 10)
                       }
                       .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
-                      .navigationTitle("Shader & XRay")
+                      .navigationTitle("Shader & Màu Nhân Vật")
                       .navigationBarTitleDisplayMode(.inline)
                       .toolbar {
                           ToolbarItem(placement: .navigationBarTrailing) {
@@ -1546,6 +1796,7 @@ jobs:
                               activeSourceCard
 
                               Skeleton3DPreviewCard(
+                                  titleLabel: "KHUNG XƯƠNG AVATAR TRỰC QUAN",
                                   preset: selectedPreset,
                                   posX: posX,
                                   posY: posY,
@@ -1641,9 +1892,9 @@ jobs:
                               }
                           }
 
-                          Section(header: Text("Preset cá nhân đã lưu (\(store.customProfiles.count))")) {
+                          Section(header: Text("Preset Avatar cá nhân đã lưu (\(store.customProfiles.count))")) {
                               if store.customProfiles.isEmpty {
-                                  Text("Chưa có preset cá nhân nào.")
+                                  Text("Chưa có preset Avatar cá nhân nào.")
                                       .font(.caption)
                                       .foregroundColor(.gray)
                               } else {
@@ -1664,14 +1915,17 @@ jobs:
 
                           Section(header: Text("Khôi phục & Hệ thống")) {
                               Button(role: .destructive) {
-                                  selectedPreset = .aimCustom
-                                  let d = AimPreset.aimCustom.defaults
+                                  selectedPreset = .avatarCustom
+                                  let d = AvatarPreset.avatarCustom.defaults
                                   posX = d.px; posY = d.py; posZ = d.pz
                                   scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
                                   atenaEnabled = false
                                   handPillarEnabled = false
                                   bodyMultiplier = 1.0
                                   hitboxMultiplier = 1.0
+                                  characterColorEnabled = true
+                                  selectedColorPreset = .neonRed
+                                  charColorR = 1.00; charColorG = 0.14; charColorB = 0.24; charColorAlpha = 1.00
                                   loadPrepackagedBundle()
                                   alertMessage = "Đã đặt lại toàn bộ thông số Avatar & Shader về mặc định!"
                               } label: {
@@ -1754,7 +2008,7 @@ jobs:
                       }
 
                       LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                          ForEach(AimPreset.allCases) { preset in
+                          ForEach(AvatarPreset.allCases) { preset in
                               let isSelected = selectedPreset == preset
                               Button {
                                   selectedPreset = preset
@@ -1802,7 +2056,7 @@ jobs:
 
               private var savedProfilesBar: some View {
                   VStack(alignment: .leading, spacing: 8) {
-                      Text("PRESET CÁ NHÂN ĐÃ LƯU")
+                      Text("PRESET AVATAR CÁ NHÂN ĐÃ LƯU")
                           .font(.caption2.bold())
                           .foregroundColor(.teal)
                       ScrollView(.horizontal, showsIndicators: false) {
@@ -1896,7 +2150,7 @@ jobs:
 
               private var extraFeaturesCard: some View {
                   VStack(alignment: .leading, spacing: 12) {
-                      Text("TÍNH NĂNG MỞ RỘNG (ATENA · TAY CỘT · HITBOX)")
+                      Text("TÍNH NĂNG MỞ RỘNG AVATAR (ATENA · TAY CỘT · HITBOX)")
                           .font(.caption.bold())
                           .foregroundColor(.teal)
 
@@ -2053,10 +2307,10 @@ jobs:
                   NavigationView {
                       Form {
                           Section(header: Text("Tên cấu hình Avatar cá nhân")) {
-                              TextField("Ví dụ: Tâm M1887 Nhẹ Đầu", text: $newProfileName)
+                              TextField("Ví dụ: Avatar M1887 Nhẹ Đầu", text: $newProfileName)
                           }
                       }
-                      .navigationTitle("Lưu Preset Mới")
+                      .navigationTitle("Lưu Preset Avatar")
                       .toolbar {
                           ToolbarItem(placement: .cancellationAction) {
                               Button("Huỷ") { showingSaveProfileSheet = false }
@@ -2065,7 +2319,7 @@ jobs:
                               Button("Lưu") {
                                   let clean = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
                                   if !clean.isEmpty {
-                                      store.saveProfile(CustomAimProfile(
+                                      store.saveProfile(CustomAvatarProfile(
                                           name: clean,
                                           posX: posX, posY: posY, posZ: posZ,
                                           scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
@@ -2191,8 +2445,8 @@ jobs:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
                   PRODUCT_NAME: TunUnityFS
-                  MARKETING_VERSION: "35.0"
-                  CURRENT_PROJECT_VERSION: "9"
+                  MARKETING_VERSION: "36.0"
+                  CURRENT_PROJECT_VERSION: "10"
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
