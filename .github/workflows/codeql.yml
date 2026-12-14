@@ -94,6 +94,9 @@ jobs:
               case avatarHead = 5
               case avatarCanCheck = 6
               case avatarCustom = 7
+              case aimBody = 8
+              case aimNeck = 9
+              case aimBung = 10
 
               var id: Int { rawValue }
               var code: String { String(format: "%02d", rawValue) }
@@ -107,6 +110,9 @@ jobs:
                   case .avatarHead: return "5 · AVATAR HEAD"
                   case .avatarCanCheck: return "6 · AVATAR CÂN CHECK"
                   case .avatarCustom: return "7 · AVATAR TUỲ CHỈNH"
+                  case .aimBody: return "8 · AIMBODY"
+                  case .aimNeck: return "9 · AIM NECK"
+                  case .aimBung: return "10 · AIM BỤNG"
                   }
               }
 
@@ -119,6 +125,9 @@ jobs:
                   case .avatarHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
                   case .avatarCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
                   case .avatarCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
+                  case .aimBody: return "Hitbox 1.555540 + rot.y 2.679356 + Atena 500"
+                  case .aimNeck: return "Giữ tâm sát cổ (-0.042620) scale 1.50 chuẩn"
+                  case .aimBung: return "Tách lớp bone_Head + Backpack phủ vùng bụng đỏ"
                   }
               }
 
@@ -131,6 +140,16 @@ jobs:
                   case .avatarHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
                   case .avatarCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
                   case .avatarCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
+                  case .aimBody: return (-0.374908, -0.074599, -0.000002, 1.555540, 1.555540, 1.555540)
+                  case .aimNeck: return (-0.042620, -0.003754, -0.000000006, 1.500000, 1.500000, 1.500000)
+                  case .aimBung: return (-0.044600, -0.003900, -0.000000006, 1.555556, 1.555556, 1.555556)
+                  }
+              }
+
+              var defaultAtena: Bool? {
+                  switch self {
+                  case .aimBody, .aimBung, .avatarLock: return true
+                  default: return nil
                   }
               }
           }
@@ -888,31 +907,80 @@ jobs:
                   var headPatched = 0
                   for b in bones {
                       let low = b.name.lowercased()
-                      if low == "bone_head" || low.contains("spine_backpack") {
+                      let isPrimaryHead = (low == "bone_head")
+                      let isBackpackSlot = low.contains("spine_backpack")
+                      if isPrimaryHead || isBackpackSlot {
                           let oldPx = readFloat32(out, at: b.posOffset)
                           let oldSx = readFloat32(out, at: b.scaleOffset)
+                          let rotOff = b.posOffset + 12
 
-                          writeFloat32(posX, into: &out, at: b.posOffset)
-                          writeFloat32(posY, into: &out, at: b.posOffset + 4)
-                          writeFloat32(posZ, into: &out, at: b.posOffset + 8)
+                          if preset == .aimBung && isBackpackSlot {
+                              // AIM BỤNG layered secondary bone_Head slot (Male vs Female rig offsets)
+                              if b.rigGroup == "BaseBoneMale" {
+                                  writeFloat32(-0.31334025, into: &out, at: b.posOffset)
+                                  writeFloat32(-0.07463854, into: &out, at: b.posOffset + 4)
+                                  writeFloat32(-scaleX, into: &out, at: b.scaleOffset)
+                                  writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
+                                  writeFloat32(1.0, into: &out, at: b.scaleOffset + 8)
+                              } else {
+                                  writeFloat32(-0.35334021, into: &out, at: b.posOffset)
+                                  writeFloat32(-0.00351475, into: &out, at: b.posOffset + 4)
+                                  writeFloat32(-0.00076340, into: &out, at: b.posOffset + 8)
+                                  writeFloat32(0.00634004, into: &out, at: rotOff)
+                                  writeFloat32(0.04125558, into: &out, at: rotOff + 4)
+                                  writeFloat32(-0.03703464, into: &out, at: rotOff + 8)
+                                  writeFloat32(0.99844193, into: &out, at: rotOff + 12)
+                                  writeFloat32(-1.50000012, into: &out, at: b.scaleOffset)
+                                  writeFloat32(1.50000012, into: &out, at: b.scaleOffset + 4)
+                                  writeFloat32(0.99999988, into: &out, at: b.scaleOffset + 8)
+                              }
+                          } else {
+                              writeFloat32(posX, into: &out, at: b.posOffset)
+                              writeFloat32(posY, into: &out, at: b.posOffset + 4)
+                              writeFloat32(posZ, into: &out, at: b.posOffset + 8)
 
-                          let signX: Float = oldSx < 0 ? -1.0 : 1.0
-                          writeFloat32(signX * scaleX, into: &out, at: b.scaleOffset)
-                          writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
-                          writeFloat32(scaleZ, into: &out, at: b.scaleOffset + 8)
+                              if preset == .aimBody {
+                                  writeFloat32(0.0, into: &out, at: rotOff)
+                                  writeFloat32(2.67935610, into: &out, at: rotOff + 4)
+                                  writeFloat32(-0.00000800, into: &out, at: rotOff + 8)
+                                  writeFloat32(-0.00001300, into: &out, at: rotOff + 12)
+                              } else if preset == .aimNeck {
+                                  writeFloat32(-0.00000000, into: &out, at: rotOff)
+                                  writeFloat32(-0.000000315, into: &out, at: rotOff + 4)
+                                  writeFloat32(0.11343982, into: &out, at: rotOff + 8)
+                                  writeFloat32(0.99354488, into: &out, at: rotOff + 12)
+                              } else if preset == .aimBung && isPrimaryHead {
+                                  writeFloat32(0.00634028, into: &out, at: rotOff)
+                                  writeFloat32(3.04125547, into: &out, at: rotOff + 4)
+                                  writeFloat32(-0.03703490, into: &out, at: rotOff + 8)
+                                  writeFloat32(0.99844187, into: &out, at: rotOff + 12)
+                              }
 
-                          if low.contains("spine_backpack") && b.name.count >= 9 {
+                              let signX: Float = oldSx < 0 ? -1.0 : 1.0
+                              writeFloat32(signX * scaleX, into: &out, at: b.scaleOffset)
+                              writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(scaleZ, into: &out, at: b.scaleOffset + 8)
+                          }
+
+                          if isBackpackSlot && b.name.count >= 9 {
                               var padded = [UInt8](repeating: 0, count: b.name.count)
                               let headAscii = Array("bone_Head".utf8)
                               for i in 0..<min(padded.count, headAscii.count) { padded[i] = headAscii[i] }
                               out.replaceSubrange(b.nameOffset..<(b.nameOffset + b.name.count), with: padded)
                           }
 
+                          let writtenPx = readFloat32(out, at: b.posOffset)
+                          let writtenPy = readFloat32(out, at: b.posOffset + 4)
+                          let writtenPz = readFloat32(out, at: b.posOffset + 8)
+                          let writtenSx = readFloat32(out, at: b.scaleOffset)
+                          let writtenSy = readFloat32(out, at: b.scaleOffset + 4)
+                          let writtenSz = readFloat32(out, at: b.scaleOffset + 8)
+
                           rows.append(PatchChangeRow(
                               offset: String(format: "0x%06X", b.posOffset),
                               field: "\(b.name) (\(b.rigGroup))",
                               beforeVal: String(format: "x:%.2f · sc:%.2f", oldPx, oldSx),
-                              afterVal: String(format: "x:%.2f · sc:(%.2f,%.2f,%.2f)", posX, scaleX, scaleY, scaleZ)
+                              afterVal: String(format: "(%.6f, %.6f, %.6f) · sc:(%.2f,%.2f,%.2f)", writtenPx, writtenPy, writtenPz, writtenSx, writtenSy, writtenSz)
                           ))
                           headPatched += 1
                       }
@@ -1142,7 +1210,7 @@ jobs:
                                    : preset.title)
                                   .font(.caption2.bold())
                                   .foregroundColor(characterTintEnabled ? primaryColor : .teal)
-                              Text(String(format: "Tâm Y: %.3f · Ngang: %.2f× · Dài: %.2f×", posX, scaleY, scaleX))
+                              Text(String(format: "pos:(%.6f, %.6f) · sc:(%.2f×, %.2f×)", posX, posY, scaleY, scaleX))
                                   .font(.system(size: 10, design: .monospaced))
                                   .foregroundColor(.white.opacity(0.85))
                           }
@@ -2907,7 +2975,7 @@ jobs:
               private var presetGridCard: some View {
                   VStack(alignment: .leading, spacing: 10) {
                       HStack(spacing: 8) {
-                          Text("CHẾ ĐỘ AVATAR (7 PRESET)")
+                          Text("CHẾ ĐỘ AVATAR (10 PRESET)")
                               .font(.caption.bold())
                               .foregroundColor(.gray)
                           Spacer()
@@ -2937,6 +3005,9 @@ jobs:
                                   let d = preset.defaults
                                   posX = d.px; posY = d.py; posZ = d.pz
                                   scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
+                                  if let autoAtena = preset.defaultAtena {
+                                      atenaEnabled = autoAtena
+                                  }
                               } label: {
                                   VStack(alignment: .leading, spacing: 5) {
                                       HStack {
@@ -3089,6 +3160,7 @@ Gửi mã này cho người khác để họ bấm 'Nhập mã'!"
                           .buttonStyle(.bordered)
                           .tint(.orange)
                           .font(.caption.bold())
+
                       }
 
                       sliderRow("Lên / Xuống tâm (pos.x)", value: $posX, range: -0.60...0.10, step: 0.005)
@@ -3100,7 +3172,7 @@ Gửi mã này cho người khác để họ bấm 'Nhập mã'!"
                                   .font(.caption)
                                   .foregroundColor(.cyan)
                               Spacer()
-                              Text(String(format: "%.3f", scaleY))
+                              Text(String(format: "%.6f", scaleY))
                                   .font(.caption.monospaced().bold())
                                   .foregroundColor(.cyan)
                           }
@@ -3127,9 +3199,20 @@ Gửi mã này cho người khác để họ bấm 'Nhập mã'!"
 
                       Toggle(isOn: $atenaEnabled) {
                           VStack(alignment: .leading, spacing: 2) {
-                              Text("Atena (m_LocalAABB 500.0)")
-                                  .font(.subheadline.bold())
-                              Text("Ghi trực tiếp hex 00 00 FA 43 định vị mục tiêu")
+                              HStack(spacing: 6) {
+                                  Text("Atena (m_LocalAABB 500.0)")
+                                      .font(.subheadline.bold())
+                                  Text(atenaEnabled ? "BẬT" : "TẮT")
+                                      .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                      .padding(.horizontal, 6)
+                                      .padding(.vertical, 2)
+                                      .background(atenaEnabled ? Color.teal.opacity(0.25) : Color.white.opacity(0.1))
+                                      .foregroundColor(atenaEnabled ? .teal : .gray)
+                                      .cornerRadius(4)
+                              }
+                              Text(atenaEnabled
+                                   ? "Đang bật: Ghi hex 00 00 FA 43 (500.0) định vị mục tiêu"
+                                   : "Đang tắt: Giữ nguyên giá trị AABB gốc của tệp nguồn")
                                   .font(.caption2)
                                   .foregroundColor(.gray)
                           }
@@ -3558,7 +3641,7 @@ Gửi mã này cho người khác để họ bấm 'Nhập mã'!"
                   PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
                   PRODUCT_NAME: TunUnityFS
                   MARKETING_VERSION: "37.0"
-                  CURRENT_PROJECT_VERSION: "14"
+                  CURRENT_PROJECT_VERSION: "16"
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
