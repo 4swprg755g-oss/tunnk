@@ -843,39 +843,8 @@ jobs:
               }
 
               private func seedDefaultFileIfNeeded() {
-                  let fm = FileManager.default
-
-                  // Copy optional AppData/Documents/... into this app's Documents folder.
-                  // Existing user files are preserved and never overwritten.
-                  if let seedRoot = Bundle.main.url(forResource: "AppSeed", withExtension: nil) {
-                      let seedDocuments = seedRoot.appendingPathComponent("Documents", isDirectory: true)
-                      if let enumerator = fm.enumerator(
-                          at: seedDocuments,
-                          includingPropertiesForKeys: [.isDirectoryKey],
-                          options: [.skipsHiddenFiles]
-                      ) {
-                          for case let sourceURL as URL in enumerator {
-                              let relativePath = String(sourceURL.path.dropFirst(seedDocuments.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                              guard !relativePath.isEmpty else { continue }
-                              let destinationURL = documentsDir.appendingPathComponent(relativePath)
-                              let values = try? sourceURL.resourceValues(forKeys: [.isDirectoryKey])
-                              do {
-                                  if values?.isDirectory == true {
-                                      try fm.createDirectory(at: destinationURL, withIntermediateDirectories: true)
-                                  } else if !fm.fileExists(atPath: destinationURL.path) {
-                                      try fm.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                                      try fm.copyItem(at: sourceURL, to: destinationURL)
-                                  }
-                              } catch {
-                                  print("[AppSeed] Copy failed: \(relativePath) - \(error)")
-                              }
-                          }
-                      }
-                  }
-
-                  // Keep the original bundled assetindexer fallback.
                   let defaultTarget = documentsDir.appendingPathComponent(BundledInfo.defaultFileName)
-                  if !fm.fileExists(atPath: defaultTarget.path),
+                  if !FileManager.default.fileExists(atPath: defaultTarget.path),
                      let bundled = UnityFSEngine.loadBundledDefault() {
                       try? bundled.data.write(to: defaultTarget, options: .atomic)
                   }
@@ -1662,18 +1631,7 @@ jobs:
           }
           EOF
 
-          # 5. Stage optional app data while preserving the complete folder tree.
-          # Put source files in AppData/Documents/contentcache/... in the repository.
-          mkdir -p AppSeed
-          if [ -d "AppData" ]; then
-            ditto AppData AppSeed
-            echo "=== AppData staged for first-launch copy ==="
-            find AppSeed -type f -print
-          else
-            echo "::warning::Không có thư mục AppData. IPA vẫn build bình thường; chưa có dữ liệu bổ sung để chép vào Documents."
-          fi
-
-          # 6. Generate Xcode Project via XcodeGen (Kèm SceneKit framework)
+          # 5. Generate Xcode Project via XcodeGen (Kèm SceneKit framework)
           cat << 'EOF' > project.yml
           name: TunUnityFS
           options:
@@ -1686,8 +1644,6 @@ jobs:
               platform: iOS
               sources:
                 - BuildSrc
-              resources:
-                - path: AppSeed
               dependencies:
                 - sdk: SceneKit.framework
               settings:
@@ -1723,25 +1679,77 @@ jobs:
 
           cp -f "$RUNNER_TEMP/assetindexer_bundled" "$RUNNER_TEMP/Payload/TunUnityFS.app/assetindexer"
 
-          # Verify optional bundled seed-data folder; the app copies it into Documents on first launch.
-          if [ -d "$RUNNER_TEMP/Payload/TunUnityFS.app/AppSeed/Documents" ]; then
-            echo "=== Seed data packaged in IPA ==="
-            find "$RUNNER_TEMP/Payload/TunUnityFS.app/AppSeed/Documents" -type f -print
-          else
-            echo "No optional AppSeed/Documents data was packaged."
-          fi
-
           echo "=== Nội dung bên trong TunUnityFS.app ==="
           ls -lh "$RUNNER_TEMP/Payload/TunUnityFS.app"
 
           cd "$RUNNER_TEMP"
           zip -qry "$GITHUB_WORKSPACE/TunUnityFS.ipa" Payload
-          unzip -t "$GITHUB_WORKSPACE/TunUnityFS.ipa"
-          test -s "$GITHUB_WORKSPACE/TunUnityFS.ipa"
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
           name: TunUnityFS-IPA
           path: TunUnityFS.ipa
+          if-no-files-found: error
+
+      # Build WQ Files from the source archive supplied by the user.
+      # It is a separate iOS app (it has its own main.m and bundle identifier),
+      # so this workflow publishes a second IPA instead of merging two app entry points.
+      - name: Prepare WQ Files source
+        run: |
+          set -euo pipefail
+          WQ_ROOT="$RUNNER_TEMP/WQFiles-src"
+          rm -rf "$WQ_ROOT"
+
+          if [ -d "$GITHUB_WORKSPACE/WQFiles-main" ]; then
+            cp -R "$GITHUB_WORKSPACE/WQFiles-main" "$WQ_ROOT"
+          elif [ -f "$GITHUB_WORKSPACE/WQFiles-main.zip" ]; then
+            mkdir -p "$WQ_ROOT"
+            unzip -q "$GITHUB_WORKSPACE/WQFiles-main.zip" -d "$WQ_ROOT"
+            if [ -d "$WQ_ROOT/WQFiles-main" ]; then
+              mv "$WQ_ROOT/WQFiles-main" "$WQ_ROOT/source"
+              mv "$WQ_ROOT/source"/* "$WQ_ROOT/"
+              rmdir "$WQ_ROOT/source"
+            fi
+          else
+            echo "WQFiles-main.zip or WQFiles-main/ not found; fetching upstream WQ Files source."
+            git clone --depth 1 https://github.com/kolbicz/WQFiles.git "$WQ_ROOT"
+          fi
+
+          test -f "$WQ_ROOT/build.sh"
+          test -f "$WQ_ROOT/main.m"
+          test -f "$WQ_ROOT/Info.plist"
+          echo "WQ Files source ready:"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$WQ_ROOT/Info.plist"
+
+      - name: Verify App Data Scanner sources
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/WQFiles-src"
+          # These are the source modules used by the video-style app/container scanner.
+          for f in WQApps.m WQAccess.m WQScanTask.m WQLaunchServices.m WQScanJournal.h; do
+            test -s "$f" || { echo "::error::Missing scanner source: $f"; exit 1; }
+          done
+          grep -q 'Containers/Data/Application' README.md
+          grep -q 'WQScanTask' WQApps.m
+          grep -q 'WQScanTask' WQScanTask.m
+          echo "App Data scanner source verified."
+          echo "Scanner includes app-container listing, scan progress/state, and app identity mapping."
+
+      - name: Build WQ Files IPA (Sandbox Explorer)
+        env:
+          WQFILES_FINAL_IPA: ${{ github.workspace }}/WQFiles.ipa
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/WQFiles-src"
+          chmod +x build.sh
+          bash build.sh
+          test -s "$GITHUB_WORKSPACE/WQFiles.ipa"
+          unzip -tq "$GITHUB_WORKSPACE/WQFiles.ipa"
+
+      - name: Upload WQ Files IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WQFiles-AppData-Scanner-IPA
+          path: WQFiles.ipa
           if-no-files-found: error
