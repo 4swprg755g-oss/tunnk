@@ -1,0 +1,2651 @@
+name: Build TunUnityFS Native IPA (3D Skeleton + Full Unsandbox WQ Files)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Original assetindexer File in Repo
+        run: |
+          FOUND_FILE=$(find . -maxdepth 1 -type f -name "assetindexer*" | head -n 1 | sed 's|^\./||')
+          if [ -z "$FOUND_FILE" ]; then
+            echo "::error::Không tìm thấy tệp gốc bắt đầu bằng 'assetindexer' ở thư mục gốc repo!"
+            exit 1
+          fi
+
+          SIZE=$(wc -c < "$FOUND_FILE" | tr -d ' ')
+          HEADER=$(head -c 7 "$FOUND_FILE" | tr -d '\0')
+          echo "Đã tìm thấy: $FOUND_FILE (${SIZE} bytes, Header: $HEADER)"
+
+          if [ "$HEADER" != "UnityFS" ]; then
+            echo "::error::Tệp $FOUND_FILE không có chữ ký UnityFS hợp lệ (Header: $HEADER)!"
+            exit 1
+          fi
+
+          cp -f "$FOUND_FILE" "$RUNNER_TEMP/assetindexer_bundled"
+          printf "%s" "$FOUND_FILE" > "$RUNNER_TEMP/assetindexer_orig_name"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Pure Native SwiftUI + SceneKit 3D + Full Unsandbox WQ Files Project
+        run: |
+          rm -rf *.xcodeproj *.xcworkspace BuildSrc AppSrc AppResources
+          find . -maxdepth 3 -name "*.swift" -delete
+          mkdir -p BuildSrc
+
+          ORIG_NAME=$(cat "$RUNNER_TEMP/assetindexer_orig_name")
+
+          cat << EOF > BuildSrc/BundledInfo.swift
+          enum BundledInfo {
+              static let defaultFileName = "$ORIG_NAME"
+          }
+          EOF
+
+          # 1. Core Binary Engine
+          cat << 'EOF' > BuildSrc/UnityFSEngine.swift
+          import Foundation
+          import CryptoKit
+
+          enum AimPreset: Int, CaseIterable, Identifiable {
+              case diTat = 1
+              case aimDrag = 2
+              case aimR8 = 3
+              case aimLock = 4
+              case aimHead = 5
+              case aimCanCheck = 6
+              case aimCustom = 7
+
+              var id: Int { rawValue }
+              var code: String { String(format: "%02d", rawValue) }
+
+              var title: String {
+                  switch self {
+                  case .diTat: return "1 · DỊ TẬT"
+                  case .aimDrag: return "2 · AIMDRAG"
+                  case .aimR8: return "3 · AIM R8"
+                  case .aimLock: return "4 · AIMLOCK"
+                  case .aimHead: return "5 · AIMHEAD"
+                  case .aimCanCheck: return "6 · AIM CÂN CHECK"
+                  case .aimCustom: return "7 · AIM TUỲ CHỈNH"
+                  }
+              }
+
+              var subtitle: String {
+                  switch self {
+                  case .diTat: return "Tráo bone_Hips ⇄ bone_Neck + ghi Float32"
+                  case .aimDrag: return "Đầu dài hơn, dễ bắn tầm xa & vuốt đỉnh đầu"
+                  case .aimR8: return "Tâm kéo từ cổ lên đầu mượt chuẩn R8"
+                  case .aimLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
+                  case .aimHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
+                  case .aimCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
+                  case .aimCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
+                  }
+              }
+
+              var defaults: (px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float) {
+                  switch self {
+                  case .diTat: return (-0.28, 0.0, 0.0, 1.48, 1.52, 1.48)
+                  case .aimDrag: return (-0.31, 0.0, -0.01, 1.56, 1.56, 1.56)
+                  case .aimR8: return (-0.385, -0.075, 0.0, 1.50, 1.50, 1.50)
+                  case .aimLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
+                  case .aimHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
+                  case .aimCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
+                  case .aimCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
+                  }
+              }
+          }
+
+          struct CustomAimProfile: Identifiable, Codable {
+              var id = UUID()
+              var name: String
+              var posX: Float
+              var posY: Float
+              var posZ: Float
+              var scaleX: Float
+              var scaleY: Float
+              var scaleZ: Float
+              var atena: Bool
+              var handPillar: Bool
+              var armLength: Float
+              var armThickness: Float
+              var bodyMultiplier: Float
+              var hitboxMultiplier: Float
+          }
+
+          struct BoneDetailItem: Identifiable {
+              let id = UUID()
+              let name: String
+              let rigGroup: String
+              let nameOffset: Int
+              let posOffset: Int
+              let scaleOffset: Int
+              let pos: (x: Float, y: Float, z: Float)
+              let scale: (x: Float, y: Float, z: Float)
+          }
+
+          struct PatchChangeRow: Identifiable {
+              let id = UUID()
+              let offset: String
+              let field: String
+              let beforeVal: String
+              let afterVal: String
+          }
+
+          struct BundleMetadata {
+              let fileName: String
+              let fileSize: Int
+              let isUnityFS: Bool
+              let formatVersion: UInt32
+              let unityRevision: String
+              let sha1Base64: String
+              let buildEdition: String
+              let boneCountFound: Int
+              let isBundledDefault: Bool
+          }
+
+          struct PatchResult {
+              let outputData: Data
+              let fileName: String
+              let changedBytesCount: Int
+              let changes: [PatchChangeRow]
+              let summary: String
+          }
+
+          final class UnityFSEngine {
+              static func loadBundledDefault() -> (data: Data, name: String)? {
+                  if let url = Bundle.main.url(forResource: "assetindexer", withExtension: nil),
+                     let data = try? Data(contentsOf: url), !data.isEmpty {
+                      return (data, BundledInfo.defaultFileName)
+                  }
+                  return nil
+              }
+
+              static func analyze(data: Data, fileName: String, isBundledDefault: Bool = false) -> BundleMetadata {
+                  let bytes = [UInt8](data)
+                  let isUnityFS = bytes.count >= 8 && String(bytes: bytes[0..<7], encoding: .ascii) == "UnityFS"
+                  var fmt: UInt32 = 0
+                  var rev = "2018.4.12f1"
+
+                  if isUnityFS && bytes.count >= 28 {
+                      fmt = UInt32(bytes[8]) << 24 | UInt32(bytes[9]) << 16 | UInt32(bytes[10]) << 8 | UInt32(bytes[11])
+                      var idx = 12
+                      while idx < bytes.count && bytes[idx] != 0 { idx += 1 }
+                      idx += 1
+                      let revStart = idx
+                      while idx < bytes.count && bytes[idx] != 0 { idx += 1 }
+                      if revStart < idx {
+                          rev = String(bytes: bytes[revStart..<idx], encoding: .ascii) ?? "2018.4.12f1"
+                      }
+                  }
+
+                  let digest = Insecure.SHA1.hash(data: data)
+                  let sha1Str = Data(digest).base64EncodedString()
+
+                  let edition: String
+                  if data.count == 46096 {
+                      edition = "Free Fire Thường (46,096 B)"
+                  } else if data.count == 46640 {
+                      edition = "Free Fire Max (46,640 B)"
+                  } else {
+                      edition = isUnityFS ? "UnityFS \(rev) (\(data.count) B)" : "Tệp nhị phân (\(data.count) B)"
+                  }
+
+                  let boneHits = inspectBones(in: data).count
+
+                  return BundleMetadata(
+                      fileName: fileName,
+                      fileSize: data.count,
+                      isUnityFS: isUnityFS,
+                      formatVersion: fmt,
+                      unityRevision: rev,
+                      sha1Base64: sha1Str,
+                      buildEdition: edition,
+                      boneCountFound: boneHits,
+                      isBundledDefault: isBundledDefault
+                  )
+              }
+
+              static func inspectBones(in data: Data) -> [BoneDetailItem] {
+                  let count = data.count
+                  guard count > 64 else { return [] }
+                  var entries: [BoneDetailItem] = []
+
+                  data.withUnsafeBytes { raw in
+                      guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                      var pos = 44
+                      while pos < count - 4 {
+                          let strLen = Int(Int32(littleEndian: raw.loadUnaligned(fromByteOffset: pos - 4, as: Int32.self)))
+                          if strLen >= 4 && strLen <= 48 && pos + strLen <= count {
+                              var validAscii = true
+                              for k in 0..<strLen {
+                                  let ch = base[pos + k]
+                                  if ch < 32 || ch > 126 {
+                                      validAscii = false
+                                      break
+                                  }
+                              }
+                              if validAscii {
+                                  let slice = Data(bytes: base + pos, count: strLen)
+                                  if let str = String(data: slice, encoding: .ascii),
+                                     (str.hasPrefix("bone_") || str.contains("Arm") || str.contains("Leg") || str.contains("Head") || str.contains("Spine") || str.contains("Hips") || str.hasPrefix("Bip01")) {
+                                      let pOff = pos - 44
+                                      let sOff = pos - 16
+                                      let group = pos < (count / 2) ? "BaseBoneMale" : "BaseBoneFemale"
+                                      entries.append(BoneDetailItem(
+                                          name: str,
+                                          rigGroup: group,
+                                          nameOffset: pos,
+                                          posOffset: pOff,
+                                          scaleOffset: sOff,
+                                          pos: (readFloat32(data, at: pOff), readFloat32(data, at: pOff + 4), readFloat32(data, at: pOff + 8)),
+                                          scale: (readFloat32(data, at: sOff), readFloat32(data, at: sOff + 4), readFloat32(data, at: sOff + 8))
+                                      ))
+                                      pos += strLen
+                                      continue
+                                  }
+                              }
+                          }
+                          pos += 1
+                      }
+                  }
+                  return entries
+              }
+
+              static func readFloat32(_ data: Data, at offset: Int) -> Float {
+                  guard offset >= 0 && offset + 4 <= data.count else { return 0 }
+                  return data.withUnsafeBytes { raw in
+                      let bits = raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self)
+                      return Float(bitPattern: UInt32(littleEndian: bits))
+                  }
+              }
+
+              static func writeFloat32(_ value: Float, into data: inout Data, at offset: Int) {
+                  guard offset >= 0 && offset + 4 <= data.count else { return }
+                  var le = value.bitPattern.littleEndian
+                  withUnsafeBytes(of: &le) { ptr in
+                      data.replaceSubrange(offset..<(offset + 4), with: ptr)
+                  }
+              }
+
+              static func applyPatch(
+                  source: Data,
+                  fileName: String,
+                  preset: AimPreset,
+                  posX: Float, posY: Float, posZ: Float,
+                  scaleX: Float, scaleY: Float, scaleZ: Float,
+                  atenaEnabled: Bool,
+                  handPillarEnabled: Bool,
+                  armLength: Float,
+                  armThickness: Float,
+                  bodyMultiplier: Float,
+                  hitboxMultiplier: Float
+              ) -> PatchResult {
+                  var out = source
+                  var rows: [PatchChangeRow] = []
+                  let bones = inspectBones(in: out)
+
+                  // 1. Preset 1: Swap bone_Hips <-> bone_Neck in-place (9 bytes)
+                  if preset == .diTat {
+                      let hipsBytes = Array("bone_Hips".utf8)
+                      let neckBytes = Array("bone_Neck".utf8)
+                      for b in bones {
+                          if b.name == "bone_Hips" && b.nameOffset + 9 <= out.count {
+                              out.replaceSubrange(b.nameOffset..<(b.nameOffset + 9), with: neckBytes)
+                              rows.append(PatchChangeRow(
+                                  offset: String(format: "0x%06X", b.nameOffset),
+                                  field: "Swap xương (\(b.rigGroup))",
+                                  beforeVal: "bone_Hips",
+                                  afterVal: "bone_Neck"
+                              ))
+                          } else if b.name == "bone_Neck" && b.nameOffset + 9 <= out.count {
+                              out.replaceSubrange(b.nameOffset..<(b.nameOffset + 9), with: hipsBytes)
+                              rows.append(PatchChangeRow(
+                                  offset: String(format: "0x%06X", b.nameOffset),
+                                  field: "Swap xương (\(b.rigGroup))",
+                                  beforeVal: "bone_Neck",
+                                  afterVal: "bone_Hips"
+                              ))
+                          }
+                      }
+                  }
+
+                  // 2. Patch bone_Head & bone_Left_Spine_Backpack
+                  var headPatched = 0
+                  for b in bones {
+                      let low = b.name.lowercased()
+                      if low == "bone_head" || low.contains("spine_backpack") {
+                          let oldPx = readFloat32(out, at: b.posOffset)
+                          let oldSx = readFloat32(out, at: b.scaleOffset)
+
+                          writeFloat32(posX, into: &out, at: b.posOffset)
+                          writeFloat32(posY, into: &out, at: b.posOffset + 4)
+                          writeFloat32(posZ, into: &out, at: b.posOffset + 8)
+
+                          let signX: Float = oldSx < 0 ? -1.0 : 1.0
+                          writeFloat32(signX * scaleX, into: &out, at: b.scaleOffset)
+                          writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
+                          writeFloat32(scaleZ, into: &out, at: b.scaleOffset + 8)
+
+                          if low.contains("spine_backpack") && b.name.count >= 9 {
+                              var padded = [UInt8](repeating: 0, count: b.name.count)
+                              let headAscii = Array("bone_Head".utf8)
+                              for i in 0..<min(padded.count, headAscii.count) { padded[i] = headAscii[i] }
+                              out.replaceSubrange(b.nameOffset..<(b.nameOffset + b.name.count), with: padded)
+                          }
+
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%06X", b.posOffset),
+                              field: "\(b.name) (\(b.rigGroup))",
+                              beforeVal: String(format: "x:%.2f · sc:%.2f", oldPx, oldSx),
+                              afterVal: String(format: "x:%.2f · sc:(%.2f,%.2f,%.2f)", posX, scaleX, scaleY, scaleZ)
+                          ))
+                          headPatched += 1
+                      }
+                  }
+
+                  // 3. Tay cột (Arm / ForeArm / Hand)
+                  if handPillarEnabled {
+                      var armCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if low.contains("arm") || low.contains("hand") {
+                              let curX = readFloat32(out, at: b.scaleOffset)
+                              let curY = readFloat32(out, at: b.scaleOffset + 4)
+                              let curZ = readFloat32(out, at: b.scaleOffset + 8)
+                              let sx: Float = curX < 0 ? -1 : 1
+                              let sy: Float = curY < 0 ? -1 : 1
+                              let sz: Float = curZ < 0 ? -1 : 1
+                              writeFloat32(sx * armLength, into: &out, at: b.scaleOffset)
+                              writeFloat32(sy * armThickness, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(sz * armThickness, into: &out, at: b.scaleOffset + 8)
+                              armCount += 1
+                          }
+                      }
+                      if armCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "ArmRig",
+                              field: "Tay cột (\(armCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Dài %.2f× · Dày %.2f×", armLength, armThickness)
+                          ))
+                      }
+                  }
+
+                  // 4. Tỉ lệ cơ thể (Body / Leg)
+                  if abs(bodyMultiplier - 1.0) >= 0.01 {
+                      var bodyCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if (low.contains("spine") || low.contains("chest") || low.contains("leg") || low.contains("foot")) && !low.contains("backpack") {
+                              let curX = readFloat32(out, at: b.scaleOffset)
+                              let curY = readFloat32(out, at: b.scaleOffset + 4)
+                              let curZ = readFloat32(out, at: b.scaleOffset + 8)
+                              if abs(curX) > 0.01 && abs(curX) < 10 {
+                                  writeFloat32(curX * bodyMultiplier, into: &out, at: b.scaleOffset)
+                                  writeFloat32(curY * bodyMultiplier, into: &out, at: b.scaleOffset + 4)
+                                  writeFloat32(curZ * bodyMultiplier, into: &out, at: b.scaleOffset + 8)
+                                  bodyCount += 1
+                              }
+                          }
+                      }
+                      if bodyCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "BodyRig",
+                              field: "Tỉ lệ cơ thể (\(bodyCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Nhân ×%.2f", bodyMultiplier)
+                          ))
+                      }
+                  }
+
+                  // 5. Hitbox / AABB Multiplier
+                  if abs(hitboxMultiplier - 1.0) >= 0.01 {
+                      let hbVal: Float = 500.0 * hitboxMultiplier
+                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                          let oldV = readFloat32(out, at: addr)
+                          writeFloat32(hbVal, into: &out, at: addr)
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%08X", addr),
+                              field: "AABB Extent Hitbox",
+                              beforeVal: String(format: "%.2f", oldV),
+                              afterVal: String(format: "%.2f (×%.2f)", hbVal, hitboxMultiplier)
+                          ))
+                      }
+                  }
+
+                  // 6. Atena (00 00 FA 43 = 500.0f)
+                  if atenaEnabled {
+                      let atenaBytes: [UInt8] = [0x00, 0x00, 0xFA, 0x43]
+                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                          let oldHex = out[addr..<(addr + 4)].map { String(format: "%02X", $0) }.joined(separator: " ")
+                          out.replaceSubrange(addr..<(addr + 4), with: atenaBytes)
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%08X", addr),
+                              field: "Atena m_LocalAABB",
+                              beforeVal: oldHex,
+                              afterVal: "00 00 FA 43"
+                          ))
+                      }
+                  }
+
+                  var changedCount = 0
+                  let limit = min(source.count, out.count)
+                  for i in 0..<limit {
+                      if source[i] != out[i] {
+                          changedCount += 1
+                      }
+                  }
+
+                  let note = "Hoàn tất \(preset.title) · \(headPatched) xương đầu · đổi \(changedCount) byte (\(out.count) B)"
+                  return PatchResult(
+                      outputData: out,
+                      fileName: fileName,
+                      changedBytesCount: changedCount,
+                      changes: rows,
+                      summary: note
+                  )
+              }
+          }
+          EOF
+
+          # 2. Interactive 3D Skeleton Rig Preview
+          cat << 'EOF' > BuildSrc/Skeleton3DView.swift
+          import SwiftUI
+          import SceneKit
+
+          struct Skeleton3DPreviewCard: View {
+              let preset: AimPreset
+              let posX: Float
+              let posY: Float
+              let scaleX: Float
+              let scaleY: Float
+              let scaleZ: Float
+              let atenaEnabled: Bool
+              let handPillarEnabled: Bool
+              let armLength: Float
+              let armThickness: Float
+              let bodyMultiplier: Float
+              let horizontalTrigger: Int
+
+              @State private var autoSpin360: Bool = true
+              @State private var cameraYawDeg: Float = 0
+
+              var body: some View {
+                  VStack(alignment: .leading, spacing: 8) {
+                      HStack {
+                          Label("KHUNG XƯƠNG 3D TRỰC QUAN", systemImage: "figure.stand")
+                              .font(.caption.bold())
+                              .foregroundColor(.teal)
+                          Spacer()
+                          Button {
+                              cameraYawDeg = 90
+                              autoSpin360 = false
+                          } label: {
+                              Text("Góc ngang 90°")
+                                  .font(.caption2.bold())
+                                  .padding(.horizontal, 8)
+                                  .padding(.vertical, 4)
+                                  .background(Color.cyan.opacity(0.18))
+                                  .foregroundColor(.cyan)
+                                  .cornerRadius(6)
+                          }
+                          Button {
+                              autoSpin360.toggle()
+                          } label: {
+                              HStack(spacing: 4) {
+                                  Image(systemName: autoSpin360 ? "arrow.triangle.2.circlepath.circle.fill" : "pause.circle")
+                                  Text(autoSpin360 ? "Quay 360°" : "Tạm dừng")
+                              }
+                              .font(.caption2.bold())
+                              .padding(.horizontal, 8)
+                              .padding(.vertical, 4)
+                              .background(autoSpin360 ? Color.teal : Color.white.opacity(0.1))
+                              .foregroundColor(autoSpin360 ? .black : .white)
+                              .cornerRadius(6)
+                          }
+                      }
+
+                      ZStack(alignment: .bottomLeading) {
+                          SkeletonSceneKitContainer(
+                              preset: preset,
+                              posX: posX,
+                              posY: posY,
+                              scaleX: scaleX,
+                              scaleY: scaleY,
+                              scaleZ: scaleZ,
+                              atenaEnabled: atenaEnabled,
+                              handPillarEnabled: handPillarEnabled,
+                              armLength: armLength,
+                              armThickness: armThickness,
+                              bodyMultiplier: bodyMultiplier,
+                              autoSpin360: autoSpin360,
+                              cameraYawDeg: cameraYawDeg
+                          )
+                          .frame(height: 235)
+                          .cornerRadius(14)
+                          .overlay(
+                              RoundedRectangle(cornerRadius: 14)
+                                  .stroke(Color.teal.opacity(0.35), lineWidth: 1)
+                          )
+
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text(preset.title)
+                                  .font(.caption2.bold())
+                                  .foregroundColor(.teal)
+                              Text(String(format: "Tâm Y: %.3f · Ngang: %.2f× · Dài: %.2f×", posX, scaleY, scaleX))
+                                  .font(.system(size: 10, design: .monospaced))
+                                  .foregroundColor(.white.opacity(0.85))
+                          }
+                          .padding(8)
+                          .background(Color.black.opacity(0.62))
+                          .cornerRadius(8)
+                          .padding(8)
+                      }
+                  }
+                  .padding(12)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+                  .onChange(of: horizontalTrigger) { _ in
+                      autoSpin360 = false
+                      cameraYawDeg = (cameraYawDeg == 90) ? -90 : 90
+                  }
+              }
+          }
+
+          struct SkeletonSceneKitContainer: UIViewRepresentable {
+              let preset: AimPreset
+              let posX: Float
+              let posY: Float
+              let scaleX: Float
+              let scaleY: Float
+              let scaleZ: Float
+              let atenaEnabled: Bool
+              let handPillarEnabled: Bool
+              let armLength: Float
+              let armThickness: Float
+              let bodyMultiplier: Float
+              let autoSpin360: Bool
+              let cameraYawDeg: Float
+
+              func makeCoordinator() -> Coordinator {
+                  Coordinator()
+              }
+
+              func makeUIView(context: Context) -> SCNView {
+                  let scnView = SCNView()
+                  scnView.backgroundColor = UIColor(red: 0.025, green: 0.038, blue: 0.068, alpha: 1)
+                  scnView.allowsCameraControl = true
+                  scnView.autoenablesDefaultLighting = true
+                  scnView.antialiasingMode = .multisampling4X
+
+                  let scene = SCNScene()
+                  scnView.scene = scene
+
+                  let cameraNode = SCNNode()
+                  cameraNode.camera = SCNCamera()
+                  cameraNode.position = SCNVector3(0, 1.15, 3.35)
+                  cameraNode.look(at: SCNVector3(0, 1.05, 0))
+                  scene.rootNode.addChildNode(cameraNode)
+
+                  let floorRing = SCNNode(geometry: SCNTorus(ringRadius: 0.95, pipeRadius: 0.012))
+                  floorRing.geometry?.firstMaterial?.diffuse.contents = UIColor.systemTeal.withAlphaComponent(0.35)
+                  floorRing.position = SCNVector3(0, 0.0, 0)
+                  scene.rootNode.addChildNode(floorRing)
+
+                  let innerRing = SCNNode(geometry: SCNTorus(ringRadius: 0.55, pipeRadius: 0.008))
+                  innerRing.geometry?.firstMaterial?.diffuse.contents = UIColor.systemCyan.withAlphaComponent(0.25)
+                  innerRing.position = SCNVector3(0, 0.0, 0)
+                  scene.rootNode.addChildNode(innerRing)
+
+                  let rigRoot = SCNNode()
+                  rigRoot.name = "RigRoot"
+                  scene.rootNode.addChildNode(rigRoot)
+                  context.coordinator.rigRoot = rigRoot
+
+                  buildRigNodes(into: rigRoot, coord: context.coordinator)
+                  updateRig(coord: context.coordinator)
+                  return scnView
+              }
+
+              func updateUIView(_ uiView: SCNView, context: Context) {
+                  updateRig(coord: context.coordinator)
+              }
+
+              private func makeJoint(radius: CGFloat, color: UIColor) -> SCNNode {
+                  let sphere = SCNSphere(radius: radius)
+                  sphere.firstMaterial?.diffuse.contents = color
+                  sphere.firstMaterial?.emission.contents = color.withAlphaComponent(0.35)
+                  return SCNNode(geometry: sphere)
+              }
+
+              private func makeBoneLimb(radius: CGFloat, height: CGFloat, color: UIColor) -> SCNNode {
+                  let cyl = SCNCylinder(radius: radius, height: height)
+                  cyl.firstMaterial?.diffuse.contents = color
+                  cyl.firstMaterial?.emission.contents = color.withAlphaComponent(0.2)
+                  return SCNNode(geometry: cyl)
+              }
+
+              private func buildRigNodes(into root: SCNNode, coord: Coordinator) {
+                  let cyanBone = UIColor(red: 0.18, green: 0.85, blue: 0.78, alpha: 1)
+                  let jointColor = UIColor.white
+
+                  let bodyPivot = SCNNode()
+                  root.addChildNode(bodyPivot)
+                  coord.bodyPivot = bodyPivot
+
+                  let hips = makeJoint(radius: 0.085, color: .systemOrange)
+                  hips.position = SCNVector3(0, 0.95, 0)
+                  bodyPivot.addChildNode(hips)
+                  coord.hipsNode = hips
+
+                  let spine = makeBoneLimb(radius: 0.048, height: 0.48, color: cyanBone)
+                  spine.position = SCNVector3(0, 1.22, 0)
+                  bodyPivot.addChildNode(spine)
+
+                  let neck = makeJoint(radius: 0.068, color: .systemYellow)
+                  neck.position = SCNVector3(0, 1.50, 0)
+                  bodyPivot.addChildNode(neck)
+                  coord.neckNode = neck
+
+                  let headGroup = SCNNode()
+                  headGroup.position = SCNVector3(0, 1.72, 0)
+                  bodyPivot.addChildNode(headGroup)
+                  coord.headGroup = headGroup
+
+                  let headMesh = SCNNode(geometry: SCNSphere(radius: 0.145))
+                  headMesh.geometry?.firstMaterial?.diffuse.contents = UIColor.systemRed
+                  headMesh.geometry?.firstMaterial?.emission.contents = UIColor.systemRed.withAlphaComponent(0.35)
+                  headGroup.addChildNode(headMesh)
+                  coord.headMesh = headMesh
+
+                  let aimRing = SCNNode(geometry: SCNTorus(ringRadius: 0.22, pipeRadius: 0.01))
+                  aimRing.geometry?.firstMaterial?.diffuse.contents = UIColor.systemYellow
+                  aimRing.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
+                  headGroup.addChildNode(aimRing)
+                  coord.aimRing = aimRing
+
+                  let leftArmPivot = SCNNode()
+                  leftArmPivot.position = SCNVector3(-0.24, 1.44, 0)
+                  bodyPivot.addChildNode(leftArmPivot)
+                  let leftArmBone = makeBoneLimb(radius: 0.036, height: 0.54, color: cyanBone)
+                  leftArmBone.position = SCNVector3(-0.06, -0.24, 0)
+                  leftArmBone.eulerAngles = SCNVector3(0, 0, -0.22)
+                  leftArmPivot.addChildNode(leftArmBone)
+                  coord.leftArmPivot = leftArmPivot
+
+                  let rightArmPivot = SCNNode()
+                  rightArmPivot.position = SCNVector3(0.24, 1.44, 0)
+                  bodyPivot.addChildNode(rightArmPivot)
+                  let rightArmBone = makeBoneLimb(radius: 0.036, height: 0.54, color: cyanBone)
+                  rightArmBone.position = SCNVector3(0.06, -0.24, 0)
+                  rightArmBone.eulerAngles = SCNVector3(0, 0, 0.22)
+                  rightArmPivot.addChildNode(rightArmBone)
+                  coord.rightArmPivot = rightArmPivot
+
+                  let leftLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
+                  leftLeg.position = SCNVector3(-0.12, 0.48, 0)
+                  bodyPivot.addChildNode(leftLeg)
+
+                  let rightLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
+                  rightLeg.position = SCNVector3(0.12, 0.48, 0)
+                  bodyPivot.addChildNode(rightLeg)
+
+                  let atenaBeam = makeBoneLimb(radius: 0.014, height: 1.45, color: .systemPurple)
+                  atenaBeam.geometry?.firstMaterial?.emission.contents = UIColor.systemPurple
+                  atenaBeam.position = SCNVector3(0, 2.35, 0)
+                  bodyPivot.addChildNode(atenaBeam)
+                  coord.atenaBeam = atenaBeam
+              }
+
+              private func updateRig(coord: Coordinator) {
+                  guard let rigRoot = coord.rigRoot else { return }
+
+                  if autoSpin360 {
+                      if rigRoot.action(forKey: "spin360") == nil {
+                          let spin = SCNAction.repeatForever(SCNAction.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 5.5))
+                          rigRoot.runAction(spin, forKey: "spin360")
+                      }
+                  } else {
+                      rigRoot.removeAction(forKey: "spin360")
+                      SCNTransaction.begin()
+                      SCNTransaction.animationDuration = 0.35
+                      rigRoot.eulerAngles = SCNVector3(0, cameraYawDeg * Float.pi / 180.0, 0)
+                      SCNTransaction.commit()
+                  }
+
+                  let verticalOffset = (-0.30 - posX) * 1.65
+                  let horizOffset = posY * 1.4
+                  coord.headGroup?.position = SCNVector3(horizOffset, 1.72 + verticalOffset, 0)
+
+                  let sx = max(0.6, min(2.8, scaleX))
+                  let sy = max(0.6, min(2.8, scaleY))
+                  let sz = max(0.6, min(2.8, scaleZ))
+                  coord.headMesh?.scale = SCNVector3(sy, sx, sz)
+                  coord.aimRing?.scale = SCNVector3(sy, sz, 1.0)
+
+                  if preset == .diTat {
+                      coord.hipsNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemPink
+                      coord.neckNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemOrange
+                  } else {
+                      coord.hipsNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemOrange
+                      coord.neckNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemYellow
+                  }
+
+                  if handPillarEnabled {
+                      let len = max(1.0, min(3.5, armLength))
+                      let thick = max(1.0, min(3.0, armThickness))
+                      coord.leftArmPivot?.scale = SCNVector3(thick, len, thick)
+                      coord.rightArmPivot?.scale = SCNVector3(thick, len, thick)
+                  } else {
+                      coord.leftArmPivot?.scale = SCNVector3(1, 1, 1)
+                      coord.rightArmPivot?.scale = SCNVector3(1, 1, 1)
+                  }
+
+                  let bMul = max(0.6, min(2.2, bodyMultiplier))
+                  coord.bodyPivot?.scale = SCNVector3(bMul, bMul, bMul)
+
+                  coord.atenaBeam?.isHidden = !atenaEnabled
+              }
+
+              final class Coordinator {
+                  var rigRoot: SCNNode?
+                  var bodyPivot: SCNNode?
+                  var hipsNode: SCNNode?
+                  var neckNode: SCNNode?
+                  var headGroup: SCNNode?
+                  var headMesh: SCNNode?
+                  var aimRing: SCNNode?
+                  var leftArmPivot: SCNNode?
+                  var rightArmPivot: SCNNode?
+                  var atenaBeam: SCNNode?
+              }
+          }
+          EOF
+
+          # 3. Local File Storage, Custom Profile Vault, Batch Export & Share Sheet Manager
+          cat << 'EOF' > BuildSrc/FileVaultManager.swift
+          import Foundation
+          import SwiftUI
+          import UniformTypeIdentifiers
+
+          struct StoredFileItem: Identifiable, Hashable {
+              let id = UUID()
+              let url: URL
+              let name: String
+              let size: Int
+              let modifiedDate: Date
+          }
+
+          struct BinaryExportDocument: FileDocument {
+              static var readableContentTypes: [UTType] { [.data, .item] }
+              var data: Data
+
+              init(data: Data) { self.data = data }
+              init(configuration: ReadConfiguration) throws {
+                  self.data = configuration.file.regularFileContents ?? Data()
+              }
+              func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+                  FileWrapper(regularFileWithContents: data)
+              }
+          }
+
+          struct ActivityShareSheet: UIViewControllerRepresentable {
+              let items: [Any]
+              func makeUIViewController(context: Context) -> UIActivityViewController {
+                  UIActivityViewController(activityItems: items, applicationActivities: nil)
+              }
+              func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+          }
+
+          final class FileVaultManager: ObservableObject {
+              @Published var savedFiles: [StoredFileItem] = []
+              @Published var customProfiles: [CustomAimProfile] = []
+
+              private let profilesKey = "TunUnityFS.CustomProfiles.v1"
+
+              var documentsDir: URL {
+                  FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+              }
+
+              init() {
+                  seedDefaultFileIfNeeded()
+                  refreshVault()
+                  loadProfiles()
+              }
+
+              private func seedDefaultFileIfNeeded() {
+                  let defaultTarget = documentsDir.appendingPathComponent(BundledInfo.defaultFileName)
+                  if !FileManager.default.fileExists(atPath: defaultTarget.path),
+                     let bundled = UnityFSEngine.loadBundledDefault() {
+                      try? bundled.data.write(to: defaultTarget, options: .atomic)
+                  }
+              }
+
+              func refreshVault() {
+                  let fm = FileManager.default
+                  guard let urls = try? fm.contentsOfDirectory(
+                      at: documentsDir,
+                      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+                      options: [.skipsHiddenFiles]
+                  ) else {
+                      savedFiles = []
+                      return
+                  }
+
+                  savedFiles = urls.compactMap { url in
+                      let res = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
+                      if res?.isDirectory == true { return nil }
+                      return StoredFileItem(
+                          url: url,
+                          name: url.lastPathComponent,
+                          size: res?.fileSize ?? 0,
+                          modifiedDate: res?.contentModificationDate ?? Date()
+                      )
+                  }.sorted { $0.modifiedDate > $1.modifiedDate }
+              }
+
+              func saveToAppDocuments(data: Data, fileName: String) throws -> URL {
+                  let targetURL = documentsDir.appendingPathComponent(fileName)
+                  try data.write(to: targetURL, options: .atomic)
+                  refreshVault()
+                  return targetURL
+              }
+
+              func createTempShareURL(data: Data, fileName: String) throws -> URL {
+                  let tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+                  try data.write(to: tmpURL, options: .atomic)
+                  return tmpURL
+              }
+
+              func deleteFile(_ item: StoredFileItem) {
+                  try? FileManager.default.removeItem(at: item.url)
+                  refreshVault()
+              }
+
+              func loadProfiles() {
+                  if let raw = UserDefaults.standard.data(forKey: profilesKey),
+                     let decoded = try? JSONDecoder().decode([CustomAimProfile].self, from: raw) {
+                      customProfiles = decoded
+                  }
+              }
+
+              func saveProfile(_ profile: CustomAimProfile) {
+                  customProfiles.insert(profile, at: 0)
+                  if let encoded = try? JSONEncoder().encode(customProfiles) {
+                      UserDefaults.standard.set(encoded, forKey: profilesKey)
+                  }
+              }
+
+              func deleteProfile(at offsets: IndexSet) {
+                  customProfiles.remove(atOffsets: offsets)
+                  if let encoded = try? JSONEncoder().encode(customProfiles) {
+                      UserDefaults.standard.set(encoded, forKey: profilesKey)
+                  }
+              }
+          }
+          EOF
+
+          # 4. Full Unsandboxed WQ Files Container Scanner & App Data Browser (POSIX opendir/readdir + Darwin Kernel)
+          cat << 'EOF' > BuildSrc/WQFilesView.swift
+          import SwiftUI
+          import UIKit
+          import Darwin
+
+          enum ContainerCategory: String, CaseIterable, Identifiable {
+              case appData = "App Data"
+              case appGroups = "App Groups"
+              case extensionData = "Extension Data"
+              case internalDaemons = "Internal Daemons"
+
+              var id: String { rawValue }
+
+              var subtitle: String {
+                  switch self {
+                  case .appData: return "Data/Application"
+                  case .appGroups: return "Shared/AppGroup"
+                  case .extensionData: return "Data/PluginKitPlugin"
+                  case .internalDaemons: return "Data/InternalDaemon"
+                  }
+              }
+
+              var rootPath: String {
+                  switch self {
+                  case .appData: return "/private/var/mobile/Containers/Data/Application"
+                  case .appGroups: return "/private/var/mobile/Containers/Shared/AppGroup"
+                  case .extensionData: return "/private/var/mobile/Containers/Data/PluginKitPlugin"
+                  case .internalDaemons: return "/private/var/mobile/Containers/Data/InternalDaemon"
+                  }
+              }
+
+              var icon: String {
+                  switch self {
+                  case .appData: return "square.grid.2x2"
+                  case .appGroups: return "square.stack.3d.up"
+                  case .extensionData: return "puzzlepiece.extension"
+                  case .internalDaemons: return "gearshape.2"
+                  }
+              }
+
+              var accent: Color {
+                  switch self {
+                  case .appData: return Color(red: 0.25, green: 0.62, blue: 1.0)
+                  case .appGroups: return Color(red: 0.65, green: 0.45, blue: 1.0)
+                  case .extensionData: return Color(red: 0.22, green: 0.85, blue: 0.68)
+                  case .internalDaemons: return Color(red: 1.0, green: 0.62, blue: 0.25)
+                  }
+              }
+          }
+
+          struct ContainerAppEntry: Identifiable, Hashable {
+              let id = UUID()
+              let uuidFolder: String
+              let fullURL: URL
+              let displayName: String
+              let bundleID: String
+              let modifiedDate: Date
+              let isFreeFire: Bool
+          }
+
+          struct FileBrowserNode: Identifiable, Hashable {
+              let id = UUID()
+              let url: URL
+              let name: String
+              let isDirectory: Bool
+              let size: Int64
+              let itemCount: Int
+              let modifiedDate: Date
+          }
+
+          // Low-level POSIX directory reader so TrollStore/unsandboxed apps enumerate every container without Foundation sandbox cache limits
+          enum POSIXFileSystem {
+              static func listEntries(atPath path: String) -> [String] {
+                  var names: [String] = []
+                  guard let dir = opendir(path) else { return names }
+                  defer { closedir(dir) }
+                  while let entry = readdir(dir) {
+                      var nameBuf = entry.pointee.d_name
+                      let name = withUnsafePointer(to: &nameBuf) {
+                          $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN)) {
+                              String(cString: $0)
+                          }
+                      }
+                      if name != "." && name != ".." {
+                          names.append(name)
+                      }
+                  }
+                  return names
+              }
+
+              static func statItem(atPath path: String) -> (exists: Bool, isDir: Bool, size: Int64, modDate: Date) {
+                  var st = stat()
+                  guard lstat(path, &st) == 0 else {
+                      return (false, false, 0, Date())
+                  }
+                  var isDir = (st.st_mode & S_IFMT) == S_IFDIR
+                  if (st.st_mode & S_IFMT) == S_IFLNK {
+                      var targetSt = stat()
+                      if stat(path, &targetSt) == 0 {
+                          isDir = (targetSt.st_mode & S_IFMT) == S_IFDIR
+                          st = targetSt
+                      }
+                  }
+                  let mod = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
+                  return (true, isDir, Int64(st.st_size), mod)
+              }
+          }
+
+          final class WQContainerScanner: ObservableObject {
+              @Published var hasSystemAccess: Bool = false
+              @Published var accessStatusTitle: String = "Checking container access..."
+              @Published var accessStatusDetail: String = ""
+              @Published var deviceChipDetail: String = ""
+              @Published var isScanning: Bool = false
+              @Published var scanProgressText: String = ""
+              @Published var discoveredApps: [ContainerAppEntry] = []
+              @Published var scanLogs: [String] = []
+
+              let appSandboxBase: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].deletingLastPathComponent()
+
+              init() {
+                  deviceChipDetail = "\(Self.hardwareModel()) · iOS \(UIDevice.current.systemVersion)"
+                  performQuickCheck()
+              }
+
+              static func hardwareModel() -> String {
+                  var systemInfo = utsname()
+                  uname(&systemInfo)
+                  let mirror = Mirror(reflecting: systemInfo.machine)
+                  return mirror.children.reduce("") { acc, element in
+                      guard let value = element.value as? Int8, value != 0 else { return acc }
+                      return acc + String(UnicodeScalar(UInt8(value)))
+                  }
+              }
+
+              func appendLog(_ msg: String) {
+                  let df = DateFormatter()
+                  df.dateFormat = "HH:mm:ss"
+                  DispatchQueue.main.async {
+                      self.scanLogs.insert("[\(df.string(from: Date()))] \(msg)", at: 0)
+                  }
+              }
+
+              func performQuickCheck() {
+                  let testPath = "/private/var/mobile/Containers/Data/Application"
+                  let posixItems = POSIXFileSystem.listEntries(atPath: testPath)
+                  let fmItems = (try? FileManager.default.contentsOfDirectory(atPath: testPath)) ?? []
+                  let total = max(posixItems.count, fmItems.count)
+
+                  if total > 0 {
+                      hasSystemAccess = true
+                      accessStatusTitle = "Access check passed."
+                      accessStatusDetail = "\(deviceChipDetail)\n\(testPath) (\(total) containers)"
+                      appendLog("Access check passed: \(total) containers in Data/Application.")
+                  } else {
+                      hasSystemAccess = false
+                      accessStatusTitle = "Chưa có quyền Unsandbox (Cần TrollStore)"
+                      accessStatusDetail = "\(deviceChipDetail)\nHãy cài TunUnityFS.ipa qua TrollStore (tích hợp sẵn entitlements quét toàn bộ dữ liệu ứng dụng) để mở khoá /private/var/mobile."
+                      appendLog("Access denied on \(testPath) (Standard Sandbox active).")
+                  }
+              }
+
+              func scanCategory(_ category: ContainerCategory) {
+                  isScanning = true
+                  discoveredApps = []
+                  let rootPath = category.rootPath
+                  scanProgressText = "\(rootPath)\nReading containers.. 0"
+
+                  DispatchQueue.global(qos: .userInitiated).async {
+                      var folders = POSIXFileSystem.listEntries(atPath: rootPath)
+                      if folders.isEmpty {
+                          folders = (try? FileManager.default.contentsOfDirectory(atPath: rootPath)) ?? []
+                      }
+
+                      var results: [ContainerAppEntry] = []
+                      let total = folders.count
+
+                      for (idx, folder) in folders.enumerated() {
+                          if idx % 10 == 0 || idx == total - 1 {
+                              DispatchQueue.main.async {
+                                  self.scanProgressText = "\(rootPath)\nReading containers.. \(idx + 1) of \(total)"
+                              }
+                          }
+                          let dirPath = (rootPath as NSString).appendingPathComponent(folder)
+                          let dirURL = URL(fileURLWithPath: dirPath)
+                          let metaPlist = (dirPath as NSString).appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+
+                          var bundleID = folder
+                          var displayName = folder
+
+                          if let data = try? Data(contentsOf: URL(fileURLWithPath: metaPlist)),
+                             let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+                             let bid = plist["MCMMetadataIdentifier"] as? String {
+                              bundleID = bid
+                              displayName = self.resolveAppDisplayName(containerPath: dirPath, bundleID: bid)
+                          }
+
+                          let st = POSIXFileSystem.statItem(atPath: dirPath)
+                          let lowBid = bundleID.lowercased()
+                          let isFF = lowBid.contains("garena") || lowBid.contains("freefire") || lowBid.contains("ffvn")
+
+                          results.append(ContainerAppEntry(
+                              uuidFolder: folder,
+                              fullURL: dirURL,
+                              displayName: displayName,
+                              bundleID: bundleID,
+                              modifiedDate: st.modDate,
+                              isFreeFire: isFF
+                          ))
+                      }
+
+                      if results.isEmpty {
+                          results.append(ContainerAppEntry(
+                              uuidFolder: self.appSandboxBase.lastPathComponent,
+                              fullURL: self.appSandboxBase,
+                              displayName: "TunUnityFS (App Sandbox)",
+                              bundleID: Bundle.main.bundleIdentifier ?? "com.tuan2319v.tununityfs",
+                              modifiedDate: Date(),
+                              isFreeFire: false
+                          ))
+                      }
+
+                      results.sort {
+                          if $0.isFreeFire != $1.isFreeFire { return $0.isFreeFire && !$1.isFreeFire }
+                          return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+                      }
+
+                      DispatchQueue.main.async {
+                          self.discoveredApps = results
+                          self.isScanning = false
+                          self.appendLog("Scanned \(category.rawValue): \(results.count) containers.")
+                      }
+                  }
+              }
+
+              private func resolveAppDisplayName(containerPath: String, bundleID: String) -> String {
+                  let low = bundleID.lowercased()
+                  if low == "com.garena.ffvn" { return "Free Fire VN" }
+                  if low == "com.garena.gamecenter" { return "Garena" }
+                  if low.contains("freefire") { return "Free Fire Global / Max" }
+                  if low == "com.cloudflare.1dot1dot1dot1" { return "1.1.1.1" }
+                  if low.contains("filza") { return "Filza File Manager" }
+
+                  // Attempt reading Info.plist inside bundle container if accessible
+                  let bundleRoot = "/private/var/containers/Bundle/Application"
+                  for bUUID in POSIXFileSystem.listEntries(atPath: bundleRoot) {
+                      let bPath = (bundleRoot as NSString).appendingPathComponent(bUUID)
+                      for item in POSIXFileSystem.listEntries(atPath: bPath) where item.hasSuffix(".app") {
+                          let infoPath = ((bPath as NSString).appendingPathComponent(item) as NSString).appendingPathComponent("Info.plist")
+                          if let d = try? Data(contentsOf: URL(fileURLWithPath: infoPath)),
+                             let dict = try? PropertyListSerialization.propertyList(from: d, options: [], format: nil) as? [String: Any],
+                             let bid = dict["CFBundleIdentifier"] as? String, bid == bundleID {
+                              if let disp = dict["CFBundleDisplayName"] as? String, !disp.isEmpty { return disp }
+                              if let name = dict["CFBundleName"] as? String, !name.isEmpty { return name }
+                          }
+                      }
+                  }
+
+                  let parts = bundleID.split(separator: ".")
+                  if let last = parts.last, last.count > 1 {
+                      return String(last)
+                  }
+                  return bundleID
+              }
+          }
+
+          struct WQFilesDashboardView: View {
+              @StateObject private var scanner = WQContainerScanner()
+              @Binding var activeSourceData: Data?
+              @Binding var activeSourceName: String
+              @Binding var activeMetadata: BundleMetadata?
+              @Binding var activeBoneCount: Int
+              let patchedResult: PatchResult?
+              let onSwitchToAimTab: () -> Void
+
+              @State private var showingLogsSheet = false
+              @State private var statusBanner: String?
+
+              private let gridCols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+              var body: some View {
+                  NavigationView {
+                      ScrollView {
+                          VStack(alignment: .leading, spacing: 18) {
+                              accessStatusCard
+
+                              Text("Containers")
+                                  .font(.title3.bold())
+                                  .foregroundColor(.white)
+
+                              LazyVGrid(columns: gridCols, spacing: 12) {
+                                  ForEach(ContainerCategory.allCases) { cat in
+                                      NavigationLink(destination: WQContainerListView(
+                                          category: cat,
+                                          scanner: scanner,
+                                          activeSourceData: $activeSourceData,
+                                          activeSourceName: $activeSourceName,
+                                          activeMetadata: $activeMetadata,
+                                          activeBoneCount: $activeBoneCount,
+                                          patchedResult: patchedResult,
+                                          onSwitchToAimTab: onSwitchToAimTab
+                                      )) {
+                                          containerTile(cat)
+                                      }
+                                  }
+                              }
+
+                              Text("Tools")
+                                  .font(.title3.bold())
+                                  .foregroundColor(.white)
+
+                              LazyVGrid(columns: gridCols, spacing: 12) {
+                                  NavigationLink(destination: WQContainerListView(
+                                      category: .appData,
+                                      scanner: scanner,
+                                      activeSourceData: $activeSourceData,
+                                      activeSourceName: $activeSourceName,
+                                      activeMetadata: $activeMetadata,
+                                      activeBoneCount: $activeBoneCount,
+                                      patchedResult: patchedResult,
+                                      onSwitchToAimTab: onSwitchToAimTab
+                                  )) {
+                                      toolTile(
+                                          title: "Apps",
+                                          subtitle: "App Data",
+                                          icon: "square.grid.2x2.fill",
+                                          color: .blue
+                                      )
+                                  }
+
+                                  NavigationLink(destination: WQDirectoryBrowserView(
+                                      folderURL: URL(fileURLWithPath: "/private/var/mobile/Containers/Data/Application"),
+                                      title: "Raw /var/mobile/Containers",
+                                      activeSourceData: $activeSourceData,
+                                      activeSourceName: $activeSourceName,
+                                      activeMetadata: $activeMetadata,
+                                      activeBoneCount: $activeBoneCount,
+                                      patchedResult: patchedResult,
+                                      onSwitchToAimTab: onSwitchToAimTab
+                                  )) {
+                                      toolTile(
+                                          title: "Direct Root Browser",
+                                          subtitle: "Data/Application",
+                                          icon: "folder.fill.badge.person.crop",
+                                          color: .teal
+                                      )
+                                  }
+                              }
+                          }
+                          .padding(.horizontal, 16)
+                          .padding(.vertical, 12)
+                      }
+                      .background(Color(red: 0.04, green: 0.045, blue: 0.06).ignoresSafeArea())
+                      .navigationTitle("WQ Files")
+                      .navigationBarTitleDisplayMode(.large)
+                      .toolbar {
+                          ToolbarItem(placement: .navigationBarTrailing) {
+                              Button {
+                                  showingLogsSheet = true
+                              } label: {
+                                  Image(systemName: "gearshape.fill")
+                                      .foregroundColor(.purple)
+                              }
+                          }
+                      }
+                      .sheet(isPresented: $showingLogsSheet) {
+                          NavigationView {
+                              List(scanner.scanLogs, id: \.self) { log in
+                                  Text(log)
+                                      .font(.caption.monospaced())
+                              }
+                              .navigationTitle("WQ Container Logs")
+                              .toolbar {
+                                  ToolbarItem(placement: .confirmationAction) {
+                                      Button("Đóng") { showingLogsSheet = false }
+                                  }
+                              }
+                          }
+                      }
+                      .alert("WQ Files", isPresented: Binding(
+                          get: { statusBanner != nil },
+                          set: { if !$0 { statusBanner = nil } }
+                      )) {
+                          Button("OK", role: .cancel) {}
+                      } message: {
+                          Text(statusBanner ?? "")
+                      }
+                  }
+              }
+
+              private var accessStatusCard: some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      HStack(alignment: .top) {
+                          VStack(alignment: .leading, spacing: 6) {
+                              Text(scanner.accessStatusTitle)
+                                  .font(.caption.bold())
+                                  .padding(.horizontal, 10)
+                                  .padding(.vertical, 4)
+                                  .background(scanner.hasSystemAccess ? Color.green.opacity(0.25) : Color.orange.opacity(0.25))
+                                  .foregroundColor(scanner.hasSystemAccess ? .green : .orange)
+                                  .clipShape(Capsule())
+
+                              Text("All your containers,\nin one place.")
+                                  .font(.title2.bold())
+                                  .foregroundColor(.white)
+
+                              Text(scanner.accessStatusDetail)
+                                  .font(.caption2.monospaced())
+                                  .foregroundColor(.gray)
+                                  .lineLimit(4)
+                          }
+                          Spacer()
+                          ZStack {
+                              RoundedRectangle(cornerRadius: 16)
+                                  .fill(scanner.hasSystemAccess ? Color(red: 0.16, green: 0.82, blue: 0.56) : Color.orange.opacity(0.85))
+                                  .frame(width: 54, height: 54)
+                              Image(systemName: scanner.hasSystemAccess ? "checkmark" : "lock.shield")
+                                  .font(.title2.bold())
+                                  .foregroundColor(.white)
+                          }
+                      }
+
+                      HStack(spacing: 12) {
+                          Button {
+                              scanner.performQuickCheck()
+                          } label: {
+                              HStack(spacing: 6) {
+                                  Image(systemName: "arrow.clockwise")
+                                  Text("Quick Check")
+                              }
+                              .font(.caption.bold())
+                              .padding(.horizontal, 14)
+                              .padding(.vertical, 8)
+                              .background(Color.blue.opacity(0.22))
+                              .foregroundColor(.cyan)
+                              .clipShape(Capsule())
+                          }
+
+                          Button {
+                              showingLogsSheet = true
+                          } label: {
+                              HStack(spacing: 6) {
+                                  Image(systemName: "doc.text")
+                                  Text("Log")
+                              }
+                              .font(.caption.bold())
+                              .foregroundColor(.gray)
+                          }
+                      }
+                  }
+                  .padding(16)
+                  .background(
+                      LinearGradient(
+                          colors: [
+                              Color(red: 0.08, green: 0.16, blue: 0.14),
+                              Color(red: 0.08, green: 0.10, blue: 0.14)
+                          ],
+                          startPoint: .topLeading,
+                          endPoint: .bottomTrailing
+                      )
+                  )
+                  .cornerRadius(22)
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 22)
+                          .stroke(Color.green.opacity(0.35), lineWidth: 1)
+                  )
+              }
+
+              private func containerTile(_ cat: ContainerCategory) -> some View {
+                  VStack(alignment: .leading, spacing: 14) {
+                      HStack {
+                          ZStack {
+                              RoundedRectangle(cornerRadius: 12)
+                                  .fill(cat.accent.opacity(0.18))
+                                  .frame(width: 42, height: 42)
+                              Image(systemName: cat.icon)
+                                  .font(.headline)
+                                  .foregroundColor(cat.accent)
+                          }
+                          Spacer()
+                          Image(systemName: "ellipsis")
+                              .foregroundColor(.gray)
+                      }
+
+                      VStack(alignment: .leading, spacing: 3) {
+                          Text(cat.rawValue)
+                              .font(.subheadline.bold())
+                              .foregroundColor(.white)
+                          HStack {
+                              Text(cat.subtitle)
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                                  .lineLimit(1)
+                              Spacer()
+                              Image(systemName: "chevron.right")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.095, green: 0.105, blue: 0.135))
+                  .cornerRadius(20)
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 20)
+                          .stroke(Color.white.opacity(0.07), lineWidth: 1)
+                  )
+              }
+
+              private func toolTile(title: String, subtitle: String, icon: String, color: Color) -> some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      ZStack {
+                          RoundedRectangle(cornerRadius: 12)
+                              .fill(color.opacity(0.18))
+                              .frame(width: 40, height: 40)
+                          Image(systemName: icon)
+                              .foregroundColor(color)
+                      }
+                      VStack(alignment: .leading, spacing: 2) {
+                          Text(title)
+                              .font(.subheadline.bold())
+                              .foregroundColor(.white)
+                          Text(subtitle)
+                              .font(.caption2)
+                              .foregroundColor(.gray)
+                              .lineLimit(1)
+                      }
+                  }
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .padding(14)
+                  .background(Color(red: 0.095, green: 0.105, blue: 0.135))
+                  .cornerRadius(20)
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 20)
+                          .stroke(Color.white.opacity(0.07), lineWidth: 1)
+                  )
+              }
+          }
+
+          struct WQContainerListView: View {
+              let category: ContainerCategory
+              @ObservedObject var scanner: WQContainerScanner
+              @Binding var activeSourceData: Data?
+              @Binding var activeSourceName: String
+              @Binding var activeMetadata: BundleMetadata?
+              @Binding var activeBoneCount: Int
+              let patchedResult: PatchResult?
+              let onSwitchToAimTab: () -> Void
+
+              @State private var searchText: String = ""
+
+              var filteredApps: [ContainerAppEntry] {
+                  if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                      return scanner.discoveredApps
+                  }
+                  return scanner.discoveredApps.filter {
+                      $0.displayName.localizedCaseInsensitiveContains(searchText) ||
+                      $0.bundleID.localizedCaseInsensitiveContains(searchText) ||
+                      $0.uuidFolder.localizedCaseInsensitiveContains(searchText)
+                  }
+              }
+
+              var body: some View {
+                  List {
+                      Section {
+                          VStack(alignment: .leading, spacing: 4) {
+                              Text(scanner.isScanning ? scanner.scanProgressText : "\(category.rootPath)\nFound \(filteredApps.count) containers")
+                                  .font(.caption2.monospaced())
+                                  .foregroundColor(.gray)
+                          }
+                          .listRowBackground(Color.clear)
+                      }
+
+                      ForEach(filteredApps) { app in
+                          NavigationLink(destination: WQDirectoryBrowserView(
+                              folderURL: app.fullURL,
+                              title: app.displayName,
+                              activeSourceData: $activeSourceData,
+                              activeSourceName: $activeSourceName,
+                              activeMetadata: $activeMetadata,
+                              activeBoneCount: $activeBoneCount,
+                              patchedResult: patchedResult,
+                              onSwitchToAimTab: onSwitchToAimTab
+                          )) {
+                              HStack(spacing: 12) {
+                                  ZStack {
+                                      RoundedRectangle(cornerRadius: 10)
+                                          .fill(app.isFreeFire ? Color.orange.opacity(0.22) : Color.teal.opacity(0.18))
+                                          .frame(width: 40, height: 40)
+                                      Image(systemName: app.isFreeFire ? "flame.fill" : "app.fill")
+                                          .foregroundColor(app.isFreeFire ? .orange : .teal)
+                                  }
+
+                                  VStack(alignment: .leading, spacing: 3) {
+                                      HStack(spacing: 6) {
+                                          Text(app.displayName)
+                                              .font(.subheadline.bold())
+                                              .foregroundColor(.white)
+                                          if app.isFreeFire {
+                                              Text("GAME")
+                                                  .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                                  .padding(.horizontal, 5)
+                                                  .padding(.vertical, 2)
+                                                  .background(Color.orange.opacity(0.25))
+                                                  .foregroundColor(.orange)
+                                                  .cornerRadius(4)
+                                          }
+                                      }
+                                      Text(app.bundleID)
+                                          .font(.caption2.monospaced())
+                                          .foregroundColor(.gray)
+                                          .lineLimit(1)
+                                  }
+                              }
+                              .padding(.vertical, 4)
+                          }
+                      }
+                  }
+                  .searchable(text: $searchText, prompt: "Search names and bundle IDs")
+                  .navigationTitle(category.rawValue)
+                  .navigationBarTitleDisplayMode(.inline)
+                  .onAppear {
+                      scanner.scanCategory(category)
+                  }
+              }
+          }
+
+          struct WQDirectoryBrowserView: View {
+              let folderURL: URL
+              let title: String
+              @Binding var activeSourceData: Data?
+              @Binding var activeSourceName: String
+              @Binding var activeMetadata: BundleMetadata?
+              @Binding var activeBoneCount: Int
+              let patchedResult: PatchResult?
+              let onSwitchToAimTab: () -> Void
+
+              @State private var nodes: [FileBrowserNode] = []
+              @State private var searchText: String = ""
+              @State private var alertText: String?
+              @State private var shareFileURL: URL?
+              @State private var showingShare = false
+
+              var filteredNodes: [FileBrowserNode] {
+                  if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                      return nodes
+                  }
+                  return nodes.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+              }
+
+              var body: some View {
+                  List {
+                      Section {
+                          VStack(alignment: .leading, spacing: 6) {
+                              Text(folderURL.path)
+                                  .font(.system(size: 10, design: .monospaced))
+                                  .foregroundColor(.gray)
+
+                              let ffAvatarURL = folderURL
+                                  .appendingPathComponent("Documents/contentcache/Compulsory/ios/gameassetbundles/avatar")
+                              if POSIXFileSystem.statItem(atPath: ffAvatarURL.path).exists {
+                                  NavigationLink(destination: WQDirectoryBrowserView(
+                                      folderURL: ffAvatarURL,
+                                      title: "avatar (Free Fire)",
+                                      activeSourceData: $activeSourceData,
+                                      activeSourceName: $activeSourceName,
+                                      activeMetadata: $activeMetadata,
+                                      activeBoneCount: $activeBoneCount,
+                                      patchedResult: patchedResult,
+                                      onSwitchToAimTab: onSwitchToAimTab
+                                  )) {
+                                      HStack {
+                                          Image(systemName: "bolt.fill")
+                                              .foregroundColor(.yellow)
+                                          Text("Mở nhanh: .../gameassetbundles/avatar")
+                                              .font(.caption.bold())
+                                              .foregroundColor(.teal)
+                                      }
+                                  }
+                              }
+                          }
+                          .listRowBackground(Color.clear)
+                      }
+
+                      ForEach(filteredNodes) { node in
+                          if node.isDirectory {
+                              NavigationLink(destination: WQDirectoryBrowserView(
+                                  folderURL: node.url,
+                                  title: node.name,
+                                  activeSourceData: $activeSourceData,
+                                  activeSourceName: $activeSourceName,
+                                  activeMetadata: $activeMetadata,
+                                  activeBoneCount: $activeBoneCount,
+                                  patchedResult: patchedResult,
+                                  onSwitchToAimTab: onSwitchToAimTab
+                              )) {
+                                  folderRow(node)
+                              }
+                          } else {
+                              fileRow(node)
+                                  .contextMenu {
+                                      Button {
+                                          loadIntoAimEditor(node.url)
+                                      } label: {
+                                          Label("Nạp vào Aim & 3D Editor", systemImage: "scope")
+                                      }
+
+                                      if let res = patchedResult {
+                                          Button {
+                                              overwriteWithPatched(targetURL: node.url, patchedData: res.outputData)
+                                          } label: {
+                                              Label("Ghi đè bằng file đã Mod", systemImage: "arrow.down.doc.fill")
+                                          }
+                                      }
+
+                                      Button {
+                                          UIPasteboard.general.string = node.url.path
+                                          alertText = "Đã sao chép đường dẫn:\n\(node.url.path)"
+                                      } label: {
+                                          Label("Copy Path", systemImage: "doc.on.doc")
+                                      }
+
+                                      Button {
+                                          UIPasteboard.general.string = node.name
+                                          alertText = "Đã sao chép tên tệp:\n\(node.name)"
+                                      } label: {
+                                          Label("Copy File Name", systemImage: "textformat")
+                                      }
+
+                                      Button {
+                                          shareFileURL = node.url
+                                          showingShare = true
+                                      } label: {
+                                          Label("Share", systemImage: "square.and.arrow.up")
+                                      }
+                                  }
+                          }
+                      }
+                  }
+                  .searchable(text: $searchText, prompt: "Search this folder")
+                  .navigationTitle(title)
+                  .navigationBarTitleDisplayMode(.inline)
+                  .toolbar {
+                      ToolbarItem(placement: .navigationBarTrailing) {
+                          Button {
+                              loadContents()
+                          } label: {
+                              Image(systemName: "arrow.clockwise")
+                          }
+                      }
+                  }
+                  .onAppear {
+                      loadContents()
+                  }
+                  .sheet(isPresented: $showingShare) {
+                      if let url = shareFileURL {
+                          ActivityShareSheet(items: [url])
+                      }
+                  }
+                  .alert("WQ Files", isPresented: Binding(
+                      get: { alertText != nil },
+                      set: { if !$0 { alertText = nil } }
+                  )) {
+                      Button("Đóng", role: .cancel) {}
+                  } message: {
+                      Text(alertText ?? "")
+                  }
+              }
+
+              private func folderRow(_ node: FileBrowserNode) -> some View {
+                  HStack(spacing: 12) {
+                      Image(systemName: "folder.fill")
+                          .font(.title3)
+                          .foregroundColor(Color(red: 0.25, green: 0.65, blue: 1.0))
+                      VStack(alignment: .leading, spacing: 2) {
+                          Text(node.name)
+                              .font(.subheadline.bold())
+                              .foregroundColor(.white)
+                          Text("\(formatDate(node.modifiedDate)) · \(node.itemCount) items")
+                              .font(.caption2)
+                              .foregroundColor(.gray)
+                      }
+                  }
+                  .padding(.vertical, 3)
+              }
+
+              private func fileRow(_ node: FileBrowserNode) -> some View {
+                  VStack(alignment: .leading, spacing: 8) {
+                      HStack(spacing: 12) {
+                          Image(systemName: node.name.hasPrefix("assetindexer") ? "cube.fill" : "doc.text.fill")
+                              .font(.title3)
+                              .foregroundColor(node.name.hasPrefix("assetindexer") ? .teal : .cyan)
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text(node.name)
+                                  .font(.subheadline.bold())
+                                  .foregroundColor(.white)
+                                  .lineLimit(2)
+                              Text("\(formatSize(node.size)) · \(formatDate(node.modifiedDate))")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+
+                      if node.name.hasPrefix("assetindexer") || node.name.hasPrefix("game_res") {
+                          HStack(spacing: 8) {
+                              Button {
+                                  loadIntoAimEditor(node.url)
+                              } label: {
+                                  Label("Nạp sửa", systemImage: "scope")
+                                      .font(.caption2.bold())
+                              }
+                              .buttonStyle(.borderedProminent)
+                              .tint(.teal)
+
+                              if let res = patchedResult {
+                                  Button {
+                                      overwriteWithPatched(targetURL: node.url, patchedData: res.outputData)
+                                  } label: {
+                                      Label("Ghi đè Mod", systemImage: "arrow.down.doc.fill")
+                                          .font(.caption2.bold())
+                                  }
+                                  .buttonStyle(.bordered)
+                                  .tint(.green)
+                              }
+
+                              Button {
+                                  UIPasteboard.general.string = node.url.path
+                                  alertText = "Đã Copy Path:\n\(node.url.path)"
+                              } label: {
+                                  Image(systemName: "doc.on.doc")
+                                      .font(.caption2)
+                              }
+                              .buttonStyle(.bordered)
+                          }
+                      }
+                  }
+                  .padding(.vertical, 4)
+              }
+
+              private func loadContents() {
+                  let basePath = folderURL.path
+                  var names = POSIXFileSystem.listEntries(atPath: basePath)
+                  if names.isEmpty {
+                      names = (try? FileManager.default.contentsOfDirectory(atPath: basePath)) ?? []
+                  }
+
+                  nodes = names.map { name in
+                      let itemPath = (basePath as NSString).appendingPathComponent(name)
+                      let st = POSIXFileSystem.statItem(atPath: itemPath)
+                      let subCount = st.isDir ? POSIXFileSystem.listEntries(atPath: itemPath).count : 0
+                      return FileBrowserNode(
+                          url: URL(fileURLWithPath: itemPath),
+                          name: name,
+                          isDirectory: st.isDir,
+                          size: st.size,
+                          itemCount: subCount,
+                          modifiedDate: st.modDate
+                      )
+                  }.sorted {
+                      if $0.isDirectory != $1.isDirectory { return $0.isDirectory && !$1.isDirectory }
+                      return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                  }
+              }
+
+              private func loadIntoAimEditor(_ url: URL) {
+                  do {
+                      let data = try Data(contentsOf: url)
+                      activeSourceData = data
+                      activeSourceName = url.lastPathComponent
+                      let meta = UnityFSEngine.analyze(data: data, fileName: url.lastPathComponent, isBundledDefault: false)
+                      activeMetadata = meta
+                      activeBoneCount = meta.boneCountFound
+                      onSwitchToAimTab()
+                  } catch {
+                      alertText = "Không thể đọc tệp: \(error.localizedDescription)"
+                  }
+              }
+
+              private func overwriteWithPatched(targetURL: URL, patchedData: Data) {
+                  do {
+                      try patchedData.write(to: targetURL, options: .atomic)
+                      loadContents()
+                      alertText = "Đã ghi đè thành công tệp đã chỉnh sửa vào:\n\(targetURL.lastPathComponent)"
+                  } catch {
+                      alertText = "Lỗi ghi đè tệp:\n\(error.localizedDescription)"
+                  }
+              }
+
+              private func formatSize(_ bytes: Int64) -> String {
+                  if bytes >= 1024 * 1024 {
+                      return String(format: "%.1f MB", Double(bytes) / 1_048_576.0)
+                  } else if bytes >= 1024 {
+                      return "\(bytes / 1024) KB"
+                  }
+                  return "\(bytes) B"
+              }
+
+              private func formatDate(_ date: Date) -> String {
+                  let df = DateFormatter()
+                  df.dateFormat = "MM/dd/yy, HH:mm"
+                  return df.string(from: date)
+              }
+          }
+          EOF
+
+          # 5. Full Native SwiftUI App (3 Tabs: Aim & 3D, WQ Files, Kho & Chia sẻ)
+          cat << 'EOF' > BuildSrc/TunUnityFSApp.swift
+          import SwiftUI
+          import UniformTypeIdentifiers
+
+          @main
+          struct TunUnityFSApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      MainTabView()
+                          .preferredColorScheme(.dark)
+                  }
+              }
+          }
+
+          struct MainTabView: View {
+              @StateObject private var vault = FileVaultManager()
+              @State private var selectedTab: Int = 0
+
+              @State private var sourceData: Data?
+              @State private var sourceName: String = BundledInfo.defaultFileName
+              @State private var metadata: BundleMetadata?
+              @State private var patchResult: PatchResult?
+              @State private var boneCount: Int = 0
+
+              @State private var selectedPreset: AimPreset = .aimCustom
+              @State private var posX: Float = -0.32
+              @State private var posY: Float = 0.0
+              @State private var posZ: Float = -0.01
+              @State private var scaleX: Float = 1.52
+              @State private var scaleY: Float = 1.55
+              @State private var scaleZ: Float = 1.52
+              @State private var horizontalTurnTrigger: Int = 0
+
+              @State private var atenaEnabled: Bool = false
+              @State private var handPillarEnabled: Bool = false
+              @State private var armLength: Float = 1.85
+              @State private var armThickness: Float = 1.45
+              @State private var bodyMultiplier: Float = 1.00
+              @State private var hitboxMultiplier: Float = 1.00
+
+              @State private var showingImporter = false
+              @State private var showingExporter = false
+              @State private var exportDocument: BinaryExportDocument?
+              @State private var shareURL: URL?
+              @State private var showingShareSheet = false
+              @State private var alertMessage: String?
+
+              @State private var showingSaveProfileSheet = false
+              @State private var newProfileName = ""
+
+              var body: some View {
+                  TabView(selection: $selectedTab) {
+                      editorTab
+                          .tabItem {
+                              Label("Aim & 3D", systemImage: "scope")
+                          }
+                          .tag(0)
+
+                      WQFilesDashboardView(
+                          activeSourceData: $sourceData,
+                          activeSourceName: $sourceName,
+                          activeMetadata: $metadata,
+                          activeBoneCount: $boneCount,
+                          patchedResult: patchResult,
+                          onSwitchToAimTab: {
+                              selectedTab = 0
+                          }
+                      )
+                      .tabItem {
+                          Label("WQ Files", systemImage: "folder.fill.badge.gearshape")
+                      }
+                      .tag(1)
+
+                      vaultTab
+                          .tabItem {
+                              Label("Kho & Chia sẻ", systemImage: "internaldrive")
+                          }
+                          .tag(2)
+                  }
+                  .tint(Color(red: 0.18, green: 0.83, blue: 0.75))
+                  .onAppear {
+                      if sourceData == nil {
+                          loadPrepackagedBundle()
+                      }
+                  }
+                  .fileImporter(
+                      isPresented: $showingImporter,
+                      allowedContentTypes: [.item, .data],
+                      allowsMultipleSelection: false
+                  ) { result in
+                      handleFileImport(result)
+                  }
+                  .fileExporter(
+                      isPresented: $showingExporter,
+                      document: exportDocument,
+                      contentType: .data,
+                      defaultFilename: patchResult?.fileName ?? sourceName
+                  ) { result in
+                      switch result {
+                      case .success(let url):
+                          alertMessage = "Đã lưu thành công ra Tệp (Files):\n\(url.lastPathComponent)"
+                      case .failure(let err):
+                          alertMessage = "Lỗi lưu tệp: \(err.localizedDescription)"
+                      }
+                  }
+                  .sheet(isPresented: $showingShareSheet) {
+                      if let url = shareURL {
+                          ActivityShareSheet(items: [url])
+                      }
+                  }
+                  .sheet(isPresented: $showingSaveProfileSheet) {
+                      saveProfileModal
+                  }
+                  .alert("Thông báo", isPresented: Binding(
+                      get: { alertMessage != nil },
+                      set: { if !$0 { alertMessage = nil } }
+                  )) {
+                      Button("Đóng", role: .cancel) {}
+                  } message: {
+                      Text(alertMessage ?? "")
+                  }
+              }
+
+              private func loadPrepackagedBundle() {
+                  if let bundled = UnityFSEngine.loadBundledDefault() {
+                      sourceData = bundled.data
+                      sourceName = bundled.name
+                      let meta = UnityFSEngine.analyze(data: bundled.data, fileName: bundled.name, isBundledDefault: true)
+                      metadata = meta
+                      boneCount = meta.boneCountFound
+                      patchResult = nil
+                  }
+              }
+
+              // MARK: - TAB 1: CÔNG CỤ AIM & KHUNG XƯƠNG 3D
+              private var editorTab: some View {
+                  NavigationView {
+                      ScrollView {
+                          VStack(spacing: 14) {
+                              activeSourceCard
+
+                              Skeleton3DPreviewCard(
+                                  preset: selectedPreset,
+                                  posX: posX,
+                                  posY: posY,
+                                  scaleX: scaleX,
+                                  scaleY: scaleY,
+                                  scaleZ: scaleZ,
+                                  atenaEnabled: atenaEnabled,
+                                  handPillarEnabled: handPillarEnabled,
+                                  armLength: armLength,
+                                  armThickness: armThickness,
+                                  bodyMultiplier: bodyMultiplier,
+                                  horizontalTrigger: horizontalTurnTrigger
+                              )
+
+                              presetGridCard
+
+                              if !vault.customProfiles.isEmpty {
+                                  savedProfilesBar
+                              }
+
+                              floatTuneCard
+                              extraFeaturesCard
+                              actionButtonsCard
+
+                              if let res = patchResult {
+                                  resultCard(res)
+                              }
+                          }
+                          .padding(.horizontal, 14)
+                          .padding(.vertical, 10)
+                      }
+                      .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
+                      .navigationTitle("TunUnityFS 3D")
+                      .navigationBarTitleDisplayMode(.inline)
+                      .toolbar {
+                          ToolbarItem(placement: .navigationBarLeading) {
+                              Button("Nạp lại gốc") {
+                                  loadPrepackagedBundle()
+                                  alertMessage = "Đã khôi phục tệp gốc đóng gói sẵn!"
+                              }
+                              .font(.caption.bold())
+                              .foregroundColor(.teal)
+                          }
+                          ToolbarItem(placement: .navigationBarTrailing) {
+                              Button {
+                                  showingImporter = true
+                              } label: {
+                                  Label("Đổi tệp", systemImage: "doc.badge.plus")
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private var activeSourceCard: some View {
+                  HStack(spacing: 12) {
+                      ZStack {
+                          RoundedRectangle(cornerRadius: 12)
+                              .fill(Color.green.opacity(0.18))
+                              .frame(width: 42, height: 42)
+                          Image(systemName: "checkmark.seal.fill")
+                              .font(.title3)
+                              .foregroundColor(.green)
+                      }
+                      VStack(alignment: .leading, spacing: 2) {
+                          HStack(spacing: 6) {
+                              Text(sourceName)
+                                  .font(.subheadline.bold())
+                                  .foregroundColor(.white)
+                                  .lineLimit(1)
+                              if metadata?.isBundledDefault == true {
+                                  Text("GỐC SẴN")
+                                      .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                      .padding(.horizontal, 6)
+                                      .padding(.vertical, 2)
+                                      .background(Color.green.opacity(0.22))
+                                      .foregroundColor(.green)
+                                      .cornerRadius(5)
+                              }
+                          }
+                          Text(sourceData != nil
+                               ? "\(sourceData!.count) B · \(boneCount) xương · Sẵn sàng xuất file"
+                               : "Đang nạp tệp gốc...")
+                              .font(.caption2)
+                              .foregroundColor(.gray)
+                      }
+                      Spacer()
+                      Button("Đổi tệp") {
+                          showingImporter = true
+                      }
+                      .font(.caption.bold())
+                      .buttonStyle(.bordered)
+                      .tint(.teal)
+                  }
+                  .padding(12)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 16)
+                          .stroke(Color.green.opacity(0.5), lineWidth: 1.1)
+                  )
+              }
+
+              private var presetGridCard: some View {
+                  VStack(alignment: .leading, spacing: 10) {
+                      HStack {
+                          Text("CHẾ ĐỘ AIM (7 PRESET)")
+                              .font(.caption.bold())
+                              .foregroundColor(.gray)
+                          Spacer()
+                          Button {
+                              newProfileName = ""
+                              showingSaveProfileSheet = true
+                          } label: {
+                              Label("Lưu Preset", systemImage: "bookmark.fill")
+                                  .font(.caption2.bold())
+                                  .foregroundColor(.teal)
+                          }
+                      }
+
+                      LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                          ForEach(AimPreset.allCases) { preset in
+                              let isSelected = selectedPreset == preset
+                              Button {
+                                  selectedPreset = preset
+                                  let d = preset.defaults
+                                  posX = d.px; posY = d.py; posZ = d.pz
+                                  scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
+                              } label: {
+                                  VStack(alignment: .leading, spacing: 5) {
+                                      HStack {
+                                          Text(preset.code)
+                                              .font(.caption2.monospaced().bold())
+                                              .padding(.horizontal, 7)
+                                              .padding(.vertical, 3)
+                                              .background(isSelected ? Color.teal : Color.cyan.opacity(0.15))
+                                              .foregroundColor(isSelected ? .black : .cyan)
+                                              .cornerRadius(6)
+                                          Spacer()
+                                          if isSelected {
+                                              Image(systemName: "checkmark.circle.fill")
+                                                  .foregroundColor(.teal)
+                                          }
+                                      }
+                                      Text(preset.title)
+                                          .font(.subheadline.bold())
+                                          .foregroundColor(.white)
+                                      Text(preset.subtitle)
+                                          .font(.caption2)
+                                          .foregroundColor(.gray)
+                                          .lineLimit(2)
+                                          .multilineTextAlignment(.leading)
+                                  }
+                                  .padding(11)
+                                  .frame(maxWidth: .infinity, minHeight: 98, alignment: .topLeading)
+                                  .background(Color(red: 0.078, green: 0.115, blue: 0.188))
+                                  .cornerRadius(14)
+                                  .overlay(
+                                      RoundedRectangle(cornerRadius: 14)
+                                          .stroke(isSelected ? Color.teal : Color.white.opacity(0.08), lineWidth: isSelected ? 1.6 : 1)
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private var savedProfilesBar: some View {
+                  VStack(alignment: .leading, spacing: 8) {
+                      Text("PRESET CÁ NHÂN ĐÃ LƯU")
+                          .font(.caption2.bold())
+                          .foregroundColor(.teal)
+                      ScrollView(.horizontal, showsIndicators: false) {
+                          HStack(spacing: 8) {
+                              ForEach(vault.customProfiles) { prof in
+                                  Button {
+                                      posX = prof.posX; posY = prof.posY; posZ = prof.posZ
+                                      scaleX = prof.scaleX; scaleY = prof.scaleY; scaleZ = prof.scaleZ
+                                      atenaEnabled = prof.atena
+                                      handPillarEnabled = prof.handPillar
+                                      armLength = prof.armLength
+                                      armThickness = prof.armThickness
+                                      bodyMultiplier = prof.bodyMultiplier
+                                      hitboxMultiplier = prof.hitboxMultiplier
+                                  } label: {
+                                      HStack(spacing: 5) {
+                                          Image(systemName: "star.fill").font(.caption2)
+                                          Text(prof.name).font(.caption.bold())
+                                      }
+                                      .padding(.horizontal, 10)
+                                      .padding(.vertical, 7)
+                                      .background(Color.teal.opacity(0.18))
+                                      .foregroundColor(.teal)
+                                      .cornerRadius(10)
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private var floatTuneCard: some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      HStack {
+                          Text("TINH CHỈNH TÂM & XOAY GÓC 3D")
+                              .font(.caption.bold())
+                              .foregroundColor(.teal)
+                          Spacer()
+                          Button("Mặc định") {
+                              let d = selectedPreset.defaults
+                              posX = d.px; posY = d.py; posZ = d.pz
+                              scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
+                          }
+                          .font(.caption.bold())
+                          .foregroundColor(.cyan)
+                      }
+
+                      HStack(spacing: 8) {
+                          Button("↑ Nhẹ tâm (-0.025)") {
+                              posX = max(-0.60, posX - 0.025)
+                          }
+                          .buttonStyle(.bordered)
+                          .tint(.teal)
+                          .font(.caption.bold())
+
+                          Button("↓ Đầm tâm (+0.025)") {
+                              posX = min(0.10, posX + 0.025)
+                          }
+                          .buttonStyle(.bordered)
+                          .tint(.orange)
+                          .font(.caption.bold())
+                      }
+
+                      sliderRow("Lên / Xuống tâm (pos.x)", value: $posX, range: -0.60...0.10, step: 0.005)
+                      sliderRow("Dài đầu (scale.x)", value: $scaleX, range: 0.80...3.00, step: 0.02)
+
+                      VStack(alignment: .leading, spacing: 4) {
+                          HStack {
+                              Text("Chỉnh ngang đầu (scale.y · tự quay ngang 3D)")
+                                  .font(.caption)
+                                  .foregroundColor(.cyan)
+                              Spacer()
+                              Text(String(format: "%.3f", scaleY))
+                                  .font(.caption.monospaced().bold())
+                                  .foregroundColor(.cyan)
+                          }
+                          Slider(value: $scaleY, in: 0.80...3.00, step: 0.02, onEditingChanged: { editing in
+                              if editing {
+                                  horizontalTurnTrigger += 1
+                              }
+                          })
+                          .tint(.cyan)
+                      }
+
+                      sliderRow("Dày trước/sau (scale.z)", value: $scaleZ, range: 0.80...3.00, step: 0.02)
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+              }
+
+              private var extraFeaturesCard: some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      Text("TÍNH NĂNG MỞ RỘNG (ATENA · TAY CỘT · HITBOX)")
+                          .font(.caption.bold())
+                          .foregroundColor(.teal)
+
+                      Toggle(isOn: $atenaEnabled) {
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text("Atena (m_LocalAABB 500.0)")
+                                  .font(.subheadline.bold())
+                              Text("Ghi trực tiếp hex 00 00 FA 43 định vị mục tiêu")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+                      .tint(.teal)
+
+                      Divider().background(Color.white.opacity(0.1))
+
+                      Toggle(isOn: $handPillarEnabled) {
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text("Chế độ Tay Cột (Arm / ForeArm / Hand)")
+                                  .font(.subheadline.bold())
+                              Text("Kéo dài & tăng độ dày xương cánh tay")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+                      .tint(.teal)
+
+                      if handPillarEnabled {
+                          sliderRow("Độ dài Tay Cột", value: $armLength, range: 1.00...4.00, step: 0.05)
+                          sliderRow("Độ dày Tay Cột", value: $armThickness, range: 1.00...3.50, step: 0.05)
+                      }
+
+                      Divider().background(Color.white.opacity(0.1))
+
+                      sliderRow("Tỉ lệ Cơ thể (Body / Leg)", value: $bodyMultiplier, range: 0.50...3.00, step: 0.05)
+                      sliderRow("Tăng Hitbox Tuỳ Chỉnh", value: $hitboxMultiplier, range: 0.50...4.00, step: 0.05)
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+              }
+
+              private var actionButtonsCard: some View {
+                  Button {
+                      runPatch()
+                  } label: {
+                      HStack {
+                          Image(systemName: "wand.and.stars")
+                          Text("Tạo file đã chỉnh sửa")
+                              .fontWeight(.bold)
+                      }
+                      .frame(maxWidth: .infinity)
+                      .padding(.vertical, 14)
+                      .background(
+                          LinearGradient(colors: [.green, .cyan], startPoint: .leading, endPoint: .trailing)
+                      )
+                      .foregroundColor(.black)
+                      .cornerRadius(14)
+                  }
+                  .disabled(sourceData == nil)
+              }
+
+              private func resultCard(_ res: PatchResult) -> some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      HStack {
+                          Image(systemName: "checkmark.circle.fill")
+                              .foregroundColor(.green)
+                          Text(res.summary)
+                              .font(.caption.bold())
+                              .foregroundColor(.green)
+                      }
+
+                      HStack(spacing: 8) {
+                          Button {
+                              exportDocument = BinaryExportDocument(data: res.outputData)
+                              showingExporter = true
+                          } label: {
+                              Label("Lưu ra Tệp", systemImage: "square.and.arrow.down")
+                                  .font(.caption.bold())
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 11)
+                                  .background(Color.teal)
+                                  .foregroundColor(.black)
+                                  .cornerRadius(11)
+                          }
+
+                          Button {
+                              do {
+                                  let url = try vault.saveToAppDocuments(data: res.outputData, fileName: res.fileName)
+                                  alertMessage = "Đã lưu vào Kho ứng dụng:\n\(url.lastPathComponent)"
+                              } catch {
+                                  alertMessage = "Lỗi lưu kho: \(error.localizedDescription)"
+                              }
+                          } label: {
+                              Label("Lưu vào Kho", systemImage: "internaldrive")
+                                  .font(.caption.bold())
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 11)
+                                  .background(Color.blue.opacity(0.25))
+                                  .foregroundColor(.cyan)
+                                  .cornerRadius(11)
+                                  .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.cyan.opacity(0.5), lineWidth: 1))
+                          }
+
+                          Button {
+                              do {
+                                  shareURL = try vault.createTempShareURL(data: res.outputData, fileName: res.fileName)
+                                  showingShareSheet = true
+                              } catch {
+                                  alertMessage = "Lỗi chia sẻ: \(error.localizedDescription)"
+                              }
+                          } label: {
+                              Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                                  .font(.caption.bold())
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 11)
+                                  .background(Color.purple.opacity(0.25))
+                                  .foregroundColor(.purple)
+                                  .cornerRadius(11)
+                                  .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.purple.opacity(0.5), lineWidth: 1))
+                          }
+                      }
+
+                      if !res.changes.isEmpty {
+                          Divider().background(Color.white.opacity(0.1))
+                          Text("CHI TIẾT THAY ĐỔI (\(res.changes.count) MỤC)")
+                              .font(.caption2.bold())
+                              .foregroundColor(.gray)
+
+                          ForEach(res.changes.prefix(12)) { row in
+                              HStack {
+                                  Text(row.offset)
+                                      .font(.caption2.monospaced())
+                                      .foregroundColor(.gray)
+                                  Text(row.field)
+                                      .font(.caption2)
+                                      .foregroundColor(.white)
+                                      .lineLimit(1)
+                                  Spacer()
+                                  Text(row.afterVal)
+                                      .font(.caption2.monospaced())
+                                      .foregroundColor(.teal)
+                              }
+                          }
+                      }
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+                  .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.green.opacity(0.45), lineWidth: 1))
+              }
+
+              // MARK: - TAB 3: KHO TỆP & CHIA SẺ
+              private var vaultTab: some View {
+                  NavigationView {
+                      List {
+                          Section(header: Text("Tệp đã lưu trong TunUnityFS (\(vault.savedFiles.count))")) {
+                              ForEach(vault.savedFiles) { item in
+                                  VStack(alignment: .leading, spacing: 8) {
+                                      HStack {
+                                          Image(systemName: item.name == BundledInfo.defaultFileName ? "lock.doc.fill" : "doc.fill")
+                                              .foregroundColor(item.name == BundledInfo.defaultFileName ? .green : .teal)
+                                          Text(item.name)
+                                              .font(.subheadline.bold())
+                                              .lineLimit(1)
+                                          Spacer()
+                                          Text("\(item.size) B")
+                                              .font(.caption.monospaced())
+                                              .foregroundColor(.gray)
+                                      }
+
+                                      HStack(spacing: 10) {
+                                          Button {
+                                              shareURL = item.url
+                                              showingShareSheet = true
+                                          } label: {
+                                              Label("Chia sẻ / Filza", systemImage: "square.and.arrow.up")
+                                                  .font(.caption.bold())
+                                          }
+                                          .buttonStyle(.borderedProminent)
+                                          .tint(.teal)
+
+                                          Button {
+                                              if let d = try? Data(contentsOf: item.url) {
+                                                  exportDocument = BinaryExportDocument(data: d)
+                                                  sourceName = item.name
+                                                  showingExporter = true
+                                              }
+                                          } label: {
+                                              Label("Xuất ra Tệp", systemImage: "folder")
+                                                  .font(.caption.bold())
+                                          }
+                                          .buttonStyle(.bordered)
+                                          .tint(.cyan)
+
+                                          Button {
+                                              if let d = try? Data(contentsOf: item.url) {
+                                                  sourceData = d
+                                                  sourceName = item.name
+                                                  let meta = UnityFSEngine.analyze(data: d, fileName: item.name, isBundledDefault: item.name == BundledInfo.defaultFileName)
+                                                  metadata = meta
+                                                  boneCount = meta.boneCountFound
+                                                  alertMessage = "Đã nạp lại \(item.name) làm tệp nguồn!"
+                                              }
+                                          } label: {
+                                              Label("Nạp sửa", systemImage: "arrow.uturn.left")
+                                                  .font(.caption.bold())
+                                          }
+                                          .buttonStyle(.bordered)
+                                      }
+                                  }
+                                  .padding(.vertical, 4)
+                              }
+                              .onDelete { idxSet in
+                                  for idx in idxSet {
+                                      vault.deleteFile(vault.savedFiles[idx])
+                                  }
+                              }
+                          }
+                      }
+                      .navigationTitle("Kho tệp & Chia sẻ")
+                      .toolbar {
+                          ToolbarItem(placement: .navigationBarTrailing) {
+                              Button {
+                                  UIPasteboard.general.string = BundledInfo.defaultFileName
+                                  alertMessage = "Đã sao chép tên tệp chuẩn:\n\(BundledInfo.defaultFileName)"
+                              } label: {
+                                  Label("Copy tên gốc", systemImage: "doc.on.doc")
+                              }
+                          }
+                      }
+                  }
+              }
+
+              // MARK: - MODALS & HELPERS
+              private var saveProfileModal: some View {
+                  NavigationView {
+                      Form {
+                          Section(header: Text("Tên cấu hình Aim cá nhân")) {
+                              TextField("Ví dụ: Tâm M1887 Nhẹ Đầu", text: $newProfileName)
+                          }
+                      }
+                      .navigationTitle("Lưu Preset Mới")
+                      .toolbar {
+                          ToolbarItem(placement: .cancellationAction) {
+                              Button("Huỷ") { showingSaveProfileSheet = false }
+                          }
+                          ToolbarItem(placement: .confirmationAction) {
+                              Button("Lưu") {
+                                  let clean = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                  if !clean.isEmpty {
+                                      vault.saveProfile(CustomAimProfile(
+                                          name: clean,
+                                          posX: posX, posY: posY, posZ: posZ,
+                                          scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
+                                          atena: atenaEnabled,
+                                          handPillar: handPillarEnabled,
+                                          armLength: armLength,
+                                          armThickness: armThickness,
+                                          bodyMultiplier: bodyMultiplier,
+                                          hitboxMultiplier: hitboxMultiplier
+                                      ))
+                                  }
+                                  showingSaveProfileSheet = false
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private func sliderRow(_ label: String, value: Binding<Float>, range: ClosedRange<Float>, step: Float) -> some View {
+                  VStack(alignment: .leading, spacing: 4) {
+                      HStack {
+                          Text(label).font(.caption).foregroundColor(.gray)
+                          Spacer()
+                          Text(String(format: "%.3f", value.wrappedValue))
+                              .font(.caption.monospaced().bold())
+                              .foregroundColor(.teal)
+                      }
+                      Slider(value: value, in: range, step: step)
+                          .tint(.teal)
+                  }
+              }
+
+              private func handleFileImport(_ result: Result<[URL], Error>) {
+                  switch result {
+                  case .success(let urls):
+                      guard let url = urls.first else { return }
+                      let secured = url.startAccessingSecurityScopedResource()
+                      defer { if secured { url.stopAccessingSecurityScopedResource() } }
+                      do {
+                          let data = try Data(contentsOf: url)
+                          sourceData = data
+                          sourceName = url.lastPathComponent
+                          let meta = UnityFSEngine.analyze(data: data, fileName: sourceName, isBundledDefault: false)
+                          metadata = meta
+                          boneCount = meta.boneCountFound
+                          patchResult = nil
+                      } catch {
+                          alertMessage = "Không đọc được tệp: \(error.localizedDescription)"
+                      }
+                  case .failure(let err):
+                      alertMessage = "Lỗi chọn tệp: \(err.localizedDescription)"
+                  }
+              }
+
+              private func runPatch() {
+                  guard let src = sourceData else { return }
+                  patchResult = UnityFSEngine.applyPatch(
+                      source: src,
+                      fileName: sourceName,
+                      preset: selectedPreset,
+                      posX: posX, posY: posY, posZ: posZ,
+                      scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
+                      atenaEnabled: atenaEnabled,
+                      handPillarEnabled: handPillarEnabled,
+                      armLength: armLength,
+                      armThickness: armThickness,
+                      bodyMultiplier: bodyMultiplier,
+                      hitboxMultiplier: hitboxMultiplier
+                  )
+              }
+          }
+          EOF
+
+          # 6. Create Unsandbox / Full Container Access Entitlements (for TrollStore / CoreTrust)
+          cat << 'EOF' > BuildSrc/Unsandbox.entitlements
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>platform-application</key>
+              <true/>
+              <key>com.apple.private.security.no-sandbox</key>
+              <true/>
+              <key>com.apple.private.security.no-container</key>
+              <true/>
+              <key>com.apple.private.security.storage.AppDataContainers</key>
+              <true/>
+              <key>com.apple.private.security.storage.AppBundles</key>
+              <true/>
+              <key>com.apple.private.security.storage.MobileDocuments</key>
+              <true/>
+              <key>com.apple.private.security.disk-device-access</key>
+              <true/>
+              <key>com.apple.private.mobileinstall.allowedSPI</key>
+              <array>
+                  <string>Lookup</string>
+                  <string>Install</string>
+                  <string>Browse</string>
+              </array>
+              <key>com.apple.frontboard.launchapplications</key>
+              <true/>
+              <key>com.apple.springboard.launchapplications</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+          # 7. Generate Xcode Project via XcodeGen (Kèm SceneKit framework)
+          cat << 'EOF' > project.yml
+          name: TunUnityFS
+          options:
+            bundleIdPrefix: com.tuan2319v
+            deploymentTarget:
+              iOS: "15.0"
+          targets:
+            TunUnityFS:
+              type: application
+              platform: iOS
+              sources:
+                - BuildSrc
+              dependencies:
+                - sdk: SceneKit.framework
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
+                  PRODUCT_NAME: TunUnityFS
+                  MARKETING_VERSION: "32.0"
+                  CURRENT_PROJECT_VERSION: "6"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UIFileSharingEnabled: YES
+                  INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+                  CODE_SIGN_STYLE: Manual
+                  CODE_SIGN_IDENTITY: ""
+                  CODE_SIGNING_REQUIRED: NO
+                  CODE_SIGNING_ALLOWED: NO
+          EOF
+
+          xcodegen generate
+
+      - name: Build Unsigned Archive
+        run: |
+          xcodebuild archive \
+            -project TunUnityFS.xcodeproj \
+            -scheme TunUnityFS \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$RUNNER_TEMP/TunUnityFS.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM=""
+
+      - name: Sign with Unsandbox Entitlements & Package IPA with Preloaded assetindexer
+        run: |
+          mkdir -p "$RUNNER_TEMP/Payload"
+          APP_PATH="$RUNNER_TEMP/TunUnityFS.xcarchive/Products/Applications/TunUnityFS.app"
+          cp -r "$APP_PATH" "$RUNNER_TEMP/Payload/"
+          rm -rf "$RUNNER_TEMP/Payload/TunUnityFS.app/_CodeSignature"
+
+          cp -f "$RUNNER_TEMP/assetindexer_bundled" "$RUNNER_TEMP/Payload/TunUnityFS.app/assetindexer"
+
+          # Embed Unsandbox & AppDataContainers entitlements using ldid or codesign
+          if ! command -v ldid >/dev/null 2>&1; then
+            brew install ldid || true
+          fi
+
+          if command -v ldid >/dev/null 2>&1; then
+            ldid -SBuildSrc/Unsandbox.entitlements "$RUNNER_TEMP/Payload/TunUnityFS.app/TunUnityFS"
+            echo "Đã gắn Unsandbox.entitlements bằng ldid thành công!"
+          else
+            codesign --force --sign - --entitlements BuildSrc/Unsandbox.entitlements "$RUNNER_TEMP/Payload/TunUnityFS.app"
+            echo "Đã gắn Unsandbox.entitlements bằng ad-hoc codesign!"
+          fi
+
+          echo "=== Kiểm tra Entitlements trong Binary ==="
+          codesign -d --entitlements :- "$RUNNER_TEMP/Payload/TunUnityFS.app" || true
+
+          cd "$RUNNER_TEMP"
+          zip -qry "$GITHUB_WORKSPACE/TunUnityFS.ipa" Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TunUnityFS-IPA
+          path: TunUnityFS.ipa
+          if-no-files-found: error
