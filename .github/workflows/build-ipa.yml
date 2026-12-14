@@ -2373,8 +2373,7 @@ jobs:
                                               Button {
                                                   let code = sp.exportShareCode()
                                                   UIPasteboard.general.string = code
-                                                  alertMessage = "Đã sao chép mã Preset Shader:
-\(sp.name)"
+                                                  alertMessage = "Đã sao chép mã Preset Shader:\n\(sp.name)"
                                               } label: {
                                                   Image(systemName: "doc.on.doc")
                                                       .font(.caption2.bold())
@@ -2786,8 +2785,7 @@ jobs:
                                           Spacer()
                                           Button("Copy Mã") {
                                               UIPasteboard.general.string = prof.exportShareCode()
-                                              alertMessage = "Đã sao chép mã Preset Avatar:
-\(prof.name)"
+                                              alertMessage = "Đã sao chép mã Preset Avatar:\n\(prof.name)"
                                           }
                                           .font(.caption2.bold())
                                           .buttonStyle(.bordered)
@@ -2818,8 +2816,7 @@ jobs:
                                           Spacer()
                                           Button("Copy Mã") {
                                               UIPasteboard.general.string = sp.exportShareCode()
-                                              alertMessage = "Đã sao chép mã Preset Shader:
-\(sp.name)"
+                                              alertMessage = "Đã sao chép mã Preset Shader:\n\(sp.name)"
                                           }
                                           .font(.caption2.bold())
                                           .buttonStyle(.bordered)
@@ -3091,10 +3088,7 @@ jobs:
                                           Button {
                                               let code = prof.exportShareCode()
                                               UIPasteboard.general.string = code
-                                              alertMessage = "Đã sao chép mã chia sẻ Preset:
-\(prof.name)
-
-Gửi mã này cho người khác để họ bấm 'Nhập mã'!"
+                                              alertMessage = "Đã sao chép mã chia sẻ Preset:\n\(prof.name)\n\nGửi mã này cho người khác để họ bấm 'Nhập mã'!"
                                           } label: {
                                               Image(systemName: "doc.on.doc")
                                                   .font(.caption2.bold())
