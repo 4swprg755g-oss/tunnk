@@ -13,25 +13,49 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify Original assetindexer File in Repo
+      - name: Verify Original Bundle Files in Repo (assetindexer + 2 Shader Bundles)
         run: |
-          FOUND_FILE=$(find . -maxdepth 1 -type f -name "assetindexer*" | head -n 1 | sed 's|^\./||')
-          if [ -z "$FOUND_FILE" ]; then
-            echo "::error::Không tìm thấy tệp gốc bắt đầu bằng 'assetindexer' ở thư mục gốc repo!"
+          mkdir -p "$RUNNER_TEMP/bundled_assets"
+
+          # 1. File gốc Avatar (assetindexer*)
+          FOUND_AVATAR=$(find . -maxdepth 2 -type f -name "assetindexer*" | head -n 1 | sed 's|^\./||')
+          if [ -z "$FOUND_AVATAR" ]; then
+            echo "::error::Không tìm thấy tệp gốc bắt đầu bằng 'assetindexer' trong repo!"
             exit 1
           fi
-
-          SIZE=$(wc -c < "$FOUND_FILE" | tr -d ' ')
-          HEADER=$(head -c 7 "$FOUND_FILE" | tr -d '\0')
-          echo "Đã tìm thấy: $FOUND_FILE (${SIZE} bytes, Header: $HEADER)"
-
-          if [ "$HEADER" != "UnityFS" ]; then
-            echo "::error::Tệp $FOUND_FILE không có chữ ký UnityFS hợp lệ (Header: $HEADER)!"
+          AVATAR_BASE=$(basename "$FOUND_AVATAR")
+          HEADER_AVATAR=$(head -c 7 "$FOUND_AVATAR" | tr -d '\0')
+          if [ "$HEADER_AVATAR" != "UnityFS" ]; then
+            echo "::error::Tệp $FOUND_AVATAR không có chữ ký UnityFS hợp lệ!"
             exit 1
           fi
+          cp -f "$FOUND_AVATAR" "$RUNNER_TEMP/bundled_assets/avatar_default.bin"
+          printf "%s" "$AVATAR_BASE" > "$RUNNER_TEMP/avatar_orig_name"
+          echo "1) Avatar gốc: $AVATAR_BASE ($(wc -c < "$FOUND_AVATAR" | tr -d ' ') bytes)"
 
-          cp -f "$FOUND_FILE" "$RUNNER_TEMP/assetindexer_bundled"
-          printf "%s" "$FOUND_FILE" > "$RUNNER_TEMP/assetindexer_orig_name"
+          # 2. File gốc Shader Súng & Viền (shaders.*)
+          FOUND_GUN_SHADER=$(find . -maxdepth 2 -type f \( -name "shaders" -o -name "shaders.*" \) | head -n 1 | sed 's|^\./||')
+          if [ -n "$FOUND_GUN_SHADER" ]; then
+            GUN_BASE=$(basename "$FOUND_GUN_SHADER")
+            cp -f "$FOUND_GUN_SHADER" "$RUNNER_TEMP/bundled_assets/shaders_default.bin"
+            printf "%s" "$GUN_BASE" > "$RUNNER_TEMP/gun_shader_orig_name"
+            echo "2) Shader súng gốc: $GUN_BASE ($(wc -c < "$FOUND_GUN_SHADER" | tr -d ' ') bytes)"
+          else
+            printf "%s" "shaders.bundle" > "$RUNNER_TEMP/gun_shader_orig_name"
+            echo "::warning::Không tìm thấy tệp shaders.* trong repo, sẽ dùng chế độ nạp từ Files nếu cần."
+          fi
+
+          # 3. File gốc Shader Hologram Nhân vật (optionalavatarres_commonab_shader.*)
+          FOUND_CHAR_SHADER=$(find . -maxdepth 2 -type f -name "optionalavatarres_commonab_shader*" | head -n 1 | sed 's|^\./||')
+          if [ -n "$FOUND_CHAR_SHADER" ]; then
+            CHAR_BASE=$(basename "$FOUND_CHAR_SHADER")
+            cp -f "$FOUND_CHAR_SHADER" "$RUNNER_TEMP/bundled_assets/char_shader_default.bin"
+            printf "%s" "$CHAR_BASE" > "$RUNNER_TEMP/char_shader_orig_name"
+            echo "3) Shader nhân vật gốc: $CHAR_BASE ($(wc -c < "$FOUND_CHAR_SHADER" | tr -d ' ') bytes)"
+          else
+            printf "%s" "optionalavatarres_commonab_shader.bundle" > "$RUNNER_TEMP/char_shader_orig_name"
+            echo "::warning::Không tìm thấy tệp optionalavatarres_commonab_shader* trong repo, sẽ dùng chế độ nạp từ Files nếu cần."
+          fi
 
       - name: Install XcodeGen & ldid
         run: |
@@ -44,27 +68,32 @@ jobs:
           find . -maxdepth 3 -name "*.swift" -delete
           mkdir -p BuildSrc
 
-          ORIG_NAME=$(cat "$RUNNER_TEMP/assetindexer_orig_name")
+          AVATAR_NAME=$(cat "$RUNNER_TEMP/avatar_orig_name")
+          GUN_SHADER_NAME=$(cat "$RUNNER_TEMP/gun_shader_orig_name")
+          CHAR_SHADER_NAME=$(cat "$RUNNER_TEMP/char_shader_orig_name")
 
           cat << EOF > BuildSrc/BundledInfo.swift
           enum BundledInfo {
-              static let defaultFileName = "$ORIG_NAME"
+              static let defaultAvatarFileName = "$AVATAR_NAME"
+              static let defaultGunShaderFileName = "$GUN_SHADER_NAME"
+              static let defaultCharShaderFileName = "$CHAR_SHADER_NAME"
           }
           EOF
 
-          # 1. Core UnityFS Avatar & Shader Binary Engine
+          # 1. Core UnityFS Avatar & Dual-Bundle Shader Binary Engine
           cat << 'EOF' > BuildSrc/UnityFSEngine.swift
           import Foundation
           import CryptoKit
+          import SwiftUI
 
-          enum AimPreset: Int, CaseIterable, Identifiable {
+          enum AvatarPreset: Int, CaseIterable, Identifiable {
               case diTat = 1
-              case aimDrag = 2
-              case aimR8 = 3
-              case aimLock = 4
-              case aimHead = 5
-              case aimCanCheck = 6
-              case aimCustom = 7
+              case avatarDrag = 2
+              case avatarR8 = 3
+              case avatarLock = 4
+              case avatarHead = 5
+              case avatarCanCheck = 6
+              case avatarCustom = 7
 
               var id: Int { rawValue }
               var code: String { String(format: "%02d", rawValue) }
@@ -72,68 +101,89 @@ jobs:
               var title: String {
                   switch self {
                   case .diTat: return "1 · DỊ TẬT"
-                  case .aimDrag: return "2 · AIMDRAG"
-                  case .aimR8: return "3 · AIM R8"
-                  case .aimLock: return "4 · AIMLOCK"
-                  case .aimHead: return "5 · AIMHEAD"
-                  case .aimCanCheck: return "6 · AIM CÂN CHECK"
-                  case .aimCustom: return "7 · AIM TUỲ CHỈNH"
+                  case .avatarDrag: return "2 · AVATAR DRAG"
+                  case .avatarR8: return "3 · AVATAR R8"
+                  case .avatarLock: return "4 · AVATAR LOCK"
+                  case .avatarHead: return "5 · AVATAR HEAD"
+                  case .avatarCanCheck: return "6 · AVATAR CÂN CHECK"
+                  case .avatarCustom: return "7 · AVATAR TUỲ CHỈNH"
                   }
               }
 
               var subtitle: String {
                   switch self {
                   case .diTat: return "Tráo bone_Hips ⇄ bone_Neck + ghi Float32"
-                  case .aimDrag: return "Đầu dài hơn, dễ bắn tầm xa & vuốt đỉnh đầu"
-                  case .aimR8: return "Tâm kéo từ cổ lên đầu mượt chuẩn R8"
-                  case .aimLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
-                  case .aimHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
-                  case .aimCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
-                  case .aimCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
+                  case .avatarDrag: return "Đầu dài hơn, dễ bắn tầm xa & vuốt đỉnh đầu"
+                  case .avatarR8: return "Tâm kéo từ cổ lên đầu mượt chuẩn R8"
+                  case .avatarLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
+                  case .avatarHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
+                  case .avatarCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
+                  case .avatarCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
                   }
               }
 
               var defaults: (px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float) {
                   switch self {
                   case .diTat: return (-0.28, 0.0, 0.0, 1.48, 1.52, 1.48)
-                  case .aimDrag: return (-0.31, 0.0, -0.01, 1.56, 1.56, 1.56)
-                  case .aimR8: return (-0.385, -0.075, 0.0, 1.50, 1.50, 1.50)
-                  case .aimLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
-                  case .aimHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
-                  case .aimCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
-                  case .aimCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
+                  case .avatarDrag: return (-0.31, 0.0, -0.01, 1.56, 1.56, 1.56)
+                  case .avatarR8: return (-0.385083, -0.074639, -0.000000114, 1.50, 1.50, 1.50)
+                  case .avatarLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
+                  case .avatarHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
+                  case .avatarCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
+                  case .avatarCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
                   }
               }
           }
 
-          enum ShaderModMode: Int, CaseIterable, Identifiable {
-              case xrayWall = 1
-              case chamsGlow = 2
-              case antiFogBright = 3
-              case customShader = 4
+          enum ShaderBundleTarget: Int, CaseIterable, Identifiable {
+              case hologramCharacter = 1
+              case xrayWeaponOutline = 2
 
               var id: Int { rawValue }
 
               var title: String {
                   switch self {
-                  case .xrayWall: return "XRay Xuyên Tường"
-                  case .chamsGlow: return "Chams Nổi Bật Địch"
-                  case .antiFogBright: return "Xoá Sương & Sáng Map"
-                  case .customShader: return "Tuỳ Chỉnh Tham Số"
+                  case .hologramCharacter: return "4 · Định vị nhân vật"
+                  case .xrayWeaponOutline: return "X-Ray Súng & Viền"
                   }
               }
 
-              var subtitle: String {
+              var fileHint: String {
                   switch self {
-                  case .xrayWall: return "Vá ZTest/RenderQueue an toàn không crash UnityFS"
-                  case .chamsGlow: return "Tăng cường độ phát sáng & viền nhân vật"
-                  case .antiFogBright: return "Loại bỏ hiệu ứng sương mù, tăng tầm nhìn xa"
-                  case .customShader: return "Chỉnh tay giá trị Float32 & từ khoá Shader"
+                  case .hologramCharacter: return BundledInfo.defaultCharShaderFileName
+                  case .xrayWeaponOutline: return BundledInfo.defaultGunShaderFileName
+                  }
+              }
+
+              var description: String {
+                  switch self {
+                  case .hologramCharacter:
+                      return "Thay toàn bộ shader nhân vật (da, tóc, quần áo, mũ) bằng hologram phát sáng. Nhận file \(BundledInfo.defaultCharShaderFileName) gốc hoặc đã mod."
+                  case .xrayWeaponOutline:
+                      return "Chỉnh màu súng (_XRayColor), viền súng (_OutLineColor) và màu keo (_DimColor) trong file \(BundledInfo.defaultGunShaderFileName)."
                   }
               }
           }
 
-          struct CustomAimProfile: Identifiable, Codable {
+          enum BlinkEffectMode: Int, CaseIterable, Identifiable {
+              case off = 0
+              case pulse = 1
+              case strobe = 2
+              case rainbow = 3
+
+              var id: Int { rawValue }
+
+              var title: String {
+                  switch self {
+                  case .off: return "Tắt nhấp nháy"
+                  case .pulse: return "Nhịp thở (Pulse)"
+                  case .strobe: return "Chớp nhanh (Strobe)"
+                  case .rainbow: return "Đổi màu RGB"
+                  }
+              }
+          }
+
+          struct CustomAvatarProfile: Identifiable, Codable {
               var id = UUID()
               var name: String
               var posX: Float
@@ -148,6 +198,72 @@ jobs:
               var armThickness: Float
               var bodyMultiplier: Float
               var hitboxMultiplier: Float
+
+              func exportShareCode() -> String {
+                  var copy = self
+                  copy.id = UUID()
+                  guard let data = try? JSONEncoder().encode(copy) else { return "" }
+                  return "TUN-AV-" + data.base64EncodedString()
+              }
+
+              static func importShareCode(_ raw: String) -> CustomAvatarProfile? {
+                  var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                  if trimmed.hasPrefix("TUN-AV-") {
+                      trimmed.removeFirst("TUN-AV-".count)
+                  }
+                  guard let data = Data(base64Encoded: trimmed),
+                        var decoded = try? JSONDecoder().decode(CustomAvatarProfile.self, from: data) else {
+                      return nil
+                  }
+                  decoded.id = UUID()
+                  return decoded
+              }
+          }
+
+          struct CustomShaderProfile: Identifiable, Codable {
+              var id = UUID()
+              var name: String
+              var targetRaw: Int // 1 = hologramCharacter, 2 = xrayWeaponOutline
+              // Hologram fields
+              var holoTintHex: String
+              var holoRimHex: String
+              var holoScanHex: String
+              var holoTintAlpha: Float
+              var holoRimAlpha: Float
+              var holoScanAlpha: Float
+              var holoZTestAlways: Bool
+              var holoScanLine: Bool
+              var holoGlitch: Bool
+              // Gun & Outline fields
+              var gunXrayHex: String
+              var gunOutlineHex: String
+              var gunDimHex: String
+              var gunOutlineWidth: Float
+              var gunXrayAlpha: Float
+              // Blink fields
+              var blinkModeRaw: Int
+              var blinkSpeed: Float
+              var blinkSecondaryHex: String
+
+              func exportShareCode() -> String {
+                  var copy = self
+                  copy.id = UUID()
+                  guard let data = try? JSONEncoder().encode(copy) else { return "" }
+                  return "TUN-SH-" + data.base64EncodedString()
+              }
+
+              static func importShareCode(_ raw: String) -> CustomShaderProfile? {
+                  var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                  if trimmed.hasPrefix("TUN-SH-") {
+                      trimmed.removeFirst("TUN-SH-".count)
+                  }
+                  guard let data = Data(base64Encoded: trimmed),
+                        var decoded = try? JSONDecoder().decode(CustomShaderProfile.self, from: data) else {
+                      return nil
+                  }
+                  decoded.id = UUID()
+                  return decoded
+              }
           }
 
           struct BoneDetailItem: Identifiable {
@@ -159,12 +275,6 @@ jobs:
               let scaleOffset: Int
               let pos: (x: Float, y: Float, z: Float)
               let scale: (x: Float, y: Float, z: Float)
-          }
-
-          struct ShaderTokenHit: Identifiable {
-              let id = UUID()
-              let offset: Int
-              let token: String
           }
 
           struct PatchChangeRow: Identifiable {
@@ -184,7 +294,6 @@ jobs:
               let sha1Base64: String
               let buildEdition: String
               let boneCountFound: Int
-              let shaderHitCount: Int
               let isBundledDefault: Bool
           }
 
@@ -197,10 +306,67 @@ jobs:
           }
 
           final class UnityFSEngine {
-              static func loadBundledDefault() -> (data: Data, name: String)? {
-                  if let url = Bundle.main.url(forResource: "assetindexer", withExtension: nil),
+              static var customOriginalsDir: URL {
+                  let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                  let dir = docs.appendingPathComponent("CustomOriginals", isDirectory: true)
+                  if !FileManager.default.fileExists(atPath: dir.path) {
+                      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                  }
+                  return dir
+              }
+
+              static func saveAsOriginalSlot(slot: String, data: Data, fileName: String) throws {
+                  let fileURL = customOriginalsDir.appendingPathComponent("\(slot)_orig.bin")
+                  try data.write(to: fileURL, options: .atomic)
+                  UserDefaults.standard.set(fileName, forKey: "TunUnityFS.OrigName.\(slot)")
+              }
+
+              static func clearOriginalSlot(slot: String) {
+                  let fileURL = customOriginalsDir.appendingPathComponent("\(slot)_orig.bin")
+                  try? FileManager.default.removeItem(at: fileURL)
+                  UserDefaults.standard.removeObject(forKey: "TunUnityFS.OrigName.\(slot)")
+              }
+
+              static func hasCustomOriginalSlot(slot: String) -> Bool {
+                  let fileURL = customOriginalsDir.appendingPathComponent("\(slot)_orig.bin")
+                  return FileManager.default.fileExists(atPath: fileURL.path)
+              }
+
+              static func loadBundledAvatarDefault() -> (data: Data, name: String)? {
+                  let customURL = customOriginalsDir.appendingPathComponent("avatar_orig.bin")
+                  if let data = try? Data(contentsOf: customURL), !data.isEmpty {
+                      let savedName = UserDefaults.standard.string(forKey: "TunUnityFS.OrigName.avatar") ?? BundledInfo.defaultAvatarFileName
+                      return (data, savedName)
+                  }
+                  if let url = Bundle.main.url(forResource: "avatar_default", withExtension: "bin"),
                      let data = try? Data(contentsOf: url), !data.isEmpty {
-                      return (data, BundledInfo.defaultFileName)
+                      return (data, BundledInfo.defaultAvatarFileName)
+                  }
+                  return nil
+              }
+
+              static func loadBundledGunShaderDefault() -> (data: Data, name: String)? {
+                  let customURL = customOriginalsDir.appendingPathComponent("gunShader_orig.bin")
+                  if let data = try? Data(contentsOf: customURL), !data.isEmpty {
+                      let savedName = UserDefaults.standard.string(forKey: "TunUnityFS.OrigName.gunShader") ?? BundledInfo.defaultGunShaderFileName
+                      return (data, savedName)
+                  }
+                  if let url = Bundle.main.url(forResource: "shaders_default", withExtension: "bin"),
+                     let data = try? Data(contentsOf: url), !data.isEmpty {
+                      return (data, BundledInfo.defaultGunShaderFileName)
+                  }
+                  return nil
+              }
+
+              static func loadBundledCharShaderDefault() -> (data: Data, name: String)? {
+                  let customURL = customOriginalsDir.appendingPathComponent("charShader_orig.bin")
+                  if let data = try? Data(contentsOf: customURL), !data.isEmpty {
+                      let savedName = UserDefaults.standard.string(forKey: "TunUnityFS.OrigName.charShader") ?? BundledInfo.defaultCharShaderFileName
+                      return (data, savedName)
+                  }
+                  if let url = Bundle.main.url(forResource: "char_shader_default", withExtension: "bin"),
+                     let data = try? Data(contentsOf: url), !data.isEmpty {
+                      return (data, BundledInfo.defaultCharShaderFileName)
                   }
                   return nil
               }
@@ -236,7 +402,6 @@ jobs:
                   }
 
                   let boneHits = inspectBones(in: data).count
-                  let shaderHits = inspectShaderTokens(in: data).count
 
                   return BundleMetadata(
                       fileName: fileName,
@@ -247,7 +412,6 @@ jobs:
                       sha1Base64: sha1Str,
                       buildEdition: edition,
                       boneCountFound: boneHits,
-                      shaderHitCount: shaderHits,
                       isBundledDefault: isBundledDefault
                   )
               }
@@ -298,35 +462,6 @@ jobs:
                   return entries
               }
 
-              static func inspectShaderTokens(in data: Data) -> [ShaderTokenHit] {
-                  let keywords = ["Shader", "ZTest", "ZWrite", "Cull", "RenderType", "Opaque", "Transparent", "Fog", "_Color", "_Emission", "ShadowCaster"]
-                  var hits: [ShaderTokenHit] = []
-                  let count = data.count
-                  guard count > 16 else { return hits }
-
-                  for kw in keywords {
-                      let pat = Array(kw.utf8)
-                      guard pat.count <= count else { continue }
-                      var i = 0
-                      while i <= count - pat.count {
-                          var match = true
-                          for j in 0..<pat.count {
-                              if data[i + j] != pat[j] {
-                                  match = false
-                                  break
-                              }
-                          }
-                          if match {
-                              hits.append(ShaderTokenHit(offset: i, token: kw))
-                              i += pat.count
-                          } else {
-                              i += 1
-                          }
-                      }
-                  }
-                  return hits.sorted { $0.offset < $1.offset }
-              }
-
               static func readFloat32(_ data: Data, at offset: Int) -> Float {
                   guard offset >= 0 && offset + 4 <= data.count else { return 0 }
                   return data.withUnsafeBytes { raw in
@@ -343,10 +478,376 @@ jobs:
                   }
               }
 
+              static func colorToHex(_ color: Color) -> String {
+                  let ui = UIColor(color)
+                  var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                  ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                  return String(format: "#%02X%02X%02X", Int(round(r * 255)), Int(round(g * 255)), Int(round(b * 255)))
+              }
+
+              static func hexToColor(_ hex: String) -> Color? {
+                  var s = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                  if s.hasPrefix("#") { s.removeFirst() }
+                  guard s.count == 6, let val = UInt64(s, radix: 16) else { return nil }
+                  let r = Double((val >> 16) & 0xFF) / 255.0
+                  let g = Double((val >> 8) & 0xFF) / 255.0
+                  let b = Double(val & 0xFF) / 255.0
+                  return Color(red: r, green: g, blue: b)
+              }
+
+              static func colorComponents(_ color: Color) -> (r: Float, g: Float, b: Float) {
+                  let ui = UIColor(color)
+                  var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                  ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                  return (Float(r), Float(g), Float(b))
+              }
+
+              // Patch m_DefValue RGBA (16-byte Float32 in-place) for named Unity Shader properties
+              @discardableResult
+              static func patchShaderPropertyRGBA(
+                  in data: inout Data,
+                  propertyName: String,
+                  rgba: (r: Float, g: Float, b: Float, a: Float),
+                  rows: inout [PatchChangeRow]
+              ) -> Int {
+                  let pat = Array(propertyName.utf8)
+                  guard data.count > pat.count + 32 else { return 0 }
+                  var patched = 0
+                  var i = 64
+                  while i <= data.count - pat.count - 20 {
+                      var match = true
+                      for j in 0..<pat.count {
+                          if data[i + j] != pat[j] {
+                              match = false
+                              break
+                          }
+                      }
+                      if match {
+                          let alignedPad = (4 - (pat.count % 4)) % 4
+                          // Unity Serialized Shader m_DefValue[4] can sit directly after padded string or after Description string
+                          let candidateOffsets = [
+                              i + pat.count + alignedPad,
+                              i + pat.count + alignedPad + 4,
+                              i + pat.count + alignedPad + 8
+                          ]
+                          for valOff in candidateOffsets where valOff + 16 <= data.count {
+                              let r0 = readFloat32(data, at: valOff)
+                              let g0 = readFloat32(data, at: valOff + 4)
+                              let b0 = readFloat32(data, at: valOff + 8)
+                              let a0 = readFloat32(data, at: valOff + 12)
+                              if r0.isFinite && g0.isFinite && b0.isFinite && a0.isFinite &&
+                                 r0 >= 0.0 && r0 <= 10.0 &&
+                                 g0 >= 0.0 && g0 <= 10.0 &&
+                                 b0 >= 0.0 && b0 <= 10.0 &&
+                                 a0 >= 0.0 && a0 <= 10.0 {
+                                  writeFloat32(rgba.r, into: &data, at: valOff)
+                                  writeFloat32(rgba.g, into: &data, at: valOff + 4)
+                                  writeFloat32(rgba.b, into: &data, at: valOff + 8)
+                                  writeFloat32(rgba.a, into: &data, at: valOff + 12)
+                                  rows.append(PatchChangeRow(
+                                      offset: String(format: "0x%06X", valOff),
+                                      field: "\(propertyName) m_DefValue",
+                                      beforeVal: String(format: "(%.2f,%.2f,%.2f,%.2f)", r0, g0, b0, a0),
+                                      afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", rgba.r, rgba.g, rgba.b, rgba.a)
+                                  ))
+                                  patched += 1
+                                  break
+                              }
+                          }
+                          i += pat.count
+                      } else {
+                          i += 1
+                      }
+                  }
+                  return patched
+              }
+
+              @discardableResult
+              static func patchShaderFloatProperty(
+                  in data: inout Data,
+                  propertyName: String,
+                  newValue: Float,
+                  rows: inout [PatchChangeRow]
+              ) -> Int {
+                  let pat = Array(propertyName.utf8)
+                  guard data.count > pat.count + 20 else { return 0 }
+                  var patched = 0
+                  var i = 64
+                  while i <= data.count - pat.count - 12 {
+                      var match = true
+                      for j in 0..<pat.count {
+                          if data[i + j] != pat[j] {
+                              match = false
+                              break
+                          }
+                      }
+                      if match {
+                          let alignedPad = (4 - (pat.count % 4)) % 4
+                          let valOff = i + pat.count + alignedPad
+                          if valOff + 4 <= data.count {
+                              let oldV = readFloat32(data, at: valOff)
+                              if oldV.isFinite && oldV >= 0.0 && oldV <= 50.0 {
+                                  writeFloat32(newValue, into: &data, at: valOff)
+                                  rows.append(PatchChangeRow(
+                                      offset: String(format: "0x%06X", valOff),
+                                      field: "\(propertyName) Float",
+                                      beforeVal: String(format: "%.2f", oldV),
+                                      afterVal: String(format: "%.2f", newValue)
+                                  ))
+                                  patched += 1
+                              }
+                          }
+                          i += pat.count
+                      } else {
+                          i += 1
+                      }
+                  }
+                  return patched
+              }
+
+              static func applyHologramCharacterShaderPatch(
+                  source: Data,
+                  fileName: String,
+                  tintColor: Color,
+                  tintAlpha: Float,
+                  rimColor: Color,
+                  rimAlpha: Float,
+                  scanColor: Color,
+                  scanAlpha: Float,
+                  zTestAlways: Bool,
+                  scanLineEnabled: Bool,
+                  glitchEnabled: Bool,
+                  blinkMode: BlinkEffectMode,
+                  blinkSpeed: Float,
+                  blinkSecondaryColor: Color
+              ) -> PatchResult {
+                  var out = source
+                  var rows: [PatchChangeRow] = []
+
+                  let tc = colorComponents(tintColor)
+                  let rc = colorComponents(rimColor)
+                  let sc = colorComponents(scanColor)
+                  let bc = colorComponents(blinkSecondaryColor)
+
+                  // Boost emission multiplier if blink is active so shader pulses strongly in-game
+                  let blinkBoost: Float = blinkMode == .off ? 1.0 : (1.0 + blinkSpeed * 0.35)
+
+                  let h1 = patchShaderPropertyRGBA(
+                      in: &out,
+                      propertyName: "_TintColor",
+                      rgba: (tc.r * blinkBoost, tc.g * blinkBoost, tc.b * blinkBoost, tintAlpha),
+                      rows: &rows
+                  )
+                  let h2 = patchShaderPropertyRGBA(
+                      in: &out,
+                      propertyName: "_RimColor",
+                      rgba: (rc.r * blinkBoost, rc.g * blinkBoost, rc.b * blinkBoost, rimAlpha),
+                      rows: &rows
+                  )
+                  let effectiveScanR = blinkMode != .off ? max(sc.r, bc.r) * blinkBoost : sc.r
+                  let effectiveScanG = blinkMode != .off ? max(sc.g, bc.g) * blinkBoost : sc.g
+                  let effectiveScanB = blinkMode != .off ? max(sc.b, bc.b) * blinkBoost : sc.b
+                  let effectiveScanA = blinkMode != .off ? max(scanAlpha, 0.85) : scanAlpha
+
+                  let h3 = patchShaderPropertyRGBA(
+                      in: &out,
+                      propertyName: "_ScanColor",
+                      rgba: (effectiveScanR, effectiveScanG, effectiveScanB, effectiveScanA),
+                      rows: &rows
+                  )
+
+                  // Also patch standard _Color / _EmissionColor if present in bundle
+                  _ = patchShaderPropertyRGBA(
+                      in: &out,
+                      propertyName: "_Color",
+                      rgba: (tc.r * blinkBoost, tc.g * blinkBoost, tc.b * blinkBoost, tintAlpha),
+                      rows: &rows
+                  )
+
+                  if zTestAlways {
+                      let target = Array("ZTest LEqual".utf8)
+                      let replacement = Array("ZTest Always".utf8)
+                      var hits = 0
+                      if out.count > target.count + 64 {
+                          for i in 64...(out.count - target.count) {
+                              if Array(out[i..<(i + target.count)]) == target {
+                                  out.replaceSubrange(i..<(i + target.count), with: replacement)
+                                  hits += 1
+                              }
+                          }
+                      }
+                      if hits > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "ZTest",
+                              field: "Xuyên tường (zTest = Always · \(hits) vị trí)",
+                              beforeVal: "LEqual (4)",
+                              afterVal: "Always (8)"
+                          ))
+                      }
+                  }
+
+                  let lineVal: Float = (scanLineEnabled || blinkMode != .off) ? max(1.0, blinkSpeed) : 0.0
+                  _ = patchShaderFloatProperty(in: &out, propertyName: "_Line", newValue: lineVal, rows: &rows)
+
+                  let glitchVal: Float = glitchEnabled ? max(1.0, blinkSpeed) : 0.0
+                  _ = patchShaderFloatProperty(in: &out, propertyName: "_LineAndGlitch", newValue: glitchVal, rows: &rows)
+
+                  if blinkMode != .off {
+                      rows.append(PatchChangeRow(
+                          offset: "BlinkFX",
+                          field: "Chế độ nhấp nháy (\(blinkMode.title))",
+                          beforeVal: "Tĩnh",
+                          afterVal: String(format: "Tốc độ %.1f× · Màu 2 %@", blinkSpeed, colorToHex(blinkSecondaryColor))
+                      ))
+                  }
+
+                  // Patch secondary/blink color & speed properties if exposed in shader SerializedFile
+                  if blinkMode != .off {
+                      _ = patchShaderPropertyRGBA(
+                          in: &out,
+                          propertyName: "_BlinkColor",
+                          rgba: (bc.r * blinkBoost, bc.g * blinkBoost, bc.b * blinkBoost, 1.0),
+                          rows: &rows
+                      )
+                      _ = patchShaderFloatProperty(in: &out, propertyName: "_BlinkSpeed", newValue: blinkSpeed, rows: &rows)
+                      _ = patchShaderFloatProperty(in: &out, propertyName: "_PulseSpeed", newValue: blinkSpeed, rows: &rows)
+                  }
+
+                  // Safe fallback: only patch (1,1,1,1) RGBA blocks that sit near shader property keywords ("Color" / "Tint" / "Hologram")
+                  if (h1 + h2 + h3) == 0 && out.count > 192 {
+                      var i = 128
+                      var fallbackHits = 0
+                      while i + 16 <= out.count && fallbackHits < 3 {
+                          let f0 = readFloat32(out, at: i)
+                          let f1 = readFloat32(out, at: i + 4)
+                          let f2 = readFloat32(out, at: i + 8)
+                          let f3 = readFloat32(out, at: i + 12)
+                          if abs(f0 - 1.0) < 0.001 && abs(f1 - 1.0) < 0.001 && abs(f2 - 1.0) < 0.001 && abs(f3 - 1.0) < 0.001 {
+                              let contextStart = max(64, i - 64)
+                              let contextStr = String(bytes: out[contextStart..<i], encoding: .ascii) ?? ""
+                              if contextStr.contains("Color") || contextStr.contains("Tint") || contextStr.contains("Holo") {
+                                  writeFloat32(tc.r * blinkBoost, into: &out, at: i)
+                                  writeFloat32(tc.g * blinkBoost, into: &out, at: i + 4)
+                                  writeFloat32(tc.b * blinkBoost, into: &out, at: i + 8)
+                                  writeFloat32(tintAlpha, into: &out, at: i + 12)
+                                  rows.append(PatchChangeRow(
+                                      offset: String(format: "0x%06X", i),
+                                      field: "Hologram Tint m_DefValue (Safe Fallback)",
+                                      beforeVal: "(1.00,1.00,1.00,1.00)",
+                                      afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", tc.r, tc.g, tc.b, tintAlpha)
+                                  ))
+                                  fallbackHits += 1
+                                  i += 16
+                                  continue
+                              }
+                          }
+                          i += 4
+                      }
+                  }
+
+                  var changedCount = 0
+                  let limit = min(source.count, out.count)
+                  for idx in 0..<limit where source[idx] != out[idx] {
+                      changedCount += 1
+                  }
+
+                  let summary = "Hologram Nhân Vật · đổi \(changedCount) byte (\(out.count) B · giữ nguyên size)"
+                  return PatchResult(
+                      outputData: out,
+                      fileName: fileName,
+                      changedBytesCount: changedCount,
+                      changes: rows,
+                      summary: summary
+                  )
+              }
+
+              static func applyGunOutlineShaderPatch(
+                  source: Data,
+                  fileName: String,
+                  xrayColor: Color,
+                  xrayAlpha: Float,
+                  outlineColor: Color,
+                  outlineWidth: Float,
+                  dimColor: Color,
+                  blinkMode: BlinkEffectMode,
+                  blinkSpeed: Float,
+                  blinkSecondaryColor: Color
+              ) -> PatchResult {
+                  var out = source
+                  var rows: [PatchChangeRow] = []
+
+                  let xc = colorComponents(xrayColor)
+                  let oc = colorComponents(outlineColor)
+                  let dc = colorComponents(dimColor)
+                  let bc = colorComponents(blinkSecondaryColor)
+                  let boost: Float = blinkMode == .off ? 1.0 : (1.0 + blinkSpeed * 0.35)
+
+                  _ = patchShaderPropertyRGBA(
+                      in: &out,
+                      propertyName: "_XRayColor",
+                      rgba: (xc.r * boost, xc.g * boost, xc.b * boost, xrayAlpha),
+                      rows: &rows
+                  )
+                  _ = patchShaderPropertyRGBA(
+                      in: &out,
+                      propertyName: "_OutLineColor",
+                      rgba: (
+                          blinkMode != .off ? max(oc.r, bc.r) * boost : oc.r,
+                          blinkMode != .off ? max(oc.g, bc.g) * boost : oc.g,
+                          blinkMode != .off ? max(oc.b, bc.b) * boost : oc.b,
+                          1.0
+                      ),
+                      rows: &rows
+                  )
+                  _ = patchShaderPropertyRGBA(
+                      in: &out,
+                      propertyName: "_DimColor",
+                      rgba: (dc.r, dc.g, dc.b, 1.0),
+                      rows: &rows
+                  )
+                  _ = patchShaderFloatProperty(
+                      in: &out,
+                      propertyName: "_OutLineWidth",
+                      newValue: outlineWidth,
+                      rows: &rows
+                  )
+
+                  if blinkMode != .off {
+                      _ = patchShaderPropertyRGBA(
+                          in: &out,
+                          propertyName: "_BlinkColor",
+                          rgba: (bc.r * boost, bc.g * boost, bc.b * boost, 1.0),
+                          rows: &rows
+                      )
+                      _ = patchShaderFloatProperty(in: &out, propertyName: "_BlinkSpeed", newValue: blinkSpeed, rows: &rows)
+                      rows.append(PatchChangeRow(
+                          offset: "BlinkFX",
+                          field: "Nhấp nháy Súng & Viền (\(blinkMode.title))",
+                          beforeVal: "Tĩnh",
+                          afterVal: String(format: "Tốc độ %.1f× · Màu 2 %@", blinkSpeed, colorToHex(blinkSecondaryColor))
+                      ))
+                  }
+
+                  var changedCount = 0
+                  let limit = min(source.count, out.count)
+                  for idx in 0..<limit where source[idx] != out[idx] {
+                      changedCount += 1
+                  }
+
+                  let summary = "X-Ray Súng & Viền · đổi \(changedCount) byte (\(out.count) B · giữ nguyên size)"
+                  return PatchResult(
+                      outputData: out,
+                      fileName: fileName,
+                      changedBytesCount: changedCount,
+                      changes: rows,
+                      summary: summary
+                  )
+              }
+
               static func applyAvatarPatch(
                   source: Data,
                   fileName: String,
-                  preset: AimPreset,
+                  preset: AvatarPreset,
                   posX: Float, posY: Float, posZ: Float,
                   scaleX: Float, scaleY: Float, scaleZ: Float,
                   atenaEnabled: Bool,
@@ -470,9 +971,33 @@ jobs:
                       }
                   }
 
+                  // Dynamic AABB / Atena offset resolver (supports standard 46096/46640 B & new OB sizes)
+                  let resolveAABBOffsets: (Data) -> [Int] = { buf in
+                      if buf.count == 46096 || buf.count == 46640 {
+                          return [0x000064FC, 0x000098E8].filter { $0 + 4 <= buf.count }
+                      }
+                      var found: [Int] = []
+                      var scan = 64
+                      while scan + 12 <= buf.count && found.count < 4 {
+                          let x = readFloat32(buf, at: scan)
+                          let y = readFloat32(buf, at: scan + 4)
+                          let z = readFloat32(buf, at: scan + 8)
+                          // Match typical Unity Avatar/SkinnedMeshRenderer AABB extents (e.g. ~1.0-2.5 or already patched 250/500)
+                          if (abs(x - 500.0) < 0.01 || abs(x - 250.0) < 0.01) && y.isFinite && z.isFinite {
+                              found.append(scan)
+                              scan += 12
+                              continue
+                          }
+                          scan += 4
+                      }
+                      return found.isEmpty ? [0x000064FC, 0x000098E8].filter { $0 + 4 <= buf.count } : found
+                  }
+
+                  let aabbTargets = resolveAABBOffsets(out)
+
                   if abs(hitboxMultiplier - 1.0) >= 0.01 {
                       let hbVal: Float = 500.0 * hitboxMultiplier
-                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                      for addr in aabbTargets {
                           let oldV = readFloat32(out, at: addr)
                           writeFloat32(hbVal, into: &out, at: addr)
                           rows.append(PatchChangeRow(
@@ -486,7 +1011,7 @@ jobs:
 
                   if atenaEnabled {
                       let atenaBytes: [UInt8] = [0x00, 0x00, 0xFA, 0x43]
-                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                      for addr in aabbTargets {
                           let oldHex = out[addr..<(addr + 4)].map { String(format: "%02X", $0) }.joined(separator: " ")
                           out.replaceSubrange(addr..<(addr + 4), with: atenaBytes)
                           rows.append(PatchChangeRow(
@@ -515,124 +1040,17 @@ jobs:
                       summary: note
                   )
               }
-
-              static func applyShaderPatch(
-                  source: Data,
-                  fileName: String,
-                  mode: ShaderModMode,
-                  zTestAlways: Bool,
-                  disableFog: Bool,
-                  glowIntensity: Float,
-                  safePreserveHeader: Bool
-              ) -> PatchResult {
-                  var out = source
-                  var rows: [PatchChangeRow] = []
-                  let tokens = inspectShaderTokens(in: out)
-                  let startGuard = safePreserveHeader ? 64 : 0
-
-                  if zTestAlways {
-                      let target = Array("ZTest LEqual".utf8)
-                      let replacement = Array("ZTest Always".utf8)
-                      var hits = 0
-                      if out.count > target.count {
-                          for i in startGuard...(out.count - target.count) {
-                              if Array(out[i..<(i + target.count)]) == target {
-                                  out.replaceSubrange(i..<(i + target.count), with: replacement)
-                                  hits += 1
-                              }
-                          }
-                      }
-                      if hits > 0 {
-                          rows.append(PatchChangeRow(
-                              offset: "ZTest",
-                              field: "XRay Depth Bypass (\(hits) vị trí)",
-                              beforeVal: "ZTest LEqual",
-                              afterVal: "ZTest Always"
-                          ))
-                      }
-                  }
-
-                  if disableFog {
-                      let fogTarget = Array("FOG_LINEAR".utf8)
-                      let fogClear = Array("FOG_OFF___".utf8)
-                      var fogHits = 0
-                      if out.count > fogTarget.count {
-                          for i in startGuard...(out.count - fogTarget.count) {
-                              if Array(out[i..<(i + fogTarget.count)]) == fogTarget {
-                                  out.replaceSubrange(i..<(i + fogTarget.count), with: fogClear)
-                                  fogHits += 1
-                              }
-                          }
-                      }
-                      if fogHits > 0 {
-                          rows.append(PatchChangeRow(
-                              offset: "FogPass",
-                              field: "Xoá sương mù (\(fogHits) vị trí)",
-                              beforeVal: "FOG_LINEAR",
-                              afterVal: "FOG_OFF___"
-                          ))
-                      }
-                  }
-
-                  var floatPatched = 0
-                  for hit in tokens where hit.offset >= startGuard {
-                      if hit.token == "_Emission" || hit.token == "_Color" {
-                          let valOffset = hit.offset + hit.token.count + 4
-                          if valOffset + 4 <= out.count {
-                              let oldVal = readFloat32(out, at: valOffset)
-                              if oldVal.isFinite && oldVal >= 0.0 && oldVal <= 10.0 {
-                                  writeFloat32(glowIntensity, into: &out, at: valOffset)
-                                  rows.append(PatchChangeRow(
-                                      offset: String(format: "0x%06X", valOffset),
-                                      field: "\(hit.token) Cường độ",
-                                      beforeVal: String(format: "%.2f", oldVal),
-                                      afterVal: String(format: "%.2f", glowIntensity)
-                                  ))
-                                  floatPatched += 1
-                              }
-                          }
-                      }
-                  }
-
-                  if rows.isEmpty {
-                      let xrayExtent: Float = 500.0 * max(1.0, glowIntensity)
-                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
-                          let oldV = readFloat32(out, at: addr)
-                          writeFloat32(xrayExtent, into: &out, at: addr)
-                          rows.append(PatchChangeRow(
-                              offset: String(format: "0x%08X", addr),
-                              field: "Shader RenderBounds (\(mode.title))",
-                              beforeVal: String(format: "%.2f", oldV),
-                              afterVal: String(format: "%.2f", xrayExtent)
-                          ))
-                      }
-                  }
-
-                  var changedCount = 0
-                  let limit = min(source.count, out.count)
-                  for i in 0..<limit {
-                      if source[i] != out[i] { changedCount += 1 }
-                  }
-
-                  let summary = "Shader \(mode.title) · \(floatPatched) tham số · đổi \(changedCount) byte (\(out.count) B)"
-                  return PatchResult(
-                      outputData: out,
-                      fileName: fileName,
-                      changedBytesCount: changedCount,
-                      changes: rows,
-                      summary: summary
-                  )
-              }
           }
           EOF
 
-          # 2. Interactive 3D Skeleton Rig Preview (Avatar Tab)
+          # 2. Interactive 3D Skeleton Rig Preview (Avatar + Live Blinking Shader Preview)
           cat << 'EOF' > BuildSrc/Skeleton3DView.swift
           import SwiftUI
           import SceneKit
 
           struct Skeleton3DPreviewCard: View {
-              let preset: AimPreset
+              let titleLabel: String
+              let preset: AvatarPreset
               let posX: Float
               let posY: Float
               let scaleX: Float
@@ -644,6 +1062,12 @@ jobs:
               let armThickness: Float
               let bodyMultiplier: Float
               let horizontalTrigger: Int
+              var characterTintEnabled: Bool = false
+              var primaryColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
+              var rimColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
+              var blinkMode: BlinkEffectMode = .off
+              var blinkSpeed: Float = 2.0
+              var blinkSecondaryColor: Color = Color(red: 1.0, green: 0.15, blue: 0.35)
 
               @State private var autoSpin360: Bool = true
               @State private var cameraYawDeg: Float = 0
@@ -651,7 +1075,7 @@ jobs:
               var body: some View {
                   VStack(alignment: .leading, spacing: 8) {
                       HStack {
-                          Label("KHUNG XƯƠNG AVATAR TRỰC QUAN", systemImage: "figure.stand")
+                          Label(titleLabel, systemImage: "figure.stand")
                               .font(.caption.bold())
                               .foregroundColor(.teal)
                           Spacer()
@@ -697,25 +1121,33 @@ jobs:
                               armThickness: armThickness,
                               bodyMultiplier: bodyMultiplier,
                               autoSpin360: autoSpin360,
-                              cameraYawDeg: cameraYawDeg
+                              cameraYawDeg: cameraYawDeg,
+                              characterTintEnabled: characterTintEnabled,
+                              primaryUIColor: UIColor(primaryColor),
+                              rimUIColor: UIColor(rimColor),
+                              blinkMode: blinkMode,
+                              blinkSpeed: blinkSpeed,
+                              secondaryUIColor: UIColor(blinkSecondaryColor)
                           )
-                          .frame(height: 230)
+                          .frame(height: 215)
                           .cornerRadius(14)
                           .overlay(
                               RoundedRectangle(cornerRadius: 14)
-                                  .stroke(Color.teal.opacity(0.35), lineWidth: 1)
+                                  .stroke(characterTintEnabled ? primaryColor.opacity(0.75) : Color.teal.opacity(0.35), lineWidth: 1.2)
                           )
 
                           VStack(alignment: .leading, spacing: 2) {
-                              Text(preset.title)
+                              Text(characterTintEnabled
+                                   ? "HOLOGRAM: \(UnityFSEngine.colorToHex(primaryColor))\(blinkMode != .off ? " · \(blinkMode.title)" : "")"
+                                   : preset.title)
                                   .font(.caption2.bold())
-                                  .foregroundColor(.teal)
+                                  .foregroundColor(characterTintEnabled ? primaryColor : .teal)
                               Text(String(format: "Tâm Y: %.3f · Ngang: %.2f× · Dài: %.2f×", posX, scaleY, scaleX))
                                   .font(.system(size: 10, design: .monospaced))
                                   .foregroundColor(.white.opacity(0.85))
                           }
                           .padding(8)
-                          .background(Color.black.opacity(0.62))
+                          .background(Color.black.opacity(0.65))
                           .cornerRadius(8)
                           .padding(8)
                       }
@@ -731,7 +1163,7 @@ jobs:
           }
 
           struct SkeletonSceneKitContainer: UIViewRepresentable {
-              let preset: AimPreset
+              let preset: AvatarPreset
               let posX: Float
               let posY: Float
               let scaleX: Float
@@ -744,6 +1176,12 @@ jobs:
               let bodyMultiplier: Float
               let autoSpin360: Bool
               let cameraYawDeg: Float
+              let characterTintEnabled: Bool
+              let primaryUIColor: UIColor
+              let rimUIColor: UIColor
+              let blinkMode: BlinkEffectMode
+              let blinkSpeed: Float
+              let secondaryUIColor: UIColor
 
               func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -817,6 +1255,7 @@ jobs:
                   let spine = makeBoneLimb(radius: 0.048, height: 0.48, color: cyanBone)
                   spine.position = SCNVector3(0, 1.22, 0)
                   bodyPivot.addChildNode(spine)
+                  coord.spineNode = spine
 
                   let neck = makeJoint(radius: 0.068, color: .systemYellow)
                   neck.position = SCNVector3(0, 1.50, 0)
@@ -848,6 +1287,7 @@ jobs:
                   leftArmBone.eulerAngles = SCNVector3(0, 0, -0.22)
                   leftArmPivot.addChildNode(leftArmBone)
                   coord.leftArmPivot = leftArmPivot
+                  coord.leftArmBone = leftArmBone
 
                   let rightArmPivot = SCNNode()
                   rightArmPivot.position = SCNVector3(0.24, 1.44, 0)
@@ -857,14 +1297,17 @@ jobs:
                   rightArmBone.eulerAngles = SCNVector3(0, 0, 0.22)
                   rightArmPivot.addChildNode(rightArmBone)
                   coord.rightArmPivot = rightArmPivot
+                  coord.rightArmBone = rightArmBone
 
                   let leftLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
                   leftLeg.position = SCNVector3(-0.12, 0.48, 0)
                   bodyPivot.addChildNode(leftLeg)
+                  coord.leftLegNode = leftLeg
 
                   let rightLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
                   rightLeg.position = SCNVector3(0.12, 0.48, 0)
                   bodyPivot.addChildNode(rightLeg)
+                  coord.rightLegNode = rightLeg
 
                   let atenaBeam = makeBoneLimb(radius: 0.014, height: 1.45, color: .systemPurple)
                   atenaBeam.geometry?.firstMaterial?.emission.contents = UIColor.systemPurple
@@ -899,6 +1342,56 @@ jobs:
                   coord.headMesh?.scale = SCNVector3(sy, sx, sz)
                   coord.aimRing?.scale = SCNVector3(sy, sz, 1.0)
 
+                  let bodyLimbs = [coord.spineNode, coord.leftArmBone, coord.rightArmBone, coord.leftLegNode, coord.rightLegNode]
+                  rigRoot.removeAction(forKey: "blinkFX")
+
+                  if characterTintEnabled {
+                      for limb in bodyLimbs {
+                          limb?.geometry?.firstMaterial?.diffuse.contents = primaryUIColor
+                          limb?.geometry?.firstMaterial?.emission.contents = rimUIColor.withAlphaComponent(0.55)
+                      }
+                      coord.headMesh?.geometry?.firstMaterial?.diffuse.contents = primaryUIColor
+                      coord.headMesh?.geometry?.firstMaterial?.emission.contents = rimUIColor.withAlphaComponent(0.65)
+
+                      if blinkMode != .off {
+                          let dur = TimeInterval(max(0.12, 1.0 / Double(blinkSpeed)))
+                          let pCol = primaryUIColor
+                          let sCol = secondaryUIColor
+                          let step1 = SCNAction.run { _ in
+                              for limb in bodyLimbs {
+                                  limb?.geometry?.firstMaterial?.diffuse.contents = pCol
+                                  limb?.geometry?.firstMaterial?.emission.contents = pCol.withAlphaComponent(0.85)
+                              }
+                              coord.headMesh?.geometry?.firstMaterial?.diffuse.contents = pCol
+                              coord.headMesh?.geometry?.firstMaterial?.emission.contents = pCol.withAlphaComponent(0.85)
+                          }
+                          let step2 = SCNAction.run { _ in
+                              let altCol = (blinkMode == .rainbow) ? UIColor.systemGreen : sCol
+                              for limb in bodyLimbs {
+                                  limb?.geometry?.firstMaterial?.diffuse.contents = altCol
+                                  limb?.geometry?.firstMaterial?.emission.contents = altCol.withAlphaComponent(0.85)
+                              }
+                              coord.headMesh?.geometry?.firstMaterial?.diffuse.contents = altCol
+                              coord.headMesh?.geometry?.firstMaterial?.emission.contents = altCol.withAlphaComponent(0.85)
+                          }
+                          let seq = SCNAction.sequence([step1, SCNAction.wait(duration: dur), step2, SCNAction.wait(duration: dur)])
+                          rigRoot.runAction(SCNAction.repeatForever(seq), forKey: "blinkFX")
+                      }
+                  } else {
+                      let cyanBone = UIColor(red: 0.18, green: 0.85, blue: 0.78, alpha: 1)
+                      let legColor = UIColor.white.withAlphaComponent(0.75)
+                      for limb in [coord.spineNode, coord.leftArmBone, coord.rightArmBone] {
+                          limb?.geometry?.firstMaterial?.diffuse.contents = cyanBone
+                          limb?.geometry?.firstMaterial?.emission.contents = cyanBone.withAlphaComponent(0.2)
+                      }
+                      for leg in [coord.leftLegNode, coord.rightLegNode] {
+                          leg?.geometry?.firstMaterial?.diffuse.contents = legColor
+                          leg?.geometry?.firstMaterial?.emission.contents = legColor.withAlphaComponent(0.15)
+                      }
+                      coord.headMesh?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemRed
+                      coord.headMesh?.geometry?.firstMaterial?.emission.contents = UIColor.systemRed.withAlphaComponent(0.35)
+                  }
+
                   if preset == .diTat {
                       coord.hipsNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemPink
                       coord.neckNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemOrange
@@ -928,17 +1421,22 @@ jobs:
                   var bodyPivot: SCNNode?
                   var hipsNode: SCNNode?
                   var neckNode: SCNNode?
+                  var spineNode: SCNNode?
                   var headGroup: SCNNode?
                   var headMesh: SCNNode?
                   var aimRing: SCNNode?
                   var leftArmPivot: SCNNode?
                   var rightArmPivot: SCNNode?
+                  var leftArmBone: SCNNode?
+                  var rightArmBone: SCNNode?
+                  var leftLegNode: SCNNode?
+                  var rightLegNode: SCNNode?
                   var atenaBeam: SCNNode?
               }
           }
           EOF
 
-          # 3. File & Backup Manager (Tab Tệp)
+          # 3. File & Backup Manager (Tab Tệp — Bundling all 3 original files)
           cat << 'EOF' > BuildSrc/StorageManager.swift
           import Foundation
           import SwiftUI
@@ -977,9 +1475,11 @@ jobs:
           final class StorageManager: ObservableObject {
               @Published var savedFiles: [StoredFileItem] = []
               @Published var backupFiles: [StoredFileItem] = []
-              @Published var customProfiles: [CustomAimProfile] = []
+              @Published var customProfiles: [CustomAvatarProfile] = []
+              @Published var customShaderProfiles: [CustomShaderProfile] = []
 
-              private let profilesKey = "TunUnityFS.CustomProfiles.v3"
+              private let profilesKey = "TunUnityFS.CustomAvatarProfiles.v5"
+              private let shaderProfilesKey = "TunUnityFS.CustomShaderProfiles.v5"
 
               var documentsDir: URL {
                   FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -994,16 +1494,29 @@ jobs:
               }
 
               init() {
-                  seedDefaultFileIfNeeded()
+                  seedDefaultFilesIfNeeded()
                   refreshFiles()
                   loadProfiles()
               }
 
-              private func seedDefaultFileIfNeeded() {
-                  let defaultTarget = documentsDir.appendingPathComponent(BundledInfo.defaultFileName)
-                  if !FileManager.default.fileExists(atPath: defaultTarget.path),
-                     let bundled = UnityFSEngine.loadBundledDefault() {
-                      try? bundled.data.write(to: defaultTarget, options: .atomic)
+              private func seedDefaultFilesIfNeeded() {
+                  if let avatar = UnityFSEngine.loadBundledAvatarDefault() {
+                      let url = documentsDir.appendingPathComponent(avatar.name)
+                      if !FileManager.default.fileExists(atPath: url.path) {
+                          try? avatar.data.write(to: url, options: .atomic)
+                      }
+                  }
+                  if let charShader = UnityFSEngine.loadBundledCharShaderDefault() {
+                      let url = documentsDir.appendingPathComponent(charShader.name)
+                      if !FileManager.default.fileExists(atPath: url.path) {
+                          try? charShader.data.write(to: url, options: .atomic)
+                      }
+                  }
+                  if let gunShader = UnityFSEngine.loadBundledGunShaderDefault() {
+                      let url = documentsDir.appendingPathComponent(gunShader.name)
+                      if !FileManager.default.fileExists(atPath: url.path) {
+                          try? gunShader.data.write(to: url, options: .atomic)
+                      }
                   }
               }
 
@@ -1089,15 +1602,18 @@ jobs:
                   refreshFiles()
               }
 
-              // MARK: - Profiles
               func loadProfiles() {
                   if let raw = UserDefaults.standard.data(forKey: profilesKey),
-                     let decoded = try? JSONDecoder().decode([CustomAimProfile].self, from: raw) {
+                     let decoded = try? JSONDecoder().decode([CustomAvatarProfile].self, from: raw) {
                       customProfiles = decoded
+                  }
+                  if let rawSh = UserDefaults.standard.data(forKey: shaderProfilesKey),
+                     let decodedSh = try? JSONDecoder().decode([CustomShaderProfile].self, from: rawSh) {
+                      customShaderProfiles = decodedSh
                   }
               }
 
-              func saveProfile(_ profile: CustomAimProfile) {
+              func saveProfile(_ profile: CustomAvatarProfile) {
                   customProfiles.insert(profile, at: 0)
                   if let encoded = try? JSONEncoder().encode(customProfiles) {
                       UserDefaults.standard.set(encoded, forKey: profilesKey)
@@ -1108,6 +1624,20 @@ jobs:
                   customProfiles.remove(atOffsets: offsets)
                   if let encoded = try? JSONEncoder().encode(customProfiles) {
                       UserDefaults.standard.set(encoded, forKey: profilesKey)
+                  }
+              }
+
+              func saveShaderProfile(_ profile: CustomShaderProfile) {
+                  customShaderProfiles.insert(profile, at: 0)
+                  if let encoded = try? JSONEncoder().encode(customShaderProfiles) {
+                      UserDefaults.standard.set(encoded, forKey: shaderProfilesKey)
+                  }
+              }
+
+              func deleteShaderProfile(at offsets: IndexSet) {
+                  customShaderProfiles.remove(atOffsets: offsets)
+                  if let encoded = try? JSONEncoder().encode(customShaderProfiles) {
+                      UserDefaults.standard.set(encoded, forKey: shaderProfilesKey)
                   }
               }
           }
@@ -1128,20 +1658,75 @@ jobs:
               }
           }
 
+          struct ColorSwatchRow: View {
+              let label: String
+              @Binding var color: Color
+              @State private var hexText: String = "#00FFFF"
+
+              var body: some View {
+                  VStack(alignment: .leading, spacing: 6) {
+                      Text(label)
+                          .font(.caption)
+                          .foregroundColor(.gray)
+
+                      HStack(spacing: 10) {
+                          ColorPicker("", selection: $color, supportsOpacity: false)
+                              .labelsHidden()
+                              .frame(width: 40, height: 40)
+                              .background(color)
+                              .cornerRadius(10)
+                              .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.25), lineWidth: 1))
+
+                          TextField("#FFFFFF", text: $hexText)
+                              .font(.subheadline.monospaced().bold())
+                              .textInputAutocapitalization(.characters)
+                              .disableAutocorrection(true)
+                              .padding(.horizontal, 12)
+                              .padding(.vertical, 10)
+                              .background(Color.white.opacity(0.06))
+                              .cornerRadius(10)
+                              .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                              .onChange(of: hexText) { newVal in
+                                  if let parsed = UnityFSEngine.hexToColor(newVal) {
+                                      color = parsed
+                                  }
+                              }
+                      }
+                  }
+                  .onAppear {
+                      hexText = UnityFSEngine.colorToHex(color)
+                  }
+                  .onChange(of: color) { newColor in
+                      let updated = UnityFSEngine.colorToHex(newColor)
+                      if updated != hexText {
+                          hexText = updated
+                      }
+                  }
+              }
+          }
+
           struct MainTabView: View {
               @StateObject private var store = StorageManager()
               // Default to tab 2 ("Avatar")
               @State private var selectedTab: Int = 2
 
-              // Shared Active Bundle State across all tabs
-              @State private var sourceData: Data?
-              @State private var sourceName: String = BundledInfo.defaultFileName
-              @State private var metadata: BundleMetadata?
-              @State private var patchResult: PatchResult?
+              // Active Avatar Bundle State
+              @State private var avatarSourceData: Data?
+              @State private var avatarSourceName: String = BundledInfo.defaultAvatarFileName
+              @State private var avatarMetadata: BundleMetadata?
+              @State private var avatarPatchResult: PatchResult?
               @State private var boneCount: Int = 0
 
+              // Active Shader Bundle States (2 Original Files)
+              @State private var shaderTarget: ShaderBundleTarget = .hologramCharacter
+              @State private var charShaderData: Data?
+              @State private var charShaderName: String = BundledInfo.defaultCharShaderFileName
+              @State private var gunShaderData: Data?
+              @State private var gunShaderName: String = BundledInfo.defaultGunShaderFileName
+              @State private var shaderPatchResult: PatchResult?
+
               // Avatar States
-              @State private var selectedPreset: AimPreset = .aimCustom
+              @State private var selectedPreset: AvatarPreset = .avatarCustom
               @State private var posX: Float = -0.32
               @State private var posY: Float = 0.0
               @State private var posZ: Float = -0.01
@@ -1156,23 +1741,48 @@ jobs:
               @State private var bodyMultiplier: Float = 1.00
               @State private var hitboxMultiplier: Float = 1.00
 
-              // Shader Tab States
-              @State private var selectedShaderMode: ShaderModMode = .xrayWall
-              @State private var shaderZTestAlways: Bool = true
-              @State private var shaderDisableFog: Bool = true
-              @State private var shaderGlowIntensity: Float = 1.65
-              @State private var shaderPreserveHeader: Bool = true
+              // Shader Hologram Nhân Vật States (optionalavatarres_commonab_shader)
+              @State private var holoTintColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
+              @State private var holoRimColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
+              @State private var holoScanColor: Color = Color(red: 0.0, green: 0.0, blue: 0.0)
+              @State private var holoTintAlpha: Float = 1.00
+              @State private var holoRimAlpha: Float = 1.00
+              @State private var holoScanAlpha: Float = 1.00
+              @State private var holoZTestAlways: Bool = true
+              @State private var holoScanLine: Bool = false
+              @State private var holoGlitch: Bool = false
+
+              // Shader Súng & Viền States (shaders.*)
+              @State private var gunXrayColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
+              @State private var gunOutlineColor: Color = Color.white
+              @State private var gunDimColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
+              @State private var gunOutlineWidth: Float = 4.0
+              @State private var gunXrayAlpha: Float = 1.00
+
+              // Blinking Color Settings (Chỉnh màu nhấp nháy)
+              @State private var blinkMode: BlinkEffectMode = .off
+              @State private var blinkSpeed: Float = 2.0
+              @State private var blinkSecondaryColor: Color = Color(red: 1.0, green: 0.14, blue: 0.35)
 
               // File Pickers & Modals
+              @State private var importPurpose: String = "avatar"
               @State private var showingImporter = false
               @State private var showingExporter = false
               @State private var exportDocument: BinaryExportDocument?
+              @State private var exportFileName: String = BundledInfo.defaultAvatarFileName
               @State private var shareURL: URL?
               @State private var showingShareSheet = false
               @State private var alertMessage: String?
 
               @State private var showingSaveProfileSheet = false
               @State private var newProfileName = ""
+              @State private var showingImportAvatarCodeSheet = false
+              @State private var importAvatarCodeText = ""
+
+              @State private var showingSaveShaderProfileSheet = false
+              @State private var newShaderProfileName = ""
+              @State private var showingImportShaderCodeSheet = false
+              @State private var importShaderCodeText = ""
 
               init() {
                   let appearance = UITabBarAppearance()
@@ -1216,9 +1826,7 @@ jobs:
                   }
                   .tint(.white)
                   .onAppear {
-                      if sourceData == nil {
-                          loadPrepackagedBundle()
-                      }
+                      loadAllPrepackagedBundles()
                   }
                   .fileImporter(
                       isPresented: $showingImporter,
@@ -1231,7 +1839,7 @@ jobs:
                       isPresented: $showingExporter,
                       document: exportDocument,
                       contentType: .data,
-                      defaultFilename: patchResult?.fileName ?? sourceName
+                      defaultFilename: exportFileName
                   ) { result in
                       switch result {
                       case .success(let url):
@@ -1248,6 +1856,15 @@ jobs:
                   .sheet(isPresented: $showingSaveProfileSheet) {
                       saveProfileModal
                   }
+                  .sheet(isPresented: $showingImportAvatarCodeSheet) {
+                      importAvatarCodeModal
+                  }
+                  .sheet(isPresented: $showingSaveShaderProfileSheet) {
+                      saveShaderProfileModal
+                  }
+                  .sheet(isPresented: $showingImportShaderCodeSheet) {
+                      importShaderCodeModal
+                  }
                   .alert("Thông báo", isPresented: Binding(
                       get: { alertMessage != nil },
                       set: { if !$0 { alertMessage = nil } }
@@ -1258,40 +1875,47 @@ jobs:
                   }
               }
 
-              private func loadPrepackagedBundle() {
-                  if let bundled = UnityFSEngine.loadBundledDefault() {
-                      sourceData = bundled.data
-                      sourceName = bundled.name
-                      let meta = UnityFSEngine.analyze(data: bundled.data, fileName: bundled.name, isBundledDefault: true)
-                      metadata = meta
+              private func loadAllPrepackagedBundles() {
+                  if avatarSourceData == nil, let av = UnityFSEngine.loadBundledAvatarDefault() {
+                      avatarSourceData = av.data
+                      avatarSourceName = av.name
+                      let meta = UnityFSEngine.analyze(data: av.data, fileName: av.name, isBundledDefault: true)
+                      avatarMetadata = meta
                       boneCount = meta.boneCountFound
-                      patchResult = nil
+                  }
+                  if charShaderData == nil, let cs = UnityFSEngine.loadBundledCharShaderDefault() {
+                      charShaderData = cs.data
+                      charShaderName = cs.name
+                  }
+                  if gunShaderData == nil, let gs = UnityFSEngine.loadBundledGunShaderDefault() {
+                      gunShaderData = gs.data
+                      gunShaderName = gs.name
                   }
               }
 
               // =========================================================
-              // TAB 0: SHADER (XRay · Chams · UnityFS Shader Patcher)
+              // TAB 0: SHADER (2 File Gốc + Bảng Chỉnh Màu Tuỳ Chọn + Nhấp Nháy)
               // =========================================================
               private var shaderTab: some View {
                   NavigationView {
                       ScrollView {
                           VStack(spacing: 14) {
-                              activeSourceCard
-
+                              // 1. Selector for the 2 original shader files
                               VStack(alignment: .leading, spacing: 10) {
-                                  Text("CHẾ ĐỘ SHADER & XRAY")
+                                  Text("CHỌN GÓI SHADER GỐC CẦN MOD")
                                       .font(.caption.bold())
                                       .foregroundColor(.gray)
 
-                                  LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                                      ForEach(ShaderModMode.allCases) { mode in
-                                          let isSel = selectedShaderMode == mode
+                                  HStack(spacing: 10) {
+                                      ForEach(ShaderBundleTarget.allCases) { target in
+                                          let isSel = shaderTarget == target
                                           Button {
-                                              selectedShaderMode = mode
+                                              shaderTarget = target
+                                              shaderPatchResult = nil
                                           } label: {
                                               VStack(alignment: .leading, spacing: 5) {
                                                   HStack {
-                                                      Image(systemName: "sparkles")
+                                                      Image(systemName: target == .hologramCharacter ? "person.fill.viewfinder" : "scope")
                                                           .foregroundColor(isSel ? .teal : .cyan)
                                                       Spacer()
                                                       if isSel {
@@ -1299,17 +1923,16 @@ jobs:
                                                               .foregroundColor(.teal)
                                                       }
                                                   }
-                                                  Text(mode.title)
+                                                  Text(target.title)
                                                       .font(.subheadline.bold())
                                                       .foregroundColor(.white)
-                                                  Text(mode.subtitle)
-                                                      .font(.caption2)
-                                                      .foregroundColor(.gray)
-                                                      .lineLimit(2)
-                                                      .multilineTextAlignment(.leading)
+                                                  Text(target == .hologramCharacter ? charShaderName : gunShaderName)
+                                                      .font(.system(size: 10, design: .monospaced))
+                                                      .foregroundColor(.teal)
+                                                      .lineLimit(1)
                                               }
                                               .padding(11)
-                                              .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+                                              .frame(maxWidth: .infinity, alignment: .topLeading)
                                               .background(Color(red: 0.078, green: 0.115, blue: 0.188))
                                               .cornerRadius(14)
                                               .overlay(
@@ -1319,52 +1942,142 @@ jobs:
                                           }
                                       }
                                   }
+
+                                  // Active Shader File Banner + Save as Permanent Original
+                                  let activeData = shaderTarget == .hologramCharacter ? charShaderData : gunShaderData
+                                  let activeName = shaderTarget == .hologramCharacter ? charShaderName : gunShaderName
+                                  let activeSlot = shaderTarget == .hologramCharacter ? "charShader" : "gunShader"
+                                  let isCustomOrig = UnityFSEngine.hasCustomOriginalSlot(slot: activeSlot)
+
+                                  VStack(spacing: 8) {
+                                      HStack(spacing: 10) {
+                                          Image(systemName: activeData != nil ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                                              .foregroundColor(activeData != nil ? .green : .orange)
+                                          VStack(alignment: .leading, spacing: 2) {
+                                              HStack(spacing: 5) {
+                                                  Text(activeName)
+                                                      .font(.caption.bold())
+                                                      .foregroundColor(.white)
+                                                      .lineLimit(1)
+                                                  if isCustomOrig {
+                                                      Text("GỐC ĐÃ LƯU")
+                                                          .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                                          .padding(.horizontal, 5)
+                                                          .padding(.vertical, 2)
+                                                          .background(Color.green.opacity(0.22))
+                                                          .foregroundColor(.green)
+                                                          .cornerRadius(4)
+                                                  }
+                                              }
+                                              Text(activeData != nil
+                                                   ? "Đã nạp (\(activeData!.count) B) · Sẵn sàng chỉnh sửa"
+                                                   : "Chưa có sẵn · Bấm Nạp file để chọn từ Files")
+                                                  .font(.caption2)
+                                                  .foregroundColor(.gray)
+                                          }
+                                          Spacer()
+                                          Button("Nạp file") {
+                                              importPurpose = activeSlot
+                                              showingImporter = true
+                                          }
+                                          .font(.caption2.bold())
+                                          .buttonStyle(.bordered)
+                                          .tint(.teal)
+                                      }
+
+                                      if let d = activeData {
+                                          HStack(spacing: 8) {
+                                              Button {
+                                                  do {
+                                                      try UnityFSEngine.saveAsOriginalSlot(slot: activeSlot, data: d, fileName: activeName)
+                                                      _ = try? store.saveToFiles(data: d, fileName: activeName)
+                                                      alertMessage = "Đã lưu '\(activeName)' thành Tệp Gốc cố định cho gói \(shaderTarget.title)!"
+                                                  } catch {
+                                                      alertMessage = "Lỗi lưu tệp gốc: \(error.localizedDescription)"
+                                                  }
+                                              } label: {
+                                                  Label("Lưu thành tệp gốc", systemImage: "pin.fill")
+                                                      .font(.caption2.bold())
+                                                      .frame(maxWidth: .infinity)
+                                              }
+                                              .buttonStyle(.borderedProminent)
+                                              .tint(.green)
+
+                                              if isCustomOrig {
+                                                  Button {
+                                                      UnityFSEngine.clearOriginalSlot(slot: activeSlot)
+                                                      if activeSlot == "charShader" { charShaderData = nil } else { gunShaderData = nil }
+                                                      loadAllPrepackagedBundles()
+                                                      alertMessage = "Đã khôi phục tệp gốc mặc định ban đầu!"
+                                                  } label: {
+                                                      Label("Gốc mặc định", systemImage: "arrow.uturn.backward")
+                                                          .font(.caption2.bold())
+                                                  }
+                                                  .buttonStyle(.bordered)
+                                                  .tint(.orange)
+                                              }
+                                          }
+                                      }
+                                  }
+                                  .padding(10)
+                                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                                  .cornerRadius(12)
                               }
 
-                              VStack(alignment: .leading, spacing: 12) {
-                                  Text("THAM SỐ VÁ SHADER AN TOÀN (ANTI-CRASH)")
-                                      .font(.caption.bold())
-                                      .foregroundColor(.teal)
+                              // Saved Shader Presets & Share/Import Code Card
+                              shaderPresetsShareCard
 
-                                  Toggle("XRay ZTest Always (Nhìn xuyên vật cản)", isOn: $shaderZTestAlways)
-                                      .tint(.teal)
-                                  Toggle("Xoá sương mù (FOG_OFF)", isOn: $shaderDisableFog)
-                                      .tint(.teal)
-                                  Toggle("Bảo vệ Header UnityFS (64 byte đầu)", isOn: $shaderPreserveHeader)
-                                      .tint(.green)
+                              // 2. Live 3D Character / Hologram Preview with Blinking FX
+                              Skeleton3DPreviewCard(
+                                  titleLabel: shaderTarget == .hologramCharacter ? "XEM TRƯỚC HOLOGRAM NHÂN VẬT" : "XEM TRƯỚC MÀU X-RAY & NHẤP NHÁY",
+                                  preset: selectedPreset,
+                                  posX: posX,
+                                  posY: posY,
+                                  scaleX: scaleX,
+                                  scaleY: scaleY,
+                                  scaleZ: scaleZ,
+                                  atenaEnabled: atenaEnabled,
+                                  handPillarEnabled: handPillarEnabled,
+                                  armLength: armLength,
+                                  armThickness: armThickness,
+                                  bodyMultiplier: bodyMultiplier,
+                                  horizontalTrigger: horizontalTurnTrigger,
+                                  characterTintEnabled: true,
+                                  primaryColor: shaderTarget == .hologramCharacter ? holoTintColor : gunXrayColor,
+                                  rimColor: shaderTarget == .hologramCharacter ? holoRimColor : gunOutlineColor,
+                                  blinkMode: blinkMode,
+                                  blinkSpeed: blinkSpeed,
+                                  blinkSecondaryColor: blinkSecondaryColor
+                              )
 
-                                  sliderRow("Cường độ phát sáng / XRay Bounds", value: $shaderGlowIntensity, range: 1.00...3.50, step: 0.05)
+                              // 3. Custom Color Table (Matching Screenshot 1 & Screenshot 2)
+                              if shaderTarget == .hologramCharacter {
+                                  hologramCustomColorCard
+                              } else {
+                                  gunOutlineCustomColorCard
                               }
-                              .padding(14)
-                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
-                              .cornerRadius(16)
 
+                              // 4. Blinking Color Function Card (Chỉnh màu nhấp nháy)
+                              blinkingColorCard
+
+                              // 5. Generate File Button
                               Button {
-                                  guard let src = sourceData else { return }
-                                  patchResult = UnityFSEngine.applyShaderPatch(
-                                      source: src,
-                                      fileName: sourceName,
-                                      mode: selectedShaderMode,
-                                      zTestAlways: shaderZTestAlways,
-                                      disableFog: shaderDisableFog,
-                                      glowIntensity: shaderGlowIntensity,
-                                      safePreserveHeader: shaderPreserveHeader
-                                  )
+                                  runShaderPatch()
                               } label: {
                                   HStack {
-                                      Image(systemName: "paintpalette.fill")
-                                      Text("Áp dụng Mod Shader")
+                                      Image(systemName: "wand.and.stars")
+                                      Text("TẠO FILE SHADER")
                                           .fontWeight(.bold)
                                   }
                                   .frame(maxWidth: .infinity)
-                                  .padding(.vertical, 14)
-                                  .background(LinearGradient(colors: [.cyan, .teal], startPoint: .leading, endPoint: .trailing))
+                                  .padding(.vertical, 15)
+                                  .background(Color.white)
                                   .foregroundColor(.black)
-                                  .cornerRadius(14)
+                                  .cornerRadius(16)
                               }
-                              .disabled(sourceData == nil)
+                              .disabled((shaderTarget == .hologramCharacter ? charShaderData : gunShaderData) == nil)
 
-                              if let res = patchResult {
+                              if let res = shaderPatchResult {
                                   resultCard(res)
                               }
                           }
@@ -1372,22 +2085,346 @@ jobs:
                           .padding(.vertical, 10)
                       }
                       .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
-                      .navigationTitle("Shader & XRay")
+                      .navigationTitle("Shader")
                       .navigationBarTitleDisplayMode(.inline)
-                      .toolbar {
-                          ToolbarItem(placement: .navigationBarTrailing) {
+                  }
+              }
+
+              // Card: Tuỳ chỉnh Hologram (Screenshot 2: _TintColor, _RimColor, _ScanColor, Alpha, zTest, _Line, _LineAndGlitch)
+              private var hologramCustomColorCard: some View {
+                  VStack(alignment: .leading, spacing: 14) {
+                      HStack {
+                          Text("Tuỳ chỉnh Hologram")
+                              .font(.headline.bold())
+                              .foregroundColor(.white)
+                          Spacer()
+                          Button("Mặc định Cyan") {
+                              holoTintColor = Color(red: 0.0, green: 1.0, blue: 1.0)
+                              holoRimColor = Color(red: 0.0, green: 1.0, blue: 1.0)
+                              holoScanColor = Color(red: 0.0, green: 0.0, blue: 0.0)
+                              holoTintAlpha = 1.0
+                              holoRimAlpha = 1.0
+                              holoScanAlpha = 1.0
+                              holoZTestAlways = true
+                              holoScanLine = false
+                              holoGlitch = false
+                          }
+                          .font(.caption.bold())
+                          .foregroundColor(.teal)
+                      }
+
+                      // Quick preset chips
+                      ScrollView(.horizontal, showsIndicators: false) {
+                          HStack(spacing: 8) {
+                              quickColorChip("Cyan Gốc", c1: Color(red: 0, green: 1, blue: 1), c2: Color(red: 0, green: 1, blue: 1))
+                              quickColorChip("Đỏ Neon", c1: Color(red: 1, green: 0.1, blue: 0.25), c2: Color(red: 1, green: 0.85, blue: 0.1))
+                              quickColorChip("Xanh Lá", c1: Color(red: 0.1, green: 1, blue: 0.45), c2: Color(red: 0, green: 1, blue: 0.85))
+                              quickColorChip("Tím Plasma", c1: Color(red: 0.78, green: 0.2, blue: 1), c2: Color(red: 1, green: 0.2, blue: 0.8))
+                              quickColorChip("Vàng Kim", c1: Color(red: 1, green: 0.84, blue: 0.1), c2: Color.white)
+                          }
+                      }
+
+                      HStack(spacing: 12) {
+                          ColorSwatchRow(label: "Màu nhân vật (_TintColor)", color: $holoTintColor)
+                          ColorSwatchRow(label: "Màu sáng mép (_RimColor)", color: $holoRimColor)
+                      }
+
+                      ColorSwatchRow(label: "Màu quét (_ScanColor)", color: $holoScanColor)
+
+                      sliderRow("Độ đục nhân vật (_TintColor alpha)", value: $holoTintAlpha, range: 0.10...1.00, step: 0.01)
+                      sliderRow("Độ mạnh sáng mép (_RimColor alpha)", value: $holoRimAlpha, range: 0.10...2.00, step: 0.02)
+                      sliderRow("Độ mạnh quét (_ScanColor alpha)", value: $holoScanAlpha, range: 0.00...2.00, step: 0.02)
+
+                      Divider().background(Color.white.opacity(0.1))
+
+                      Toggle("Xuyên tường (zTest = Always)", isOn: $holoZTestAlways)
+                          .tint(.teal)
+                      Toggle("Đường quét ngang (_Line)", isOn: $holoScanLine)
+                          .tint(.teal)
+                      Toggle("Nhiễu / giật (_LineAndGlitch)", isOn: $holoGlitch)
+                          .tint(.teal)
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+              }
+
+              // Card: Tuỳ chỉnh màu súng & viền (Screenshot 1: _XRayColor, _OutLineColor, _DimColor, _OutLineWidth, Alpha)
+              private var gunOutlineCustomColorCard: some View {
+                  VStack(alignment: .leading, spacing: 14) {
+                      HStack {
+                          Text("Tuỳ chỉnh màu súng & viền")
+                              .font(.headline.bold())
+                              .foregroundColor(.white)
+                          Spacer()
+                          Button("Mặc định") {
+                              gunXrayColor = Color(red: 0.07, green: 0.07, blue: 0.07)
+                              gunOutlineColor = Color.white
+                              gunDimColor = Color(red: 0.07, green: 0.07, blue: 0.07)
+                              gunOutlineWidth = 4.0
+                              gunXrayAlpha = 1.00
+                          }
+                          .font(.caption.bold())
+                          .foregroundColor(.teal)
+                      }
+
+                      HStack(spacing: 12) {
+                          ColorSwatchRow(label: "Màu súng (_XRayColor)", color: $gunXrayColor)
+                          ColorSwatchRow(label: "Màu viền súng (_OutLineColor)", color: $gunOutlineColor)
+                      }
+
+                      ColorSwatchRow(label: "Màu Keo (_DimColor)", color: $gunDimColor)
+
+                      sliderRow("Độ dày viền (_OutLineWidth)", value: $gunOutlineWidth, range: 0.5...12.0, step: 0.5)
+                      sliderRow("Độ đục màu súng (alpha)", value: $gunXrayAlpha, range: 0.10...1.00, step: 0.01)
+
+                      Text("Màu ghi vào shader dưới dạng 4 số thực RGBA (16 byte tại chỗ) — kích thước file không đổi (m_DefValue).")
+                          .font(.caption2)
+                          .foregroundColor(.gray)
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+              }
+
+              // Card: Chỉnh màu nhấp nháy (Blinking Shader Effect)
+              private var blinkingColorCard: some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      HStack {
+                          Label("CHỈNH MÀU NHẤP NHÁY (BLINK SHADER)", systemImage: "bolt.fill")
+                              .font(.caption.bold())
+                              .foregroundColor(.yellow)
+                          Spacer()
+                          if blinkMode != .off {
+                              Text("ĐANG BẬT")
+                                  .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                  .padding(.horizontal, 6)
+                                  .padding(.vertical, 2)
+                                  .background(Color.yellow.opacity(0.22))
+                                  .foregroundColor(.yellow)
+                                  .cornerRadius(5)
+                          }
+                      }
+
+                      LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                          ForEach(BlinkEffectMode.allCases) { mode in
+                              let isSel = blinkMode == mode
                               Button {
-                                  showingImporter = true
+                                  blinkMode = mode
                               } label: {
-                                  Label("Nạp Shader", systemImage: "doc.badge.plus")
+                                  HStack {
+                                      Text(mode.title)
+                                          .font(.caption.bold())
+                                          .foregroundColor(isSel ? .black : .white)
+                                      Spacer()
+                                      if isSel {
+                                          Image(systemName: "checkmark.circle.fill")
+                                              .foregroundColor(.black)
+                                      }
+                                  }
+                                  .padding(.horizontal, 10)
+                                  .padding(.vertical, 9)
+                                  .background(isSel ? Color.yellow : Color.white.opacity(0.06))
+                                  .cornerRadius(10)
+                              }
+                          }
+                      }
+
+                      if blinkMode != .off {
+                          ColorSwatchRow(label: "Màu nhấp nháy thứ 2 (Chuyển pha)", color: $blinkSecondaryColor)
+                          sliderRow("Tốc độ nhấp nháy (Hz / Cường độ)", value: $blinkSpeed, range: 0.5...6.0, step: 0.25)
+                      }
+                  }
+                  .padding(14)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 16)
+                          .stroke(blinkMode != .off ? Color.yellow.opacity(0.55) : Color.white.opacity(0.06), lineWidth: 1.1)
+                  )
+              }
+
+              private var shaderPresetsShareCard: some View {
+                  VStack(alignment: .leading, spacing: 10) {
+                      HStack {
+                          Text("PRESET SHADER & CHIA SẺ MÃ")
+                              .font(.caption.bold())
+                              .foregroundColor(.teal)
+                          Spacer()
+                          Button {
+                              importShaderCodeText = ""
+                              showingImportShaderCodeSheet = true
+                          } label: {
+                              Label("Nhập mã", systemImage: "square.and.arrow.down.on.square")
+                                  .font(.caption2.bold())
+                          }
+                          .buttonStyle(.bordered)
+                          .tint(.cyan)
+
+                          Button {
+                              newShaderProfileName = ""
+                              showingSaveShaderProfileSheet = true
+                          } label: {
+                              Label("Lưu Preset", systemImage: "bookmark.fill")
+                                  .font(.caption2.bold())
+                          }
+                          .buttonStyle(.borderedProminent)
+                          .tint(.teal)
+                      }
+
+                      if store.customShaderProfiles.isEmpty {
+                          Text("Lưu cấu hình màu hiện tại thành Preset để sao chép hoặc xuất mã chia sẻ cho người khác.")
+                              .font(.caption2)
+                              .foregroundColor(.gray)
+                      } else {
+                          ScrollView(.horizontal, showsIndicators: false) {
+                              HStack(spacing: 10) {
+                                  ForEach(store.customShaderProfiles) { sp in
+                                      VStack(alignment: .leading, spacing: 6) {
+                                          HStack(spacing: 6) {
+                                              Circle()
+                                                  .fill(UnityFSEngine.hexToColor(sp.targetRaw == 1 ? sp.holoTintHex : sp.gunXrayHex) ?? .cyan)
+                                                  .frame(width: 10, height: 10)
+                                              Text(sp.name)
+                                                  .font(.caption.bold())
+                                                  .foregroundColor(.white)
+                                                  .lineLimit(1)
+                                          }
+
+                                          HStack(spacing: 6) {
+                                              Button("Áp dụng") {
+                                                  applyShaderProfile(sp)
+                                              }
+                                              .font(.caption2.bold())
+                                              .padding(.horizontal, 8)
+                                              .padding(.vertical, 4)
+                                              .background(Color.teal)
+                                              .foregroundColor(.black)
+                                              .cornerRadius(6)
+
+                                              Button {
+                                                  let code = sp.exportShareCode()
+                                                  UIPasteboard.general.string = code
+                                                  alertMessage = "Đã sao chép mã Preset Shader:
+\(sp.name)"
+                                              } label: {
+                                                  Image(systemName: "doc.on.doc")
+                                                      .font(.caption2.bold())
+                                                      .padding(5)
+                                                      .background(Color.white.opacity(0.1))
+                                                      .foregroundColor(.cyan)
+                                                      .cornerRadius(6)
+                                              }
+
+                                              Button {
+                                                  let code = sp.exportShareCode()
+                                                  if let url = try? store.createTempShareURL(data: Data(code.utf8), fileName: "\(sp.name)_ShaderCode.txt") {
+                                                      shareURL = url
+                                                      showingShareSheet = true
+                                                  }
+                                              } label: {
+                                                  Image(systemName: "square.and.arrow.up")
+                                                      .font(.caption2.bold())
+                                                      .padding(5)
+                                                      .background(Color.purple.opacity(0.25))
+                                                      .foregroundColor(.purple)
+                                                      .cornerRadius(6)
+                                              }
+                                          }
+                                      }
+                                      .padding(10)
+                                      .background(Color.white.opacity(0.06))
+                                      .cornerRadius(12)
+                                      .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.teal.opacity(0.35), lineWidth: 1))
+                                  }
                               }
                           }
                       }
                   }
+                  .padding(12)
+                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                  .cornerRadius(16)
+              }
+
+              private func applyShaderProfile(_ sp: CustomShaderProfile) {
+                  shaderTarget = ShaderBundleTarget(rawValue: sp.targetRaw) ?? .hologramCharacter
+                  if let c = UnityFSEngine.hexToColor(sp.holoTintHex) { holoTintColor = c }
+                  if let c = UnityFSEngine.hexToColor(sp.holoRimHex) { holoRimColor = c }
+                  if let c = UnityFSEngine.hexToColor(sp.holoScanHex) { holoScanColor = c }
+                  holoTintAlpha = sp.holoTintAlpha
+                  holoRimAlpha = sp.holoRimAlpha
+                  holoScanAlpha = sp.holoScanAlpha
+                  holoZTestAlways = sp.holoZTestAlways
+                  holoScanLine = sp.holoScanLine
+                  holoGlitch = sp.holoGlitch
+
+                  if let c = UnityFSEngine.hexToColor(sp.gunXrayHex) { gunXrayColor = c }
+                  if let c = UnityFSEngine.hexToColor(sp.gunOutlineHex) { gunOutlineColor = c }
+                  if let c = UnityFSEngine.hexToColor(sp.gunDimHex) { gunDimColor = c }
+                  gunOutlineWidth = sp.gunOutlineWidth
+                  gunXrayAlpha = sp.gunXrayAlpha
+
+                  blinkMode = BlinkEffectMode(rawValue: sp.blinkModeRaw) ?? .off
+                  blinkSpeed = sp.blinkSpeed
+                  if let c = UnityFSEngine.hexToColor(sp.blinkSecondaryHex) { blinkSecondaryColor = c }
+                  alertMessage = "Đã nạp Preset Shader: \(sp.name)"
+              }
+
+              private func quickColorChip(_ title: String, c1: Color, c2: Color) -> some View {
+                  Button {
+                      holoTintColor = c1
+                      holoRimColor = c2
+                  } label: {
+                      HStack(spacing: 6) {
+                          Circle().fill(c1).frame(width: 11, height: 11)
+                          Text(title).font(.caption2.bold())
+                      }
+                      .padding(.horizontal, 10)
+                      .padding(.vertical, 6)
+                      .background(Color.white.opacity(0.07))
+                      .foregroundColor(.white)
+                      .cornerRadius(8)
+                  }
+              }
+
+              private func runShaderPatch() {
+                  if shaderTarget == .hologramCharacter {
+                      guard let src = charShaderData else { return }
+                      shaderPatchResult = UnityFSEngine.applyHologramCharacterShaderPatch(
+                          source: src,
+                          fileName: charShaderName,
+                          tintColor: holoTintColor,
+                          tintAlpha: holoTintAlpha,
+                          rimColor: holoRimColor,
+                          rimAlpha: holoRimAlpha,
+                          scanColor: holoScanColor,
+                          scanAlpha: holoScanAlpha,
+                          zTestAlways: holoZTestAlways,
+                          scanLineEnabled: holoScanLine,
+                          glitchEnabled: holoGlitch,
+                          blinkMode: blinkMode,
+                          blinkSpeed: blinkSpeed,
+                          blinkSecondaryColor: blinkSecondaryColor
+                      )
+                  } else {
+                      guard let src = gunShaderData else { return }
+                      shaderPatchResult = UnityFSEngine.applyGunOutlineShaderPatch(
+                          source: src,
+                          fileName: gunShaderName,
+                          xrayColor: gunXrayColor,
+                          xrayAlpha: gunXrayAlpha,
+                          outlineColor: gunOutlineColor,
+                          outlineWidth: gunOutlineWidth,
+                          dimColor: gunDimColor,
+                          blinkMode: blinkMode,
+                          blinkSpeed: blinkSpeed,
+                          blinkSecondaryColor: blinkSecondaryColor
+                      )
+                  }
               }
 
               // =========================================================
-              // TAB 1: TỆP (Kho Tệp · Sao Lưu · Dọn Dẹp Tệp Tạm)
+              // TAB 1: TỆP (Kho Tệp · 3 File Gốc · Sao Lưu)
               // =========================================================
               private var filesTab: some View {
                   NavigationView {
@@ -1395,6 +2432,7 @@ jobs:
                           Section(header: Text("Quản lý Tệp & Sao lưu nhanh")) {
                               HStack(spacing: 10) {
                                   Button {
+                                      importPurpose = "avatar"
                                       showingImporter = true
                                   } label: {
                                       Label("Nhập Tệp", systemImage: "doc.badge.plus")
@@ -1430,8 +2468,8 @@ jobs:
                               ForEach(store.savedFiles) { item in
                                   VStack(alignment: .leading, spacing: 8) {
                                       HStack {
-                                          Image(systemName: item.name == BundledInfo.defaultFileName ? "lock.doc.fill" : "doc.fill")
-                                              .foregroundColor(item.name == BundledInfo.defaultFileName ? .green : .teal)
+                                          Image(systemName: isBundledName(item.name) ? "lock.doc.fill" : "doc.fill")
+                                              .foregroundColor(isBundledName(item.name) ? .green : .teal)
                                           Text(item.name)
                                               .font(.subheadline.bold())
                                               .lineLimit(1)
@@ -1455,11 +2493,11 @@ jobs:
                                           Button {
                                               if let d = try? Data(contentsOf: item.url) {
                                                   exportDocument = BinaryExportDocument(data: d)
-                                                  sourceName = item.name
+                                                  exportFileName = item.name
                                                   showingExporter = true
                                               }
                                           } label: {
-                                              Label("Xuất ra Files", systemImage: "folder")
+                                              Label("Xuất Files", systemImage: "folder")
                                                   .font(.caption2.bold())
                                           }
                                           .buttonStyle(.bordered)
@@ -1467,18 +2505,57 @@ jobs:
 
                                           Button {
                                               if let d = try? Data(contentsOf: item.url) {
-                                                  sourceData = d
-                                                  sourceName = item.name
-                                                  let meta = UnityFSEngine.analyze(data: d, fileName: item.name, isBundledDefault: item.name == BundledInfo.defaultFileName)
-                                                  metadata = meta
-                                                  boneCount = meta.boneCountFound
-                                                  selectedTab = 2
+                                                  if item.name.lowercased().contains("shader") {
+                                                      if item.name.lowercased().contains("optionalavatarres") {
+                                                          charShaderData = d
+                                                          charShaderName = item.name
+                                                          shaderTarget = .hologramCharacter
+                                                      } else {
+                                                          gunShaderData = d
+                                                          gunShaderName = item.name
+                                                          shaderTarget = .xrayWeaponOutline
+                                                      }
+                                                      selectedTab = 0
+                                                  } else {
+                                                      avatarSourceData = d
+                                                      avatarSourceName = item.name
+                                                      let meta = UnityFSEngine.analyze(data: d, fileName: item.name, isBundledDefault: isBundledName(item.name))
+                                                      avatarMetadata = meta
+                                                      boneCount = meta.boneCountFound
+                                                      selectedTab = 2
+                                                  }
                                               }
                                           } label: {
                                               Label("Nạp sửa", systemImage: "arrow.uturn.left")
                                                   .font(.caption2.bold())
                                           }
                                           .buttonStyle(.bordered)
+
+                                          Button {
+                                              if let d = try? Data(contentsOf: item.url) {
+                                                  let slot: String
+                                                  if item.name.lowercased().contains("optionalavatarres") {
+                                                      slot = "charShader"
+                                                      charShaderData = d
+                                                      charShaderName = item.name
+                                                  } else if item.name.lowercased().contains("shader") {
+                                                      slot = "gunShader"
+                                                      gunShaderData = d
+                                                      gunShaderName = item.name
+                                                  } else {
+                                                      slot = "avatar"
+                                                      avatarSourceData = d
+                                                      avatarSourceName = item.name
+                                                  }
+                                                  try? UnityFSEngine.saveAsOriginalSlot(slot: slot, data: d, fileName: item.name)
+                                                  alertMessage = "Đã đặt '\(item.name)' làm Tệp Gốc cố định!"
+                                              }
+                                          } label: {
+                                              Label("Đặt gốc", systemImage: "pin")
+                                                  .font(.caption2.bold())
+                                          }
+                                          .buttonStyle(.bordered)
+                                          .tint(.green)
                                       }
                                   }
                                   .padding(.vertical, 4)
@@ -1509,10 +2586,11 @@ jobs:
                                           Spacer()
                                           Button("Khôi phục") {
                                               if let d = try? Data(contentsOf: bak.url) {
-                                                  sourceData = d
-                                                  sourceName = bak.name.components(separatedBy: ".bak_").first ?? bak.name
-                                                  let meta = UnityFSEngine.analyze(data: d, fileName: sourceName)
-                                                  metadata = meta
+                                                  let orig = bak.name.components(separatedBy: ".bak_").first ?? bak.name
+                                                  avatarSourceData = d
+                                                  avatarSourceName = orig
+                                                  let meta = UnityFSEngine.analyze(data: d, fileName: orig)
+                                                  avatarMetadata = meta
                                                   boneCount = meta.boneCountFound
                                                   selectedTab = 2
                                                   alertMessage = "Đã nạp lại bản sao lưu gốc!"
@@ -1536,6 +2614,12 @@ jobs:
                   }
               }
 
+              private func isBundledName(_ name: String) -> Bool {
+                  name == BundledInfo.defaultAvatarFileName ||
+                  name == BundledInfo.defaultCharShaderFileName ||
+                  name == BundledInfo.defaultGunShaderFileName
+              }
+
               // =========================================================
               // TAB 2: AVATAR (Khung Xương Trực Quan · 7 Preset · Bone Editor)
               // =========================================================
@@ -1543,9 +2627,10 @@ jobs:
                   NavigationView {
                       ScrollView {
                           VStack(spacing: 14) {
-                              activeSourceCard
+                              activeAvatarSourceCard
 
                               Skeleton3DPreviewCard(
+                                  titleLabel: "KHUNG XƯƠNG AVATAR TRỰC QUAN",
                                   preset: selectedPreset,
                                   posX: posX,
                                   posY: posY,
@@ -1570,7 +2655,7 @@ jobs:
                               extraFeaturesCard
                               actionButtonsCard
 
-                              if let res = patchResult {
+                              if let res = avatarPatchResult {
                                   resultCard(res)
                               }
                           }
@@ -1583,14 +2668,17 @@ jobs:
                       .toolbar {
                           ToolbarItem(placement: .navigationBarLeading) {
                               Button("Nạp lại gốc") {
-                                  loadPrepackagedBundle()
-                                  alertMessage = "Đã khôi phục tệp gốc đóng gói sẵn!"
+                                  avatarSourceData = nil
+                                  loadAllPrepackagedBundles()
+                                  avatarPatchResult = nil
+                                  alertMessage = "Đã khôi phục tệp Avatar gốc đóng gói sẵn!"
                               }
                               .font(.caption.bold())
                               .foregroundColor(.teal)
                           }
                           ToolbarItem(placement: .navigationBarTrailing) {
                               Button {
+                                  importPurpose = "avatar"
                                   showingImporter = true
                               } label: {
                                   Label("Đổi tệp", systemImage: "doc.badge.plus")
@@ -1601,59 +2689,41 @@ jobs:
               }
 
               // =========================================================
-              // TAB 3: CÀI ĐẶT (Presets · Info · System Reset)
+              // TAB 3: CÀI ĐẶT (3 File Gốc Đóng Gói · Presets · Reset)
               // =========================================================
               private var settingsTab: some View {
                   NavigationView {
                       List {
-                          Section(header: Text("Thông tin tệp & Engine")) {
-                              HStack {
-                                  Text("Tên tệp chuẩn")
-                                  Spacer()
-                                  Text(BundledInfo.defaultFileName)
-                                      .font(.caption.monospaced())
-                                      .foregroundColor(.teal)
-                                      .lineLimit(1)
-                              }
-
-                              Button {
-                                  UIPasteboard.general.string = BundledInfo.defaultFileName
-                                  alertMessage = "Đã sao chép tên tệp chuẩn:\n\(BundledInfo.defaultFileName)"
-                              } label: {
-                                  Label("Sao chép tên tệp assetindexer", systemImage: "doc.on.doc")
-                              }
-
-                              if let meta = metadata {
-                                  HStack {
-                                      Text("Phiên bản UnityFS")
-                                      Spacer()
-                                      Text(meta.buildEdition)
-                                          .font(.caption)
-                                          .foregroundColor(.gray)
-                                  }
-                                  HStack {
-                                      Text("Xương / Token nhận diện")
-                                      Spacer()
-                                      Text("\(meta.boneCountFound) xương · \(meta.shaderHitCount) shader")
-                                          .font(.caption)
-                                          .foregroundColor(.gray)
-                                  }
-                              }
+                          Section(header: Text("Tệp gốc đóng gói sẵn trong IPA (3 gói)")) {
+                              bundledInfoRow(title: "1. Avatar Gốc", fileName: BundledInfo.defaultAvatarFileName, loaded: avatarSourceData != nil)
+                              bundledInfoRow(title: "2. Hologram Nhân Vật", fileName: BundledInfo.defaultCharShaderFileName, loaded: charShaderData != nil)
+                              bundledInfoRow(title: "3. X-Ray Súng & Viền", fileName: BundledInfo.defaultGunShaderFileName, loaded: gunShaderData != nil)
                           }
 
-                          Section(header: Text("Preset cá nhân đã lưu (\(store.customProfiles.count))")) {
+                          Section(header: Text("Preset Avatar cá nhân đã lưu (\(store.customProfiles.count))")) {
                               if store.customProfiles.isEmpty {
-                                  Text("Chưa có preset cá nhân nào.")
+                                  Text("Chưa có preset Avatar cá nhân nào.")
                                       .font(.caption)
                                       .foregroundColor(.gray)
                               } else {
                                   ForEach(store.customProfiles) { prof in
-                                      VStack(alignment: .leading, spacing: 3) {
-                                          Text(prof.name)
-                                              .font(.subheadline.bold())
-                                          Text(String(format: "pos.x: %.3f · scale: (%.2f, %.2f, %.2f)", prof.posX, prof.scaleX, prof.scaleY, prof.scaleZ))
-                                              .font(.caption2.monospaced())
-                                              .foregroundColor(.gray)
+                                      HStack {
+                                          VStack(alignment: .leading, spacing: 3) {
+                                              Text(prof.name)
+                                                  .font(.subheadline.bold())
+                                              Text(String(format: "pos.x: %.3f · scale: (%.2f, %.2f, %.2f)", prof.posX, prof.scaleX, prof.scaleY, prof.scaleZ))
+                                                  .font(.caption2.monospaced())
+                                                  .foregroundColor(.gray)
+                                          }
+                                          Spacer()
+                                          Button("Copy Mã") {
+                                              UIPasteboard.general.string = prof.exportShareCode()
+                                              alertMessage = "Đã sao chép mã Preset Avatar:
+\(prof.name)"
+                                          }
+                                          .font(.caption2.bold())
+                                          .buttonStyle(.bordered)
+                                          .tint(.teal)
                                       }
                                   }
                                   .onDelete { idx in
@@ -1662,17 +2732,53 @@ jobs:
                               }
                           }
 
+                          Section(header: Text("Preset Shader cá nhân đã lưu (\(store.customShaderProfiles.count))")) {
+                              if store.customShaderProfiles.isEmpty {
+                                  Text("Chưa có preset Shader cá nhân nào.")
+                                      .font(.caption)
+                                      .foregroundColor(.gray)
+                              } else {
+                                  ForEach(store.customShaderProfiles) { sp in
+                                      HStack {
+                                          VStack(alignment: .leading, spacing: 3) {
+                                              Text(sp.name)
+                                                  .font(.subheadline.bold())
+                                              Text(sp.targetRaw == 1 ? "Hologram Nhân Vật (\(sp.holoTintHex))" : "X-Ray Súng (\(sp.gunXrayHex))")
+                                                  .font(.caption2.monospaced())
+                                                  .foregroundColor(.gray)
+                                          }
+                                          Spacer()
+                                          Button("Copy Mã") {
+                                              UIPasteboard.general.string = sp.exportShareCode()
+                                              alertMessage = "Đã sao chép mã Preset Shader:
+\(sp.name)"
+                                          }
+                                          .font(.caption2.bold())
+                                          .buttonStyle(.bordered)
+                                          .tint(.cyan)
+                                      }
+                                  }
+                                  .onDelete { idx in
+                                      store.deleteShaderProfile(at: idx)
+                                  }
+                              }
+                          }
+
                           Section(header: Text("Khôi phục & Hệ thống")) {
                               Button(role: .destructive) {
-                                  selectedPreset = .aimCustom
-                                  let d = AimPreset.aimCustom.defaults
+                                  selectedPreset = .avatarCustom
+                                  let d = AvatarPreset.avatarCustom.defaults
                                   posX = d.px; posY = d.py; posZ = d.pz
                                   scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
                                   atenaEnabled = false
                                   handPillarEnabled = false
                                   bodyMultiplier = 1.0
                                   hitboxMultiplier = 1.0
-                                  loadPrepackagedBundle()
+                                  blinkMode = .off
+                                  avatarSourceData = nil
+                                  charShaderData = nil
+                                  gunShaderData = nil
+                                  loadAllPrepackagedBundles()
                                   alertMessage = "Đã đặt lại toàn bộ thông số Avatar & Shader về mặc định!"
                               } label: {
                                   Label("Đặt lại toàn bộ thông số mặc định", systemImage: "arrow.counterclockwise")
@@ -1684,48 +2790,110 @@ jobs:
                   }
               }
 
+              private func bundledInfoRow(title: String, fileName: String, loaded: Bool) -> some View {
+                  VStack(alignment: .leading, spacing: 4) {
+                      HStack {
+                          Text(title)
+                              .font(.subheadline.bold())
+                          Spacer()
+                          Text(loaded ? "CÓ SẴN" : "CHƯA CÓ")
+                              .font(.caption2.bold())
+                              .foregroundColor(loaded ? .green : .orange)
+                      }
+                      HStack {
+                          Text(fileName)
+                              .font(.caption2.monospaced())
+                              .foregroundColor(.teal)
+                              .lineLimit(1)
+                          Spacer()
+                          Button("Copy") {
+                              UIPasteboard.general.string = fileName
+                              alertMessage = "Đã sao chép tên tệp:\n\(fileName)"
+                          }
+                          .font(.caption2.bold())
+                      }
+                  }
+              }
+
               // =========================================================
               // SHARED UI COMPONENTS
               // =========================================================
-              private var activeSourceCard: some View {
-                  HStack(spacing: 12) {
-                      ZStack {
-                          RoundedRectangle(cornerRadius: 12)
-                              .fill(Color.green.opacity(0.18))
-                              .frame(width: 42, height: 42)
-                          Image(systemName: "checkmark.seal.fill")
-                              .font(.title3)
-                              .foregroundColor(.green)
+              private var activeAvatarSourceCard: some View {
+                  VStack(spacing: 8) {
+                      HStack(spacing: 12) {
+                          ZStack {
+                              RoundedRectangle(cornerRadius: 12)
+                                  .fill(Color.green.opacity(0.18))
+                                  .frame(width: 42, height: 42)
+                              Image(systemName: "checkmark.seal.fill")
+                                  .font(.title3)
+                                  .foregroundColor(.green)
+                          }
+                          VStack(alignment: .leading, spacing: 2) {
+                              HStack(spacing: 6) {
+                                  Text(avatarSourceName)
+                                      .font(.subheadline.bold())
+                                      .foregroundColor(.white)
+                                      .lineLimit(1)
+                                  if avatarMetadata?.isBundledDefault == true || UnityFSEngine.hasCustomOriginalSlot(slot: "avatar") {
+                                      Text("GỐC SẴN")
+                                          .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                          .padding(.horizontal, 6)
+                                          .padding(.vertical, 2)
+                                          .background(Color.green.opacity(0.22))
+                                          .foregroundColor(.green)
+                                          .cornerRadius(5)
+                                  }
+                              }
+                              Text(avatarSourceData != nil
+                                   ? "\(avatarSourceData!.count) B · \(boneCount) xương · Sẵn sàng xuất file"
+                                   : "Đang nạp tệp gốc...")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                          Spacer()
+                          Button("Đổi tệp") {
+                              importPurpose = "avatar"
+                              showingImporter = true
+                          }
+                          .font(.caption.bold())
+                          .buttonStyle(.bordered)
+                          .tint(.teal)
                       }
-                      VStack(alignment: .leading, spacing: 2) {
-                          HStack(spacing: 6) {
-                              Text(sourceName)
-                                  .font(.subheadline.bold())
-                                  .foregroundColor(.white)
-                                  .lineLimit(1)
-                              if metadata?.isBundledDefault == true {
-                                  Text("GỐC SẴN")
-                                      .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                      .padding(.horizontal, 6)
-                                      .padding(.vertical, 2)
-                                      .background(Color.green.opacity(0.22))
-                                      .foregroundColor(.green)
-                                      .cornerRadius(5)
+
+                      if let d = avatarSourceData {
+                          HStack(spacing: 8) {
+                              Button {
+                                  do {
+                                      try UnityFSEngine.saveAsOriginalSlot(slot: "avatar", data: d, fileName: avatarSourceName)
+                                      _ = try? store.saveToFiles(data: d, fileName: avatarSourceName)
+                                      alertMessage = "Đã lưu '\(avatarSourceName)' thành Tệp Avatar Gốc cố định!"
+                                  } catch {
+                                      alertMessage = "Lỗi lưu tệp gốc: \(error.localizedDescription)"
+                                  }
+                              } label: {
+                                  Label("Lưu thành tệp gốc", systemImage: "pin.fill")
+                                      .font(.caption2.bold())
+                                      .frame(maxWidth: .infinity)
+                              }
+                              .buttonStyle(.borderedProminent)
+                              .tint(.green)
+
+                              if UnityFSEngine.hasCustomOriginalSlot(slot: "avatar") {
+                                  Button {
+                                      UnityFSEngine.clearOriginalSlot(slot: "avatar")
+                                      avatarSourceData = nil
+                                      loadAllPrepackagedBundles()
+                                      alertMessage = "Đã khôi phục tệp Avatar gốc đóng gói ban đầu!"
+                                  } label: {
+                                      Label("Gốc mặc định", systemImage: "arrow.uturn.backward")
+                                          .font(.caption2.bold())
+                                  }
+                                  .buttonStyle(.bordered)
+                                  .tint(.orange)
                               }
                           }
-                          Text(sourceData != nil
-                               ? "\(sourceData!.count) B · \(boneCount) xương · Sẵn sàng xuất file"
-                               : "Đang nạp tệp gốc...")
-                              .font(.caption2)
-                              .foregroundColor(.gray)
                       }
-                      Spacer()
-                      Button("Đổi tệp") {
-                          showingImporter = true
-                      }
-                      .font(.caption.bold())
-                      .buttonStyle(.bordered)
-                      .tint(.teal)
                   }
                   .padding(12)
                   .background(Color(red: 0.063, green: 0.09, blue: 0.15))
@@ -1738,11 +2906,19 @@ jobs:
 
               private var presetGridCard: some View {
                   VStack(alignment: .leading, spacing: 10) {
-                      HStack {
+                      HStack(spacing: 8) {
                           Text("CHẾ ĐỘ AVATAR (7 PRESET)")
                               .font(.caption.bold())
                               .foregroundColor(.gray)
                           Spacer()
+                          Button {
+                              importAvatarCodeText = ""
+                              showingImportAvatarCodeSheet = true
+                          } label: {
+                              Label("Nhập mã", systemImage: "square.and.arrow.down.on.square")
+                                  .font(.caption2.bold())
+                                  .foregroundColor(.cyan)
+                          }
                           Button {
                               newProfileName = ""
                               showingSaveProfileSheet = true
@@ -1754,7 +2930,7 @@ jobs:
                       }
 
                       LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                          ForEach(AimPreset.allCases) { preset in
+                          ForEach(AvatarPreset.allCases) { preset in
                               let isSelected = selectedPreset == preset
                               Button {
                                   selectedPreset = preset
@@ -1802,32 +2978,81 @@ jobs:
 
               private var savedProfilesBar: some View {
                   VStack(alignment: .leading, spacing: 8) {
-                      Text("PRESET CÁ NHÂN ĐÃ LƯU")
-                          .font(.caption2.bold())
-                          .foregroundColor(.teal)
+                      HStack {
+                          Text("PRESET AVATAR CÁ NHÂN & CHIA SẺ MÃ")
+                              .font(.caption2.bold())
+                              .foregroundColor(.teal)
+                          Spacer()
+                      }
                       ScrollView(.horizontal, showsIndicators: false) {
-                          HStack(spacing: 8) {
+                          HStack(spacing: 10) {
                               ForEach(store.customProfiles) { prof in
-                                  Button {
-                                      posX = prof.posX; posY = prof.posY; posZ = prof.posZ
-                                      scaleX = prof.scaleX; scaleY = prof.scaleY; scaleZ = prof.scaleZ
-                                      atenaEnabled = prof.atena
-                                      handPillarEnabled = prof.handPillar
-                                      armLength = prof.armLength
-                                      armThickness = prof.armThickness
-                                      bodyMultiplier = prof.bodyMultiplier
-                                      hitboxMultiplier = prof.hitboxMultiplier
-                                  } label: {
+                                  VStack(alignment: .leading, spacing: 6) {
                                       HStack(spacing: 5) {
-                                          Image(systemName: "star.fill").font(.caption2)
-                                          Text(prof.name).font(.caption.bold())
+                                          Image(systemName: "star.fill")
+                                              .font(.caption2)
+                                              .foregroundColor(.yellow)
+                                          Text(prof.name)
+                                              .font(.caption.bold())
+                                              .foregroundColor(.white)
+                                              .lineLimit(1)
                                       }
-                                      .padding(.horizontal, 10)
-                                      .padding(.vertical, 7)
-                                      .background(Color.teal.opacity(0.18))
-                                      .foregroundColor(.teal)
-                                      .cornerRadius(10)
+
+                                      HStack(spacing: 6) {
+                                          Button("Dùng") {
+                                              posX = prof.posX; posY = prof.posY; posZ = prof.posZ
+                                              scaleX = prof.scaleX; scaleY = prof.scaleY; scaleZ = prof.scaleZ
+                                              atenaEnabled = prof.atena
+                                              handPillarEnabled = prof.handPillar
+                                              armLength = prof.armLength
+                                              armThickness = prof.armThickness
+                                              bodyMultiplier = prof.bodyMultiplier
+                                              hitboxMultiplier = prof.hitboxMultiplier
+                                              alertMessage = "Đã áp dụng Preset: \(prof.name)"
+                                          }
+                                          .font(.caption2.bold())
+                                          .padding(.horizontal, 8)
+                                          .padding(.vertical, 4)
+                                          .background(Color.teal)
+                                          .foregroundColor(.black)
+                                          .cornerRadius(6)
+
+                                          Button {
+                                              let code = prof.exportShareCode()
+                                              UIPasteboard.general.string = code
+                                              alertMessage = "Đã sao chép mã chia sẻ Preset:
+\(prof.name)
+
+Gửi mã này cho người khác để họ bấm 'Nhập mã'!"
+                                          } label: {
+                                              Image(systemName: "doc.on.doc")
+                                                  .font(.caption2.bold())
+                                                  .padding(5)
+                                                  .background(Color.white.opacity(0.1))
+                                                  .foregroundColor(.cyan)
+                                                  .cornerRadius(6)
+                                          }
+
+                                          Button {
+                                              let code = prof.exportShareCode()
+                                              if let url = try? store.createTempShareURL(data: Data(code.utf8), fileName: "\(prof.name)_AvatarCode.txt") {
+                                                  shareURL = url
+                                                  showingShareSheet = true
+                                              }
+                                          } label: {
+                                              Image(systemName: "square.and.arrow.up")
+                                                  .font(.caption2.bold())
+                                                  .padding(5)
+                                                  .background(Color.purple.opacity(0.25))
+                                                  .foregroundColor(.purple)
+                                                  .cornerRadius(6)
+                                          }
+                                      }
                                   }
+                                  .padding(10)
+                                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                                  .cornerRadius(12)
+                                  .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.teal.opacity(0.45), lineWidth: 1))
                               }
                           }
                       }
@@ -1896,7 +3121,7 @@ jobs:
 
               private var extraFeaturesCard: some View {
                   VStack(alignment: .leading, spacing: 12) {
-                      Text("TÍNH NĂNG MỞ RỘNG (ATENA · TAY CỘT · HITBOX)")
+                      Text("TÍNH NĂNG MỞ RỘNG AVATAR (ATENA · TAY CỘT · HITBOX)")
                           .font(.caption.bold())
                           .foregroundColor(.teal)
 
@@ -1956,7 +3181,7 @@ jobs:
                       .foregroundColor(.black)
                       .cornerRadius(14)
                   }
-                  .disabled(sourceData == nil)
+                  .disabled(avatarSourceData == nil)
               }
 
               private func resultCard(_ res: PatchResult) -> some View {
@@ -1972,6 +3197,7 @@ jobs:
                       HStack(spacing: 8) {
                           Button {
                               exportDocument = BinaryExportDocument(data: res.outputData)
+                              exportFileName = res.fileName
                               showingExporter = true
                           } label: {
                               Label("Xuất Files", systemImage: "square.and.arrow.down")
@@ -2053,10 +3279,13 @@ jobs:
                   NavigationView {
                       Form {
                           Section(header: Text("Tên cấu hình Avatar cá nhân")) {
-                              TextField("Ví dụ: Tâm M1887 Nhẹ Đầu", text: $newProfileName)
+                              TextField("Ví dụ: Avatar M1887 Nhẹ Đầu", text: $newProfileName)
+                          }
+                          Section(footer: Text("Sau khi lưu, bạn có thể sao chép hoặc xuất mã TUN-AV-... để chia sẻ cho người khác.")) {
+                              EmptyView()
                           }
                       }
-                      .navigationTitle("Lưu Preset Mới")
+                      .navigationTitle("Lưu Preset Avatar")
                       .toolbar {
                           ToolbarItem(placement: .cancellationAction) {
                               Button("Huỷ") { showingSaveProfileSheet = false }
@@ -2065,7 +3294,7 @@ jobs:
                               Button("Lưu") {
                                   let clean = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
                                   if !clean.isEmpty {
-                                      store.saveProfile(CustomAimProfile(
+                                      store.saveProfile(CustomAvatarProfile(
                                           name: clean,
                                           posX: posX, posY: posY, posZ: posZ,
                                           scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
@@ -2084,12 +3313,138 @@ jobs:
                   }
               }
 
+              private var importAvatarCodeModal: some View {
+                  NavigationView {
+                      Form {
+                          Section(header: Text("Dán mã Preset Avatar (TUN-AV-...)")) {
+                              TextEditor(text: $importAvatarCodeText)
+                                  .font(.caption.monospaced())
+                                  .frame(minHeight: 110)
+                              Button("Dán từ Bộ nhớ tạm (Clipboard)") {
+                                  if let clip = UIPasteboard.general.string {
+                                      importAvatarCodeText = clip
+                                  }
+                              }
+                              .foregroundColor(.teal)
+                          }
+                      }
+                      .navigationTitle("Nhập mã Preset Avatar")
+                      .toolbar {
+                          ToolbarItem(placement: .cancellationAction) {
+                              Button("Huỷ") { showingImportAvatarCodeSheet = false }
+                          }
+                          ToolbarItem(placement: .confirmationAction) {
+                              Button("Nạp & Lưu") {
+                                  if let decoded = CustomAvatarProfile.importShareCode(importAvatarCodeText) {
+                                      store.saveProfile(decoded)
+                                      posX = decoded.posX; posY = decoded.posY; posZ = decoded.posZ
+                                      scaleX = decoded.scaleX; scaleY = decoded.scaleY; scaleZ = decoded.scaleZ
+                                      atenaEnabled = decoded.atena
+                                      handPillarEnabled = decoded.handPillar
+                                      armLength = decoded.armLength
+                                      armThickness = decoded.armThickness
+                                      bodyMultiplier = decoded.bodyMultiplier
+                                      hitboxMultiplier = decoded.hitboxMultiplier
+                                      showingImportAvatarCodeSheet = false
+                                      alertMessage = "Đã nhập & áp dụng Preset: \(decoded.name)"
+                                  } else {
+                                      alertMessage = "Mã Preset Avatar không hợp lệ! Vui lòng kiểm tra lại chuỗi TUN-AV-..."
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private var saveShaderProfileModal: some View {
+                  NavigationView {
+                      Form {
+                          Section(header: Text("Tên Preset Shader / Định vị")) {
+                              TextField("Ví dụ: Hologram Đỏ Nhấp Nháy", text: $newShaderProfileName)
+                          }
+                          Section(footer: Text("Lưu toàn bộ màu sắc, alpha, xuyên tường & hiệu ứng nhấp nháy thành mã chia sẻ TUN-SH-...")) {
+                              EmptyView()
+                          }
+                      }
+                      .navigationTitle("Lưu Preset Shader")
+                      .toolbar {
+                          ToolbarItem(placement: .cancellationAction) {
+                              Button("Huỷ") { showingSaveShaderProfileSheet = false }
+                          }
+                          ToolbarItem(placement: .confirmationAction) {
+                              Button("Lưu") {
+                                  let clean = newShaderProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                  if !clean.isEmpty {
+                                      store.saveShaderProfile(CustomShaderProfile(
+                                          name: clean,
+                                          targetRaw: shaderTarget.rawValue,
+                                          holoTintHex: UnityFSEngine.colorToHex(holoTintColor),
+                                          holoRimHex: UnityFSEngine.colorToHex(holoRimColor),
+                                          holoScanHex: UnityFSEngine.colorToHex(holoScanColor),
+                                          holoTintAlpha: holoTintAlpha,
+                                          holoRimAlpha: holoRimAlpha,
+                                          holoScanAlpha: holoScanAlpha,
+                                          holoZTestAlways: holoZTestAlways,
+                                          holoScanLine: holoScanLine,
+                                          holoGlitch: holoGlitch,
+                                          gunXrayHex: UnityFSEngine.colorToHex(gunXrayColor),
+                                          gunOutlineHex: UnityFSEngine.colorToHex(gunOutlineColor),
+                                          gunDimHex: UnityFSEngine.colorToHex(gunDimColor),
+                                          gunOutlineWidth: gunOutlineWidth,
+                                          gunXrayAlpha: gunXrayAlpha,
+                                          blinkModeRaw: blinkMode.rawValue,
+                                          blinkSpeed: blinkSpeed,
+                                          blinkSecondaryHex: UnityFSEngine.colorToHex(blinkSecondaryColor)
+                                      ))
+                                  }
+                                  showingSaveShaderProfileSheet = false
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private var importShaderCodeModal: some View {
+                  NavigationView {
+                      Form {
+                          Section(header: Text("Dán mã Preset Shader (TUN-SH-...)")) {
+                              TextEditor(text: $importShaderCodeText)
+                                  .font(.caption.monospaced())
+                                  .frame(minHeight: 110)
+                              Button("Dán từ Bộ nhớ tạm (Clipboard)") {
+                                  if let clip = UIPasteboard.general.string {
+                                      importShaderCodeText = clip
+                                  }
+                              }
+                              .foregroundColor(.teal)
+                          }
+                      }
+                      .navigationTitle("Nhập mã Preset Shader")
+                      .toolbar {
+                          ToolbarItem(placement: .cancellationAction) {
+                              Button("Huỷ") { showingImportShaderCodeSheet = false }
+                          }
+                          ToolbarItem(placement: .confirmationAction) {
+                              Button("Nạp & Lưu") {
+                                  if let decoded = CustomShaderProfile.importShareCode(importShaderCodeText) {
+                                      store.saveShaderProfile(decoded)
+                                      applyShaderProfile(decoded)
+                                      showingImportShaderCodeSheet = false
+                                  } else {
+                                      alertMessage = "Mã Preset Shader không hợp lệ! Vui lòng kiểm tra lại chuỗi TUN-SH-..."
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+
               private func sliderRow(_ label: String, value: Binding<Float>, range: ClosedRange<Float>, step: Float) -> some View {
                   VStack(alignment: .leading, spacing: 4) {
                       HStack {
                           Text(label).font(.caption).foregroundColor(.gray)
                           Spacer()
-                          Text(String(format: "%.3f", value.wrappedValue))
+                          Text(String(format: "%.6f", value.wrappedValue))
                               .font(.caption.monospaced().bold())
                               .foregroundColor(.teal)
                       }
@@ -2106,12 +3461,23 @@ jobs:
                       defer { if secured { url.stopAccessingSecurityScopedResource() } }
                       do {
                           let data = try Data(contentsOf: url)
-                          sourceData = data
-                          sourceName = url.lastPathComponent
-                          let meta = UnityFSEngine.analyze(data: data, fileName: sourceName, isBundledDefault: false)
-                          metadata = meta
-                          boneCount = meta.boneCountFound
-                          patchResult = nil
+                          let name = url.lastPathComponent
+                          if importPurpose == "charShader" {
+                              charShaderData = data
+                              charShaderName = name
+                              shaderPatchResult = nil
+                          } else if importPurpose == "gunShader" {
+                              gunShaderData = data
+                              gunShaderName = name
+                              shaderPatchResult = nil
+                          } else {
+                              avatarSourceData = data
+                              avatarSourceName = name
+                              let meta = UnityFSEngine.analyze(data: data, fileName: name, isBundledDefault: false)
+                              avatarMetadata = meta
+                              boneCount = meta.boneCountFound
+                              avatarPatchResult = nil
+                          }
                       } catch {
                           alertMessage = "Không đọc được tệp: \(error.localizedDescription)"
                       }
@@ -2121,10 +3487,10 @@ jobs:
               }
 
               private func runAvatarPatch() {
-                  guard let src = sourceData else { return }
-                  patchResult = UnityFSEngine.applyAvatarPatch(
+                  guard let src = avatarSourceData else { return }
+                  avatarPatchResult = UnityFSEngine.applyAvatarPatch(
                       source: src,
-                      fileName: sourceName,
+                      fileName: avatarSourceName,
                       preset: selectedPreset,
                       posX: posX, posY: posY, posZ: posZ,
                       scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
@@ -2191,8 +3557,8 @@ jobs:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
                   PRODUCT_NAME: TunUnityFS
-                  MARKETING_VERSION: "35.0"
-                  CURRENT_PROJECT_VERSION: "9"
+                  MARKETING_VERSION: "37.0"
+                  CURRENT_PROJECT_VERSION: "14"
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -2228,7 +3594,14 @@ jobs:
           cp -r "$APP_PATH" "$RUNNER_TEMP/Payload/"
           rm -rf "$RUNNER_TEMP/Payload/TunUnityFS.app/_CodeSignature"
 
-          cp -f "$RUNNER_TEMP/assetindexer_bundled" "$RUNNER_TEMP/Payload/TunUnityFS.app/assetindexer"
+          # Bundle all 3 original files into the IPA
+          cp -f "$RUNNER_TEMP/bundled_assets/avatar_default.bin" "$RUNNER_TEMP/Payload/TunUnityFS.app/avatar_default.bin"
+          if [ -f "$RUNNER_TEMP/bundled_assets/shaders_default.bin" ]; then
+            cp -f "$RUNNER_TEMP/bundled_assets/shaders_default.bin" "$RUNNER_TEMP/Payload/TunUnityFS.app/shaders_default.bin"
+          fi
+          if [ -f "$RUNNER_TEMP/bundled_assets/char_shader_default.bin" ]; then
+            cp -f "$RUNNER_TEMP/bundled_assets/char_shader_default.bin" "$RUNNER_TEMP/Payload/TunUnityFS.app/char_shader_default.bin"
+          fi
 
           if command -v ldid >/dev/null 2>&1; then
             ldid -SBuildSrc/Unsandbox.entitlements "$RUNNER_TEMP/Payload/TunUnityFS.app/TunUnityFS"
