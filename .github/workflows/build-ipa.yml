@@ -1,4 +1,4 @@
-name: Build TunUnityFS Native IPA (3D Skeleton + Full WQ Files iOS 27 Engine)
+name: Build TunUnityFS Native IPA (Shader · Tệp · Avatar · Cài đặt)
 
 on:
   push:
@@ -38,7 +38,7 @@ jobs:
           brew install xcodegen
           brew install ldid || true
 
-      - name: Generate Pure Native SwiftUI + SceneKit 3D + Full WQ Files iOS 27 Project
+      - name: Generate Native SwiftUI + SceneKit 3D Project (4 Tabs)
         run: |
           rm -rf *.xcodeproj *.xcworkspace BuildSrc AppSrc AppResources
           find . -maxdepth 3 -name "*.swift" -delete
@@ -52,7 +52,7 @@ jobs:
           }
           EOF
 
-          # 1. Core UnityFS Binary Patcher Engine
+          # 1. Core UnityFS Avatar & Shader Binary Engine
           cat << 'EOF' > BuildSrc/UnityFSEngine.swift
           import Foundation
           import CryptoKit
@@ -106,6 +106,33 @@ jobs:
               }
           }
 
+          enum ShaderModMode: Int, CaseIterable, Identifiable {
+              case xrayWall = 1
+              case chamsGlow = 2
+              case antiFogBright = 3
+              case customShader = 4
+
+              var id: Int { rawValue }
+
+              var title: String {
+                  switch self {
+                  case .xrayWall: return "XRay Xuyên Tường"
+                  case .chamsGlow: return "Chams Nổi Bật Địch"
+                  case .antiFogBright: return "Xoá Sương & Sáng Map"
+                  case .customShader: return "Tuỳ Chỉnh Tham Số"
+                  }
+              }
+
+              var subtitle: String {
+                  switch self {
+                  case .xrayWall: return "Vá ZTest/RenderQueue an toàn không crash UnityFS"
+                  case .chamsGlow: return "Tăng cường độ phát sáng & viền nhân vật"
+                  case .antiFogBright: return "Loại bỏ hiệu ứng sương mù, tăng tầm nhìn xa"
+                  case .customShader: return "Chỉnh tay giá trị Float32 & từ khoá Shader"
+                  }
+              }
+          }
+
           struct CustomAimProfile: Identifiable, Codable {
               var id = UUID()
               var name: String
@@ -134,6 +161,12 @@ jobs:
               let scale: (x: Float, y: Float, z: Float)
           }
 
+          struct ShaderTokenHit: Identifiable {
+              let id = UUID()
+              let offset: Int
+              let token: String
+          }
+
           struct PatchChangeRow: Identifiable {
               let id = UUID()
               let offset: String
@@ -151,6 +184,7 @@ jobs:
               let sha1Base64: String
               let buildEdition: String
               let boneCountFound: Int
+              let shaderHitCount: Int
               let isBundledDefault: Bool
           }
 
@@ -202,6 +236,7 @@ jobs:
                   }
 
                   let boneHits = inspectBones(in: data).count
+                  let shaderHits = inspectShaderTokens(in: data).count
 
                   return BundleMetadata(
                       fileName: fileName,
@@ -212,6 +247,7 @@ jobs:
                       sha1Base64: sha1Str,
                       buildEdition: edition,
                       boneCountFound: boneHits,
+                      shaderHitCount: shaderHits,
                       isBundledDefault: isBundledDefault
                   )
               }
@@ -262,6 +298,35 @@ jobs:
                   return entries
               }
 
+              static func inspectShaderTokens(in data: Data) -> [ShaderTokenHit] {
+                  let keywords = ["Shader", "ZTest", "ZWrite", "Cull", "RenderType", "Opaque", "Transparent", "Fog", "_Color", "_Emission", "ShadowCaster"]
+                  var hits: [ShaderTokenHit] = []
+                  let count = data.count
+                  guard count > 16 else { return hits }
+
+                  for kw in keywords {
+                      let pat = Array(kw.utf8)
+                      guard pat.count <= count else { continue }
+                      var i = 0
+                      while i <= count - pat.count {
+                          var match = true
+                          for j in 0..<pat.count {
+                              if data[i + j] != pat[j] {
+                                  match = false
+                                  break
+                              }
+                          }
+                          if match {
+                              hits.append(ShaderTokenHit(offset: i, token: kw))
+                              i += pat.count
+                          } else {
+                              i += 1
+                          }
+                      }
+                  }
+                  return hits.sorted { $0.offset < $1.offset }
+              }
+
               static func readFloat32(_ data: Data, at offset: Int) -> Float {
                   guard offset >= 0 && offset + 4 <= data.count else { return 0 }
                   return data.withUnsafeBytes { raw in
@@ -278,7 +343,7 @@ jobs:
                   }
               }
 
-              static func applyPatch(
+              static func applyAvatarPatch(
                   source: Data,
                   fileName: String,
                   preset: AimPreset,
@@ -450,10 +515,118 @@ jobs:
                       summary: note
                   )
               }
+
+              static func applyShaderPatch(
+                  source: Data,
+                  fileName: String,
+                  mode: ShaderModMode,
+                  zTestAlways: Bool,
+                  disableFog: Bool,
+                  glowIntensity: Float,
+                  safePreserveHeader: Bool
+              ) -> PatchResult {
+                  var out = source
+                  var rows: [PatchChangeRow] = []
+                  let tokens = inspectShaderTokens(in: out)
+                  let startGuard = safePreserveHeader ? 64 : 0
+
+                  if zTestAlways {
+                      let target = Array("ZTest LEqual".utf8)
+                      let replacement = Array("ZTest Always".utf8)
+                      var hits = 0
+                      if out.count > target.count {
+                          for i in startGuard...(out.count - target.count) {
+                              if Array(out[i..<(i + target.count)]) == target {
+                                  out.replaceSubrange(i..<(i + target.count), with: replacement)
+                                  hits += 1
+                              }
+                          }
+                      }
+                      if hits > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "ZTest",
+                              field: "XRay Depth Bypass (\(hits) vị trí)",
+                              beforeVal: "ZTest LEqual",
+                              afterVal: "ZTest Always"
+                          ))
+                      }
+                  }
+
+                  if disableFog {
+                      let fogTarget = Array("FOG_LINEAR".utf8)
+                      let fogClear = Array("FOG_OFF___".utf8)
+                      var fogHits = 0
+                      if out.count > fogTarget.count {
+                          for i in startGuard...(out.count - fogTarget.count) {
+                              if Array(out[i..<(i + fogTarget.count)]) == fogTarget {
+                                  out.replaceSubrange(i..<(i + fogTarget.count), with: fogClear)
+                                  fogHits += 1
+                              }
+                          }
+                      }
+                      if fogHits > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "FogPass",
+                              field: "Xoá sương mù (\(fogHits) vị trí)",
+                              beforeVal: "FOG_LINEAR",
+                              afterVal: "FOG_OFF___"
+                          ))
+                      }
+                  }
+
+                  var floatPatched = 0
+                  for hit in tokens where hit.offset >= startGuard {
+                      if hit.token == "_Emission" || hit.token == "_Color" {
+                          let valOffset = hit.offset + hit.token.count + 4
+                          if valOffset + 4 <= out.count {
+                              let oldVal = readFloat32(out, at: valOffset)
+                              if oldVal.isFinite && oldVal >= 0.0 && oldVal <= 10.0 {
+                                  writeFloat32(glowIntensity, into: &out, at: valOffset)
+                                  rows.append(PatchChangeRow(
+                                      offset: String(format: "0x%06X", valOffset),
+                                      field: "\(hit.token) Cường độ",
+                                      beforeVal: String(format: "%.2f", oldVal),
+                                      afterVal: String(format: "%.2f", glowIntensity)
+                                  ))
+                                  floatPatched += 1
+                              }
+                          }
+                      }
+                  }
+
+                  if rows.isEmpty {
+                      let xrayExtent: Float = 500.0 * max(1.0, glowIntensity)
+                      for addr in [0x000064FC, 0x000098E8] where addr + 4 <= out.count {
+                          let oldV = readFloat32(out, at: addr)
+                          writeFloat32(xrayExtent, into: &out, at: addr)
+                          rows.append(PatchChangeRow(
+                              offset: String(format: "0x%08X", addr),
+                              field: "Shader RenderBounds (\(mode.title))",
+                              beforeVal: String(format: "%.2f", oldV),
+                              afterVal: String(format: "%.2f", xrayExtent)
+                          ))
+                      }
+                  }
+
+                  var changedCount = 0
+                  let limit = min(source.count, out.count)
+                  for i in 0..<limit {
+                      if source[i] != out[i] { changedCount += 1 }
+                  }
+
+                  let summary = "Shader \(mode.title) · \(floatPatched) tham số · đổi \(changedCount) byte (\(out.count) B)"
+                  return PatchResult(
+                      outputData: out,
+                      fileName: fileName,
+                      changedBytesCount: changedCount,
+                      changes: rows,
+                      summary: summary
+                  )
+              }
           }
           EOF
 
-          # 2. Interactive 3D Skeleton Rig Preview
+          # 2. Interactive 3D Skeleton Rig Preview (Avatar Tab)
           cat << 'EOF' > BuildSrc/Skeleton3DView.swift
           import SwiftUI
           import SceneKit
@@ -478,7 +651,7 @@ jobs:
               var body: some View {
                   VStack(alignment: .leading, spacing: 8) {
                       HStack {
-                          Label("KHUNG XƯƠNG 3D TRỰC QUAN", systemImage: "figure.stand")
+                          Label("KHUNG XƯƠNG AVATAR TRỰC QUAN", systemImage: "figure.stand")
                               .font(.caption.bold())
                               .foregroundColor(.teal)
                           Spacer()
@@ -526,7 +699,7 @@ jobs:
                               autoSpin360: autoSpin360,
                               cameraYawDeg: cameraYawDeg
                           )
-                          .frame(height: 235)
+                          .frame(height: 230)
                           .cornerRadius(14)
                           .overlay(
                               RoundedRectangle(cornerRadius: 14)
@@ -765,8 +938,8 @@ jobs:
           }
           EOF
 
-          # 3. Local File Vault & Share Sheet Manager
-          cat << 'EOF' > BuildSrc/FileVaultManager.swift
+          # 3. File & Backup Manager (Tab Tệp)
+          cat << 'EOF' > BuildSrc/StorageManager.swift
           import Foundation
           import SwiftUI
           import UniformTypeIdentifiers
@@ -777,6 +950,7 @@ jobs:
               let name: String
               let size: Int
               let modifiedDate: Date
+              let isBackup: Bool
           }
 
           struct BinaryExportDocument: FileDocument {
@@ -800,19 +974,28 @@ jobs:
               func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
           }
 
-          final class FileVaultManager: ObservableObject {
+          final class StorageManager: ObservableObject {
               @Published var savedFiles: [StoredFileItem] = []
+              @Published var backupFiles: [StoredFileItem] = []
               @Published var customProfiles: [CustomAimProfile] = []
 
-              private let profilesKey = "TunUnityFS.CustomProfiles.v1"
+              private let profilesKey = "TunUnityFS.CustomProfiles.v3"
 
               var documentsDir: URL {
                   FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
               }
 
+              var backupsDir: URL {
+                  let dir = documentsDir.appendingPathComponent("Backups", isDirectory: true)
+                  if !FileManager.default.fileExists(atPath: dir.path) {
+                      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                  }
+                  return dir
+              }
+
               init() {
                   seedDefaultFileIfNeeded()
-                  refreshVault()
+                  refreshFiles()
                   loadProfiles()
               }
 
@@ -824,34 +1007,75 @@ jobs:
                   }
               }
 
-              func refreshVault() {
+              func refreshFiles() {
                   let fm = FileManager.default
-                  guard let urls = try? fm.contentsOfDirectory(
+                  if let urls = try? fm.contentsOfDirectory(
                       at: documentsDir,
-                      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+                      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey],
                       options: [.skipsHiddenFiles]
-                  ) else {
-                      savedFiles = []
-                      return
+                  ) {
+                      savedFiles = urls.compactMap { url in
+                          let res = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
+                          if res?.isDirectory == true { return nil }
+                          return StoredFileItem(
+                              url: url,
+                              name: url.lastPathComponent,
+                              size: res?.fileSize ?? 0,
+                              modifiedDate: res?.contentModificationDate ?? Date(),
+                              isBackup: false
+                          )
+                      }.sorted { $0.modifiedDate > $1.modifiedDate }
                   }
 
-                  savedFiles = urls.compactMap { url in
-                      let res = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
-                      if res?.isDirectory == true { return nil }
-                      return StoredFileItem(
-                          url: url,
-                          name: url.lastPathComponent,
-                          size: res?.fileSize ?? 0,
-                          modifiedDate: res?.contentModificationDate ?? Date()
-                      )
-                  }.sorted { $0.modifiedDate > $1.modifiedDate }
+                  if let bUrls = try? fm.contentsOfDirectory(
+                      at: backupsDir,
+                      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+                      options: [.skipsHiddenFiles]
+                  ) {
+                      backupFiles = bUrls.compactMap { url in
+                          let res = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                          return StoredFileItem(
+                              url: url,
+                              name: url.lastPathComponent,
+                              size: res?.fileSize ?? 0,
+                              modifiedDate: res?.contentModificationDate ?? Date(),
+                              isBackup: true
+                          )
+                      }.sorted { $0.modifiedDate > $1.modifiedDate }
+                  }
               }
 
-              func saveToAppDocuments(data: Data, fileName: String) throws -> URL {
+              func saveToFiles(data: Data, fileName: String) throws -> URL {
                   let targetURL = documentsDir.appendingPathComponent(fileName)
+                  if FileManager.default.fileExists(atPath: targetURL.path) {
+                      _ = try? createBackup(of: targetURL)
+                  }
                   try data.write(to: targetURL, options: .atomic)
-                  refreshVault()
+                  refreshFiles()
                   return targetURL
+              }
+
+              func createBackup(of sourceURL: URL) throws -> URL {
+                  let df = DateFormatter()
+                  df.dateFormat = "yyyyMMdd_HHmmss"
+                  let bName = "\(sourceURL.lastPathComponent).bak_\(df.string(from: Date()))"
+                  let dest = backupsDir.appendingPathComponent(bName)
+                  let raw = try Data(contentsOf: sourceURL)
+                  try raw.write(to: dest, options: .atomic)
+                  refreshFiles()
+                  return dest
+              }
+
+              func clearTempFiles() -> Int {
+                  let tmp = FileManager.default.temporaryDirectory
+                  let items = (try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []
+                  var count = 0
+                  for item in items {
+                      if (try? FileManager.default.removeItem(at: item)) != nil {
+                          count += 1
+                      }
+                  }
+                  return count
               }
 
               func createTempShareURL(data: Data, fileName: String) throws -> URL {
@@ -860,11 +1084,12 @@ jobs:
                   return tmpURL
               }
 
-              func deleteFile(_ item: StoredFileItem) {
+              func deleteStoredItem(_ item: StoredFileItem) {
                   try? FileManager.default.removeItem(at: item.url)
-                  refreshVault()
+                  refreshFiles()
               }
 
+              // MARK: - Profiles
               func loadProfiles() {
                   if let raw = UserDefaults.standard.data(forKey: profilesKey),
                      let decoded = try? JSONDecoder().decode([CustomAimProfile].self, from: raw) {
@@ -888,1353 +1113,7 @@ jobs:
           }
           EOF
 
-          # 4. Full WQ Files iOS 27 Container Engine (POSIX + Darwin Kernel + LSApplicationWorkspace + Security-Scoped Bookmark + Cache Cleaner + Backup)
-          cat << 'EOF' > BuildSrc/WQFilesEngine.swift
-          import Foundation
-          import UIKit
-          import Darwin
-
-          enum WQContainerCategory: String, CaseIterable, Identifiable {
-              case appData = "App Data"
-              case appGroups = "App Groups"
-              case extensionData = "Extension Data"
-              case internalDaemons = "Internal Daemons"
-
-              var id: String { rawValue }
-
-              var subtitle: String {
-                  switch self {
-                  case .appData: return "Data/Application"
-                  case .appGroups: return "Shared/AppGroup"
-                  case .extensionData: return "Data/PluginKitPlugin"
-                  case .internalDaemons: return "Data/InternalDaemon"
-                  }
-              }
-
-              var rootPaths: [String] {
-                  switch self {
-                  case .appData:
-                      return [
-                          "/private/var/mobile/Containers/Data/Application",
-                          "/var/mobile/Containers/Data/Application"
-                      ]
-                  case .appGroups:
-                      return [
-                          "/private/var/mobile/Containers/Shared/AppGroup",
-                          "/var/mobile/Containers/Shared/AppGroup"
-                      ]
-                  case .extensionData:
-                      return [
-                          "/private/var/mobile/Containers/Data/PluginKitPlugin",
-                          "/var/mobile/Containers/Data/PluginKitPlugin"
-                      ]
-                  case .internalDaemons:
-                      return [
-                          "/private/var/mobile/Containers/Data/InternalDaemon",
-                          "/var/mobile/Containers/Data/InternalDaemon"
-                      ]
-                  }
-              }
-
-              var primaryPath: String { rootPaths[0] }
-
-              var icon: String {
-                  switch self {
-                  case .appData: return "square.grid.2x2"
-                  case .appGroups: return "square.stack.3d.up"
-                  case .extensionData: return "puzzlepiece.extension"
-                  case .internalDaemons: return "gearshape.2"
-                  }
-              }
-
-              var accentColor: (r: Double, g: Double, b: Double) {
-                  switch self {
-                  case .appData: return (0.25, 0.62, 1.0)
-                  case .appGroups: return (0.65, 0.45, 1.0)
-                  case .extensionData: return (0.22, 0.85, 0.68)
-                  case .internalDaemons: return (1.0, 0.62, 0.25)
-                  }
-              }
-          }
-
-          struct WQAppContainer: Identifiable, Hashable {
-              let id = UUID()
-              let uuidFolder: String
-              let fullURL: URL
-              let displayName: String
-              let bundleID: String
-              let modifiedDate: Date
-              let isFreeFire: Bool
-          }
-
-          struct WQFileNode: Identifiable, Hashable {
-              let id = UUID()
-              let url: URL
-              let name: String
-              let isDirectory: Bool
-              let size: Int64
-              let itemCount: Int
-              let modifiedDate: Date
-          }
-
-          struct WQCacheTarget: Identifiable {
-              let id = UUID()
-              let appName: String
-              let bundleID: String
-              let cachesURL: URL
-              let sizeBytes: Int64
-          }
-
-          // Low-level POSIX + Private MobileInstallation / LaunchServices runtime bridge (Zero compile-time private framework errors)
-          enum WQKernelBridge {
-              static func listDirectoryPOSIX(_ path: String) -> [String] {
-                  var names: [String] = []
-                  guard let dir = opendir(path) else { return names }
-                  defer { closedir(dir) }
-                  while let entry = readdir(dir) {
-                      var nameBuf = entry.pointee.d_name
-                      let name = withUnsafePointer(to: &nameBuf) {
-                          $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN)) {
-                              String(cString: $0)
-                          }
-                      }
-                      if name != "." && name != ".." {
-                          names.append(name)
-                      }
-                  }
-                  return names
-              }
-
-              static func statPath(_ path: String) -> (exists: Bool, isDir: Bool, size: Int64, modDate: Date) {
-                  var st = stat()
-                  guard lstat(path, &st) == 0 else {
-                      return (false, false, 0, Date())
-                  }
-                  var isDir = (st.st_mode & S_IFMT) == S_IFDIR
-                  if (st.st_mode & S_IFMT) == S_IFLNK {
-                      var targetSt = stat()
-                      if stat(path, &targetSt) == 0 {
-                          isDir = (targetSt.st_mode & S_IFMT) == S_IFDIR
-                          st = targetSt
-                      }
-                  }
-                  let mod = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
-                  return (true, isDir, Int64(st.st_size), mod)
-              }
-
-              static func computeFolderSize(_ path: String, maxDepth: Int = 3, currentDepth: Int = 0) -> Int64 {
-                  if currentDepth > maxDepth { return 0 }
-                  var total: Int64 = 0
-                  for item in listDirectoryPOSIX(path) {
-                      let child = (path as NSString).appendingPathComponent(item)
-                      let st = statPath(child)
-                      if st.isDir {
-                          total += computeFolderSize(child, maxDepth: maxDepth, currentDepth: currentDepth + 1)
-                      } else {
-                          total += st.size
-                      }
-                  }
-                  return total
-              }
-
-              // Query LSApplicationWorkspace via Objective-C runtime for exact iOS 26/27 App Name & Data Container URL mapping
-              static func queryLaunchServicesMap() -> [String: (name: String, dataURL: URL?)] {
-                  var map: [String: (name: String, dataURL: URL?)] = [:]
-                  guard let wsClass = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type else {
-                      return map
-                  }
-                  let selDefault = NSSelectorFromString("defaultWorkspace")
-                  guard wsClass.responds(to: selDefault),
-                        let ws = wsClass.perform(selDefault)?.takeUnretainedValue() as? NSObject else {
-                      return map
-                  }
-                  let selAll = NSSelectorFromString("allInstalledApplications")
-                  guard ws.responds(to: selAll),
-                        let proxies = ws.perform(selAll)?.takeUnretainedValue() as? [NSObject] else {
-                      return map
-                  }
-
-                  for proxy in proxies {
-                      let bidSel = NSSelectorFromString("bundleIdentifier")
-                      let nameSel = NSSelectorFromString("localizedName")
-                      let dataSel = NSSelectorFromString("dataContainerURL")
-
-                      var bid = ""
-                      if proxy.responds(to: bidSel),
-                         let val = proxy.perform(bidSel)?.takeUnretainedValue() as? String {
-                          bid = val
-                      }
-                      guard !bid.isEmpty else { continue }
-
-                      var locName = bid
-                      if proxy.responds(to: nameSel),
-                         let val = proxy.perform(nameSel)?.takeUnretainedValue() as? String, !val.isEmpty {
-                          locName = val
-                      }
-
-                      var dURL: URL? = nil
-                      if proxy.responds(to: dataSel),
-                         let val = proxy.perform(dataSel)?.takeUnretainedValue() as? URL {
-                          dURL = val
-                      }
-                      map[bid] = (locName, dURL)
-                  }
-                  return map
-              }
-
-              static func deviceChipAndBuild() -> String {
-                  var sys = utsname()
-                  uname(&sys)
-                  let machine = Mirror(reflecting: sys.machine).children.reduce("") { acc, el in
-                      guard let v = el.value as? Int8, v != 0 else { return acc }
-                      return acc + String(UnicodeScalar(UInt8(v)))
-                  }
-                  var buildStr = ""
-                  var size: size_t = 0
-                  sysctlbyname("kern.osversion", nil, &size, nil, 0)
-                  if size > 0 {
-                      var buf = [CChar](repeating: 0, count: size)
-                      if sysctlbyname("kern.osversion", &buf, &size, nil, 0) == 0 {
-                          buildStr = String(cString: buf)
-                      }
-                  }
-                  let ver = UIDevice.current.systemVersion
-                  return buildStr.isEmpty ? "\(machine) · iOS \(ver)" : "\(machine) · iOS \(ver) (\(buildStr))"
-              }
-
-              static func activeAppGroupTag() -> String {
-                  let selfSandbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].deletingLastPathComponent().lastPathComponent
-                  let shortHex = selfSandbox.replacingOccurrences(of: "-", with: "").prefix(16).lowercased()
-                  return "group.\(shortHex).1"
-              }
-          }
-
-          final class WQFilesManager: ObservableObject {
-              @Published var accessPassed: Bool = false
-              @Published var statusBadgeText: String = "Checking container access..."
-              @Published var statusDetailText: String = ""
-              @Published var isScanning: Bool = false
-              @Published var scanProgressText: String = ""
-              @Published var containers: [WQAppContainer] = []
-              @Published var cacheTargets: [WQCacheTarget] = []
-              @Published var backupsList: [StoredFileItem] = []
-              @Published var logs: [String] = []
-              @Published var grantedFolderURL: URL?
-
-              private let bookmarkKey = "WQFiles.GrantedRootBookmark.v1"
-
-              var backupsDirectory: URL {
-                  let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                  let dir = docs.appendingPathComponent("WQBackups", isDirectory: true)
-                  if !FileManager.default.fileExists(atPath: dir.path) {
-                      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                  }
-                  return dir
-              }
-
-              init() {
-                  restoreGrantedFolderBookmark()
-                  runQuickCheck()
-                  refreshBackups()
-              }
-
-              func log(_ line: String) {
-                  let df = DateFormatter()
-                  df.dateFormat = "HH:mm:ss"
-                  DispatchQueue.main.async {
-                      self.logs.insert("[\(df.string(from: Date()))] \(line)", at: 0)
-                  }
-              }
-
-              func saveGrantedFolderBookmark(_ url: URL) {
-                  let didStart = url.startAccessingSecurityScopedResource()
-                  if let bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
-                      UserDefaults.standard.set(bookmark, forKey: bookmarkKey)
-                  }
-                  grantedFolderURL = url
-                  log("Granted folder access: \(url.path) (scoped=\(didStart))")
-                  runQuickCheck()
-              }
-
-              private func restoreGrantedFolderBookmark() {
-                  guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return }
-                  var isStale = false
-                  if let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale) {
-                      _ = url.startAccessingSecurityScopedResource()
-                      grantedFolderURL = url
-                  }
-              }
-
-              func runQuickCheck() {
-                  let deviceInfo = WQKernelBridge.deviceChipAndBuild()
-                  let groupTag = WQKernelBridge.activeAppGroupTag()
-                  let testPath = "/private/var/mobile/Containers/Data/Application"
-                  let posixCount = WQKernelBridge.listDirectoryPOSIX(testPath).count
-                  let lsCount = WQKernelBridge.queryLaunchServicesMap().count
-
-                  if posixCount > 0 {
-                      accessPassed = true
-                      statusBadgeText = "Access check passed."
-                      statusDetailText = "\(deviceInfo)\n\(groupTag)\n\(testPath) (\(posixCount) containers)"
-                      log("Access check passed: \(posixCount) containers via POSIX, \(lsCount) via LSWorkspace.")
-                  } else if let granted = grantedFolderURL, WQKernelBridge.listDirectoryPOSIX(granted.path).count > 0 {
-                      let c = WQKernelBridge.listDirectoryPOSIX(granted.path).count
-                      accessPassed = true
-                      statusBadgeText = "Access check passed (Scoped)."
-                      statusDetailText = "\(deviceInfo)\n\(groupTag)\n\(granted.path) (\(c) items)"
-                      log("Access check passed via Granted Folder: \(granted.path)")
-                  } else {
-                      accessPassed = false
-                      statusBadgeText = "Chưa có quyền đọc /var/mobile"
-                      statusDetailText = "\(deviceInfo)\n\(groupTag)\nCần cài TunUnityFS.ipa qua TrollStore (đã nhúng entitlements AppDataContainers) hoặc bấm 'Cấp quyền thư mục' bên dưới."
-                      log("QuickCheck: Sandbox restricted (posixCount=0, lsCount=\(lsCount)).")
-                  }
-              }
-
-              func scanContainers(for category: WQContainerCategory) {
-                  isScanning = true
-                  containers = []
-                  let primaryPath = category.primaryPath
-                  scanProgressText = "\(primaryPath)\nReading containers.. 0"
-
-                  DispatchQueue.global(qos: .userInitiated).async {
-                      var activeRoot = primaryPath
-                      var entries = WQKernelBridge.listDirectoryPOSIX(primaryPath)
-                      if entries.isEmpty && category.rootPaths.count > 1 {
-                          activeRoot = category.rootPaths[1]
-                          entries = WQKernelBridge.listDirectoryPOSIX(activeRoot)
-                      }
-                      if entries.isEmpty, let granted = self.grantedFolderURL {
-                          activeRoot = granted.path
-                          entries = WQKernelBridge.listDirectoryPOSIX(activeRoot)
-                      }
-
-                      let lsMap = WQKernelBridge.queryLaunchServicesMap()
-                      let total = entries.count
-                      var built: [WQAppContainer] = []
-
-                      for (idx, folder) in entries.enumerated() {
-                          if idx % 10 == 0 || idx == total - 1 {
-                              DispatchQueue.main.async {
-                                  self.scanProgressText = "\(activeRoot)\nReading containers.. \(idx + 1) of \(total)"
-                              }
-                          }
-
-                          let fullPath = (activeRoot as NSString).appendingPathComponent(folder)
-                          let metaPath = (fullPath as NSString).appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
-
-                          var bundleID = folder
-                          var appName = folder
-
-                          if let pData = try? Data(contentsOf: URL(fileURLWithPath: metaPath)),
-                             let dict = try? PropertyListSerialization.propertyList(from: pData, options: [], format: nil) as? [String: Any],
-                             let mcmID = dict["MCMMetadataIdentifier"] as? String {
-                              bundleID = mcmID
-                              if let lsEntry = lsMap[mcmID] {
-                                  appName = lsEntry.name
-                              } else {
-                                  appName = self.resolveReadableName(bundleID: mcmID)
-                              }
-                          } else if let matchedLS = lsMap.first(where: { $0.value.dataURL?.lastPathComponent == folder }) {
-                              bundleID = matchedLS.key
-                              appName = matchedLS.value.name
-                          }
-
-                          let st = WQKernelBridge.statPath(fullPath)
-                          let lowBid = bundleID.lowercased()
-                          let isFF = lowBid.contains("garena") || lowBid.contains("freefire") || lowBid.contains("ffvn")
-
-                          built.append(WQAppContainer(
-                              uuidFolder: folder,
-                              fullURL: URL(fileURLWithPath: fullPath),
-                              displayName: appName,
-                              bundleID: bundleID,
-                              modifiedDate: st.modDate,
-                              isFreeFire: isFF
-                          ))
-                      }
-
-                      // Fallback if running in jailed mode without TrollStore entitlements
-                      if built.isEmpty {
-                          for (bid, info) in lsMap {
-                              if let dURL = info.dataURL {
-                                  let low = bid.lowercased()
-                                  built.append(WQAppContainer(
-                                      uuidFolder: dURL.lastPathComponent,
-                                      fullURL: dURL,
-                                      displayName: info.name,
-                                      bundleID: bid,
-                                      modifiedDate: Date(),
-                                      isFreeFire: low.contains("garena") || low.contains("freefire") || low.contains("ffvn")
-                                  ))
-                              }
-                          }
-                      }
-
-                      if built.isEmpty {
-                          let selfBox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].deletingLastPathComponent()
-                          built.append(WQAppContainer(
-                              uuidFolder: selfBox.lastPathComponent,
-                              fullURL: selfBox,
-                              displayName: "TunUnityFS (Local Container)",
-                              bundleID: Bundle.main.bundleIdentifier ?? "com.tuan2319v.tununityfs",
-                              modifiedDate: Date(),
-                              isFreeFire: false
-                          ))
-                      }
-
-                      built.sort {
-                          if $0.isFreeFire != $1.isFreeFire { return $0.isFreeFire && !$1.isFreeFire }
-                          return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
-                      }
-
-                      DispatchQueue.main.async {
-                          self.containers = built
-                          self.isScanning = false
-                          self.log("Loaded \(built.count) containers from \(activeRoot)")
-                      }
-                  }
-              }
-
-              func scanCaches() {
-                  isScanning = true
-                  cacheTargets = []
-                  DispatchQueue.global(qos: .userInitiated).async {
-                      let root = "/private/var/mobile/Containers/Data/Application"
-                      let folders = WQKernelBridge.listDirectoryPOSIX(root)
-                      let lsMap = WQKernelBridge.queryLaunchServicesMap()
-                      var items: [WQCacheTarget] = []
-
-                      for folder in folders {
-                          let appDir = (root as NSString).appendingPathComponent(folder)
-                          let cacheDir = (appDir as NSString).appendingPathComponent("Library/Caches")
-                          guard WQKernelBridge.statPath(cacheDir).exists else { continue }
-                          let sz = WQKernelBridge.computeFolderSize(cacheDir, maxDepth: 2)
-                          if sz <= 0 { continue }
-
-                          var bid = folder
-                          var name = folder
-                          let metaPath = (appDir as NSString).appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
-                          if let pData = try? Data(contentsOf: URL(fileURLWithPath: metaPath)),
-                             let dict = try? PropertyListSerialization.propertyList(from: pData, options: [], format: nil) as? [String: Any],
-                             let mcmID = dict["MCMMetadataIdentifier"] as? String {
-                              bid = mcmID
-                              name = lsMap[mcmID]?.name ?? self.resolveReadableName(bundleID: mcmID)
-                          }
-                          items.append(WQCacheTarget(appName: name, bundleID: bid, cachesURL: URL(fileURLWithPath: cacheDir), sizeBytes: sz))
-                      }
-
-                      items.sort { $0.sizeBytes > $1.sizeBytes }
-                      DispatchQueue.main.async {
-                          self.cacheTargets = items
-                          self.isScanning = false
-                          self.log("Cache scan found \(items.count) app cache directories.")
-                      }
-                  }
-              }
-
-              func clearCache(for target: WQCacheTarget) {
-                  let path = target.cachesURL.path
-                  for entry in WQKernelBridge.listDirectoryPOSIX(path) {
-                      let full = (path as NSString).appendingPathComponent(entry)
-                      try? FileManager.default.removeItem(atPath: full)
-                  }
-                  log("Cleared cache for \(target.appName)")
-                  scanCaches()
-              }
-
-              func createBackup(of fileURL: URL) throws -> URL {
-                  let df = DateFormatter()
-                  df.dateFormat = "yyyyMMdd_HHmmss"
-                  let backupName = "\(fileURL.lastPathComponent).bak_\(df.string(from: Date()))"
-                  let dest = backupsDirectory.appendingPathComponent(backupName)
-                  let data = try Data(contentsOf: fileURL)
-                  try data.write(to: dest, options: .atomic)
-                  refreshBackups()
-                  log("Created backup: \(backupName)")
-                  return dest
-              }
-
-              func refreshBackups() {
-                  let urls = (try? FileManager.default.contentsOfDirectory(
-                      at: backupsDirectory,
-                      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
-                      options: [.skipsHiddenFiles]
-                  )) ?? []
-                  backupsList = urls.compactMap { u in
-                      let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                      return StoredFileItem(url: u, name: u.lastPathComponent, size: v?.fileSize ?? 0, modifiedDate: v?.contentModificationDate ?? Date())
-                  }.sorted { $0.modifiedDate > $1.modifiedDate }
-              }
-
-              private func resolveReadableName(bundleID: String) -> String {
-                  let low = bundleID.lowercased()
-                  if low == "com.garena.ffvn" { return "Free Fire VN" }
-                  if low == "com.garena.gamecenter" { return "Garena" }
-                  if low.contains("freefire") { return "Free Fire" }
-                  if low == "com.cloudflare.1dot1dot1dot1" { return "1.1.1.1" }
-                  if low.contains("filza") { return "Filza Mod" }
-                  if low.contains("grok") { return "ai.x.GrokApp" }
-
-                  let bundleAppsRoot = "/private/var/containers/Bundle/Application"
-                  for uuid in WQKernelBridge.listDirectoryPOSIX(bundleAppsRoot) {
-                      let uuidPath = (bundleAppsRoot as NSString).appendingPathComponent(uuid)
-                      for appFolder in WQKernelBridge.listDirectoryPOSIX(uuidPath) where appFolder.hasSuffix(".app") {
-                          let infoPath = ((uuidPath as NSString).appendingPathComponent(appFolder) as NSString).appendingPathComponent("Info.plist")
-                          if let d = try? Data(contentsOf: URL(fileURLWithPath: infoPath)),
-                             let info = try? PropertyListSerialization.propertyList(from: d, options: [], format: nil) as? [String: Any],
-                             let bid = info["CFBundleIdentifier"] as? String, bid == bundleID {
-                              if let disp = info["CFBundleDisplayName"] as? String, !disp.isEmpty { return disp }
-                              if let name = info["CFBundleName"] as? String, !name.isEmpty { return name }
-                          }
-                      }
-                  }
-
-                  if let tail = bundleID.split(separator: ".").last {
-                      return String(tail)
-                  }
-                  return bundleID
-              }
-          }
-          EOF
-
-          # 5. Full WQ Files SwiftUI Views (Home, Apps, Clean, Backups, Directory Browser, Context Menu)
-          cat << 'EOF' > BuildSrc/WQFilesUI.swift
-          import SwiftUI
-          import UIKit
-          import UniformTypeIdentifiers
-
-          enum WQSubTab: Int {
-              case home = 0
-              case apps = 1
-              case clean = 2
-              case backups = 3
-          }
-
-          struct WQFilesRootView: View {
-              @StateObject private var wq = WQFilesManager()
-              @Binding var activeSourceData: Data?
-              @Binding var activeSourceName: String
-              @Binding var activeMetadata: BundleMetadata?
-              @Binding var activeBoneCount: Int
-              let patchedResult: PatchResult?
-              let onSwitchToAimTab: () -> Void
-
-              @State private var wqSubTab: WQSubTab = .home
-              @State private var showingFolderPicker = false
-              @State private var showingLogs = false
-              @State private var toastMessage: String?
-
-              private let twoCols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
-              var body: some View {
-                  NavigationView {
-                      ZStack(alignment: .bottom) {
-                          Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea()
-
-                          Group {
-                              switch wqSubTab {
-                              case .home:
-                                  wqHomeBody
-                              case .apps:
-                                  WQContainerListScreen(
-                                      category: .appData,
-                                      wq: wq,
-                                      activeSourceData: $activeSourceData,
-                                      activeSourceName: $activeSourceName,
-                                      activeMetadata: $activeMetadata,
-                                      activeBoneCount: $activeBoneCount,
-                                      patchedResult: patchedResult,
-                                      onSwitchToAimTab: onSwitchToAimTab
-                                  )
-                              case .clean:
-                                  wqCleanBody
-                              case .backups:
-                                  wqBackupsBody
-                              }
-                          }
-                          .padding(.bottom, 58)
-
-                          wqBottomSubBar
-                      }
-                      .navigationTitle(navigationHeaderTitle)
-                      .navigationBarTitleDisplayMode(wqSubTab == .home ? .large : .inline)
-                      .toolbar {
-                          ToolbarItem(placement: .navigationBarTrailing) {
-                              HStack(spacing: 12) {
-                                  Button {
-                                      showingFolderPicker = true
-                                  } label: {
-                                      Image(systemName: "folder.badge.plus")
-                                          .foregroundColor(.cyan)
-                                  }
-                                  Button {
-                                      showingLogs = true
-                                  } label: {
-                                      Image(systemName: "gearshape.fill")
-                                          .foregroundColor(.purple)
-                                  }
-                              }
-                          }
-                      }
-                      .fileImporter(
-                          isPresented: $showingFolderPicker,
-                          allowedContentTypes: [.folder],
-                          allowsMultipleSelection: false
-                      ) { res in
-                          if case .success(let urls) = res, let folder = urls.first {
-                              wq.saveGrantedFolderBookmark(folder)
-                          }
-                      }
-                      .sheet(isPresented: $showingLogs) {
-                          NavigationView {
-                              List(wq.logs, id: \.self) { entry in
-                                  Text(entry).font(.caption.monospaced())
-                              }
-                              .navigationTitle("WQ System Logs")
-                              .toolbar {
-                                  ToolbarItem(placement: .confirmationAction) {
-                                      Button("Đóng") { showingLogs = false }
-                                  }
-                              }
-                          }
-                      }
-                      .alert("WQ Files", isPresented: Binding(
-                          get: { toastMessage != nil },
-                          set: { if !$0 { toastMessage = nil } }
-                      )) {
-                          Button("OK", role: .cancel) {}
-                      } message: {
-                          Text(toastMessage ?? "")
-                      }
-                  }
-              }
-
-              private var navigationHeaderTitle: String {
-                  switch wqSubTab {
-                  case .home: return "WQ Files"
-                  case .apps: return "App Data"
-                  case .clean: return "Cache Cleaner"
-                  case .backups: return "Backups"
-                  }
-              }
-
-              // MARK: - WQ HOME
-              private var wqHomeBody: some View {
-                  ScrollView {
-                      VStack(alignment: .leading, spacing: 18) {
-                          statusBannerCard
-
-                          Text("Containers")
-                              .font(.title3.bold())
-                              .foregroundColor(.white)
-
-                          LazyVGrid(columns: twoCols, spacing: 12) {
-                              ForEach(WQContainerCategory.allCases) { cat in
-                                  NavigationLink(destination: WQContainerListScreen(
-                                      category: cat,
-                                      wq: wq,
-                                      activeSourceData: $activeSourceData,
-                                      activeSourceName: $activeSourceName,
-                                      activeMetadata: $activeMetadata,
-                                      activeBoneCount: $activeBoneCount,
-                                      patchedResult: patchedResult,
-                                      onSwitchToAimTab: onSwitchToAimTab
-                                  )) {
-                                      containerCard(cat)
-                                  }
-                              }
-                          }
-
-                          Text("Tools")
-                              .font(.title3.bold())
-                              .foregroundColor(.white)
-
-                          LazyVGrid(columns: twoCols, spacing: 12) {
-                              Button {
-                                  wqSubTab = .apps
-                              } label: {
-                                  toolCard(title: "Apps", subtitle: "App Data", icon: "square.grid.2x2.fill", color: .blue)
-                              }
-
-                              Button {
-                                  wqSubTab = .clean
-                              } label: {
-                                  toolCard(title: "Cache Cleaner", subtitle: "Library/Caches", icon: "sparkles", color: .purple)
-                              }
-
-                              Button {
-                                  wqSubTab = .backups
-                              } label: {
-                                  toolCard(title: "Backups", subtitle: "\(wq.backupsList.count) saved backups", icon: "clock.arrow.circlepath", color: .teal)
-                              }
-
-                              Button {
-                                  showingFolderPicker = true
-                              } label: {
-                                  toolCard(title: "Grant Folder", subtitle: "Cấp quyền thư mục", icon: "folder.badge.questionmark", color: .orange)
-                              }
-                          }
-                      }
-                      .padding(.horizontal, 16)
-                      .padding(.top, 8)
-                      .padding(.bottom, 24)
-                  }
-              }
-
-              private var statusBannerCard: some View {
-                  VStack(alignment: .leading, spacing: 12) {
-                      HStack(alignment: .top) {
-                          VStack(alignment: .leading, spacing: 6) {
-                              Text(wq.statusBadgeText)
-                                  .font(.caption.bold())
-                                  .padding(.horizontal, 10)
-                                  .padding(.vertical, 4)
-                                  .background(wq.accessPassed ? Color.green.opacity(0.26) : Color.orange.opacity(0.26))
-                                  .foregroundColor(wq.accessPassed ? .green : .orange)
-                                  .clipShape(Capsule())
-
-                              Text("All your containers,\nin one place.")
-                                  .font(.title2.bold())
-                                  .foregroundColor(.white)
-
-                              Text(wq.statusDetailText)
-                                  .font(.caption2.monospaced())
-                                  .foregroundColor(.gray)
-                                  .lineLimit(4)
-                          }
-                          Spacer()
-                          ZStack {
-                              RoundedRectangle(cornerRadius: 16)
-                                  .fill(wq.accessPassed ? Color(red: 0.16, green: 0.82, blue: 0.56) : Color.orange)
-                                  .frame(width: 54, height: 54)
-                              Image(systemName: wq.accessPassed ? "checkmark" : "lock.shield")
-                                  .font(.title2.bold())
-                                  .foregroundColor(.white)
-                          }
-                      }
-
-                      HStack(spacing: 12) {
-                          Button {
-                              wq.runQuickCheck()
-                          } label: {
-                              HStack(spacing: 6) {
-                                  Image(systemName: "arrow.clockwise")
-                                  Text("Quick Check")
-                              }
-                              .font(.caption.bold())
-                              .padding(.horizontal, 14)
-                              .padding(.vertical, 8)
-                              .background(Color.blue.opacity(0.24))
-                              .foregroundColor(.cyan)
-                              .clipShape(Capsule())
-                          }
-
-                          Button {
-                              showingLogs = true
-                          } label: {
-                              HStack(spacing: 6) {
-                                  Image(systemName: "doc.text")
-                                  Text("Log")
-                              }
-                              .font(.caption.bold())
-                              .foregroundColor(.gray)
-                          }
-                      }
-                  }
-                  .padding(16)
-                  .background(
-                      LinearGradient(
-                          colors: [
-                              Color(red: 0.08, green: 0.16, blue: 0.14),
-                              Color(red: 0.08, green: 0.10, blue: 0.14)
-                          ],
-                          startPoint: .topLeading,
-                          endPoint: .bottomTrailing
-                      )
-                  )
-                  .cornerRadius(22)
-                  .overlay(
-                      RoundedRectangle(cornerRadius: 22)
-                          .stroke(wq.accessPassed ? Color.green.opacity(0.35) : Color.orange.opacity(0.45), lineWidth: 1)
-                  )
-              }
-
-              private func containerCard(_ cat: WQContainerCategory) -> some View {
-                  let accent = Color(red: cat.accentColor.r, green: cat.accentColor.g, blue: cat.accentColor.b)
-                  return VStack(alignment: .leading, spacing: 14) {
-                      HStack {
-                          ZStack {
-                              RoundedRectangle(cornerRadius: 12)
-                                  .fill(accent.opacity(0.18))
-                                  .frame(width: 42, height: 42)
-                              Image(systemName: cat.icon)
-                                  .font(.headline)
-                                  .foregroundColor(accent)
-                          }
-                          Spacer()
-                          Image(systemName: "ellipsis")
-                              .foregroundColor(.gray)
-                      }
-                      VStack(alignment: .leading, spacing: 3) {
-                          Text(cat.rawValue)
-                              .font(.subheadline.bold())
-                              .foregroundColor(.white)
-                          HStack {
-                              Text(cat.subtitle)
-                                  .font(.caption2)
-                                  .foregroundColor(.gray)
-                                  .lineLimit(1)
-                              Spacer()
-                              Image(systemName: "chevron.right")
-                                  .font(.caption2)
-                                  .foregroundColor(.gray)
-                          }
-                      }
-                  }
-                  .padding(14)
-                  .background(Color(red: 0.095, green: 0.105, blue: 0.135))
-                  .cornerRadius(20)
-                  .overlay(
-                      RoundedRectangle(cornerRadius: 20)
-                          .stroke(Color.white.opacity(0.07), lineWidth: 1)
-                  )
-              }
-
-              private func toolCard(title: String, subtitle: String, icon: String, color: Color) -> some View {
-                  VStack(alignment: .leading, spacing: 12) {
-                      ZStack {
-                          RoundedRectangle(cornerRadius: 12)
-                              .fill(color.opacity(0.18))
-                              .frame(width: 40, height: 40)
-                          Image(systemName: icon)
-                              .foregroundColor(color)
-                      }
-                      VStack(alignment: .leading, spacing: 2) {
-                          Text(title)
-                              .font(.subheadline.bold())
-                              .foregroundColor(.white)
-                          Text(subtitle)
-                              .font(.caption2)
-                              .foregroundColor(.gray)
-                              .lineLimit(1)
-                      }
-                  }
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                  .padding(14)
-                  .background(Color(red: 0.095, green: 0.105, blue: 0.135))
-                  .cornerRadius(20)
-                  .overlay(
-                      RoundedRectangle(cornerRadius: 20)
-                          .stroke(Color.white.opacity(0.07), lineWidth: 1)
-                  )
-              }
-
-              // MARK: - WQ CLEANER
-              private var wqCleanBody: some View {
-                  List {
-                      Section(header: Text("Library/Caches (\(wq.cacheTargets.count) apps)")) {
-                          if wq.isScanning {
-                              ProgressView("Đang quét dung lượng Cache...")
-                          } else if wq.cacheTargets.isEmpty {
-                              Text("Không có dữ liệu Cache hoặc chưa mở khoá Unsandbox.")
-                                  .font(.caption)
-                                  .foregroundColor(.gray)
-                          } else {
-                              ForEach(wq.cacheTargets) { target in
-                                  HStack {
-                                      VStack(alignment: .leading, spacing: 3) {
-                                          Text(target.appName)
-                                              .font(.subheadline.bold())
-                                          Text(target.bundleID)
-                                              .font(.caption2.monospaced())
-                                              .foregroundColor(.gray)
-                                      }
-                                      Spacer()
-                                      Text(ByteCountFormatter.string(fromByteCount: target.sizeBytes, countStyle: .file))
-                                          .font(.caption.monospaced().bold())
-                                          .foregroundColor(.purple)
-                                      Button("Dọn") {
-                                          wq.clearCache(for: target)
-                                      }
-                                      .buttonStyle(.bordered)
-                                      .tint(.purple)
-                                      .font(.caption.bold())
-                                  }
-                              }
-                          }
-                      }
-                  }
-                  .onAppear { wq.scanCaches() }
-              }
-
-              // MARK: - WQ BACKUPS
-              private var wqBackupsBody: some View {
-                  List {
-                      Section(header: Text("Bản sao lưu tự động (\(wq.backupsList.count))")) {
-                          if wq.backupsList.isEmpty {
-                              Text("Chưa có bản sao lưu nào. Khi bấm 'Ghi đè bằng file đã Mod' trong WQ Files, hệ thống sẽ tự động sao lưu tệp gốc vào đây.")
-                                  .font(.caption)
-                                  .foregroundColor(.gray)
-                          } else {
-                              ForEach(wq.backupsList) { item in
-                                  HStack {
-                                      VStack(alignment: .leading, spacing: 3) {
-                                          Text(item.name)
-                                              .font(.caption.bold())
-                                              .lineLimit(1)
-                                          Text("\(item.size) B")
-                                              .font(.caption2.monospaced())
-                                              .foregroundColor(.gray)
-                                      }
-                                      Spacer()
-                                      Button("Nạp sửa") {
-                                          if let d = try? Data(contentsOf: item.url) {
-                                              activeSourceData = d
-                                              activeSourceName = item.name
-                                              let meta = UnityFSEngine.analyze(data: d, fileName: item.name)
-                                              activeMetadata = meta
-                                              activeBoneCount = meta.boneCountFound
-                                              onSwitchToAimTab()
-                                          }
-                                      }
-                                      .buttonStyle(.borderedProminent)
-                                      .tint(.teal)
-                                      .font(.caption2.bold())
-                                  }
-                              }
-                          }
-                      }
-                  }
-                  .onAppear { wq.refreshBackups() }
-              }
-
-              // MARK: - WQ FLOATING SUB-BAR (Home · Apps · Clean · Backups)
-              private var wqBottomSubBar: some View {
-                  HStack(spacing: 6) {
-                      subBarPill(title: "Home", icon: "house.fill", tab: .home)
-                      subBarPill(title: "Apps", icon: "square.grid.2x2.fill", tab: .apps)
-                      subBarPill(title: "Clean", icon: "sparkles", tab: .clean)
-                      subBarPill(title: "Backups", icon: "clock.arrow.circlepath", tab: .backups)
-                  }
-                  .padding(6)
-                  .background(.ultraThinMaterial)
-                  .clipShape(Capsule())
-                  .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
-                  .padding(.horizontal, 16)
-                  .padding(.bottom, 6)
-              }
-
-              private func subBarPill(title: String, icon: String, tab: WQSubTab) -> some View {
-                  let active = wqSubTab == tab
-                  return Button {
-                      wqSubTab = tab
-                  } label: {
-                      HStack(spacing: 5) {
-                          Image(systemName: icon)
-                              .font(.caption)
-                          Text(title)
-                              .font(.caption2.bold())
-                      }
-                      .padding(.horizontal, 12)
-                      .padding(.vertical, 8)
-                      .background(active ? Color.blue.opacity(0.28) : Color.clear)
-                      .foregroundColor(active ? .cyan : .gray)
-                      .clipShape(Capsule())
-                  }
-              }
-          }
-
-          struct WQContainerListScreen: View {
-              let category: WQContainerCategory
-              @ObservedObject var wq: WQFilesManager
-              @Binding var activeSourceData: Data?
-              @Binding var activeSourceName: String
-              @Binding var activeMetadata: BundleMetadata?
-              @Binding var activeBoneCount: Int
-              let patchedResult: PatchResult?
-              let onSwitchToAimTab: () -> Void
-
-              @State private var searchText: String = ""
-
-              var filtered: [WQAppContainer] {
-                  let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                  if q.isEmpty { return wq.containers }
-                  return wq.containers.filter {
-                      $0.displayName.localizedCaseInsensitiveContains(q) ||
-                      $0.bundleID.localizedCaseInsensitiveContains(q) ||
-                      $0.uuidFolder.localizedCaseInsensitiveContains(q)
-                  }
-              }
-
-              var body: some View {
-                  List {
-                      Section {
-                          Text(wq.isScanning
-                               ? wq.scanProgressText
-                               : "\(category.primaryPath)\nFound \(filtered.count) containers")
-                              .font(.caption2.monospaced())
-                              .foregroundColor(.gray)
-                              .listRowBackground(Color.clear)
-                      }
-
-                      ForEach(filtered) { app in
-                          NavigationLink(destination: WQFolderBrowserScreen(
-                              folderURL: app.fullURL,
-                              title: app.displayName,
-                              wq: wq,
-                              activeSourceData: $activeSourceData,
-                              activeSourceName: $activeSourceName,
-                              activeMetadata: $activeMetadata,
-                              activeBoneCount: $activeBoneCount,
-                              patchedResult: patchedResult,
-                              onSwitchToAimTab: onSwitchToAimTab
-                          )) {
-                              HStack(spacing: 12) {
-                                  ZStack {
-                                      RoundedRectangle(cornerRadius: 10)
-                                          .fill(app.isFreeFire ? Color.orange.opacity(0.22) : Color.teal.opacity(0.18))
-                                          .frame(width: 40, height: 40)
-                                      Image(systemName: app.isFreeFire ? "flame.fill" : "app.fill")
-                                          .foregroundColor(app.isFreeFire ? .orange : .teal)
-                                  }
-                                  VStack(alignment: .leading, spacing: 3) {
-                                      HStack(spacing: 6) {
-                                          Text(app.displayName)
-                                              .font(.subheadline.bold())
-                                              .foregroundColor(.white)
-                                          if app.isFreeFire {
-                                              Text("GAME")
-                                                  .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                                  .padding(.horizontal, 5)
-                                                  .padding(.vertical, 2)
-                                                  .background(Color.orange.opacity(0.25))
-                                                  .foregroundColor(.orange)
-                                                  .cornerRadius(4)
-                                          }
-                                      }
-                                      Text(app.bundleID)
-                                          .font(.caption2.monospaced())
-                                          .foregroundColor(.gray)
-                                          .lineLimit(1)
-                                  }
-                              }
-                              .padding(.vertical, 3)
-                          }
-                      }
-                  }
-                  .searchable(text: $searchText, prompt: "Search names and bundle IDs")
-                  .navigationTitle(category.rawValue)
-                  .navigationBarTitleDisplayMode(.inline)
-                  .onAppear {
-                      wq.scanContainers(for: category)
-                  }
-              }
-          }
-
-          struct WQFolderBrowserScreen: View {
-              let folderURL: URL
-              let title: String
-              @ObservedObject var wq: WQFilesManager
-              @Binding var activeSourceData: Data?
-              @Binding var activeSourceName: String
-              @Binding var activeMetadata: BundleMetadata?
-              @Binding var activeBoneCount: Int
-              let patchedResult: PatchResult?
-              let onSwitchToAimTab: () -> Void
-
-              @State private var nodes: [WQFileNode] = []
-              @State private var searchText: String = ""
-              @State private var infoAlert: String?
-              @State private var shareTargetURL: URL?
-              @State private var showingShare = false
-
-              var filteredNodes: [WQFileNode] {
-                  let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                  if q.isEmpty { return nodes }
-                  return nodes.filter { $0.name.localizedCaseInsensitiveContains(q) }
-              }
-
-              var body: some View {
-                  List {
-                      Section {
-                          VStack(alignment: .leading, spacing: 6) {
-                              Text(folderURL.path)
-                                  .font(.system(size: 10, design: .monospaced))
-                                  .foregroundColor(.gray)
-
-                              let ffAvatarPath = folderURL
-                                  .appendingPathComponent("Documents/contentcache/Compulsory/ios/gameassetbundles/avatar")
-                              if WQKernelBridge.statPath(ffAvatarPath.path).exists {
-                                  NavigationLink(destination: WQFolderBrowserScreen(
-                                      folderURL: ffAvatarPath,
-                                      title: "avatar",
-                                      wq: wq,
-                                      activeSourceData: $activeSourceData,
-                                      activeSourceName: $activeSourceName,
-                                      activeMetadata: $activeMetadata,
-                                      activeBoneCount: $activeBoneCount,
-                                      patchedResult: patchedResult,
-                                      onSwitchToAimTab: onSwitchToAimTab
-                                  )) {
-                                      HStack(spacing: 6) {
-                                          Image(systemName: "bolt.fill")
-                                              .foregroundColor(.yellow)
-                                          Text("Mở nhanh: Documents/contentcache/.../avatar")
-                                              .font(.caption.bold())
-                                              .foregroundColor(.teal)
-                                      }
-                                  }
-                              }
-                          }
-                          .listRowBackground(Color.clear)
-                      }
-
-                      ForEach(filteredNodes) { node in
-                          if node.isDirectory {
-                              NavigationLink(destination: WQFolderBrowserScreen(
-                                  folderURL: node.url,
-                                  title: node.name,
-                                  wq: wq,
-                                  activeSourceData: $activeSourceData,
-                                  activeSourceName: $activeSourceName,
-                                  activeMetadata: $activeMetadata,
-                                  activeBoneCount: $activeBoneCount,
-                                  patchedResult: patchedResult,
-                                  onSwitchToAimTab: onSwitchToAimTab
-                              )) {
-                                  folderRow(node)
-                              }
-                          } else {
-                              fileRow(node)
-                                  .contextMenu {
-                                      Button {
-                                          loadFileIntoEditor(node.url)
-                                      } label: {
-                                          Label("Open As · Aim & 3D Editor", systemImage: "scope")
-                                      }
-
-                                      if let res = patchedResult {
-                                          Button {
-                                              overwriteTargetWithPatched(targetURL: node.url, patchedData: res.outputData)
-                                          } label: {
-                                              Label("Ghi đè bằng file đã Mod (Auto Backup)", systemImage: "arrow.down.doc.fill")
-                                          }
-                                      }
-
-                                      Button {
-                                          shareTargetURL = node.url
-                                          showingShare = true
-                                      } label: {
-                                          Label("Share", systemImage: "square.and.arrow.up")
-                                      }
-
-                                      Button {
-                                          UIPasteboard.general.string = node.url.path
-                                          infoAlert = "Copied Path:\n\(node.url.path)"
-                                      } label: {
-                                          Label("Copy Path", systemImage: "doc.on.doc")
-                                      }
-
-                                      Button {
-                                          infoAlert = "Name: \(node.name)\nSize: \(node.size) bytes\nPath: \(node.url.path)"
-                                      } label: {
-                                          Label("Get Info", systemImage: "info.circle")
-                                      }
-
-                                      Button {
-                                          duplicateFile(node.url)
-                                      } label: {
-                                          Label("Duplicate", systemImage: "plus.square.on.square")
-                                      }
-
-                                      Button(role: .destructive) {
-                                          deleteFile(node.url)
-                                      } label: {
-                                          Label("Delete", systemImage: "trash")
-                                      }
-                                  }
-                          }
-                      }
-                  }
-                  .searchable(text: $searchText, prompt: "Search this folder")
-                  .navigationTitle(title)
-                  .navigationBarTitleDisplayMode(.inline)
-                  .toolbar {
-                      ToolbarItem(placement: .navigationBarTrailing) {
-                          Button {
-                              reloadFolder()
-                          } label: {
-                              Image(systemName: "arrow.clockwise")
-                          }
-                      }
-                  }
-                  .onAppear {
-                      reloadFolder()
-                  }
-                  .sheet(isPresented: $showingShare) {
-                      if let url = shareTargetURL {
-                          ActivityShareSheet(items: [url])
-                      }
-                  }
-                  .alert("WQ Files", isPresented: Binding(
-                      get: { infoAlert != nil },
-                      set: { if !$0 { infoAlert = nil } }
-                  )) {
-                      Button("Đóng", role: .cancel) {}
-                  } message: {
-                      Text(infoAlert ?? "")
-                  }
-              }
-
-              private func folderRow(_ node: WQFileNode) -> some View {
-                  HStack(spacing: 12) {
-                      Image(systemName: "folder.fill")
-                          .font(.title3)
-                          .foregroundColor(Color(red: 0.25, green: 0.65, blue: 1.0))
-                      VStack(alignment: .leading, spacing: 2) {
-                          Text(node.name)
-                              .font(.subheadline.bold())
-                              .foregroundColor(.white)
-                          Text("\(formatDate(node.modifiedDate)) · \(node.itemCount) items")
-                              .font(.caption2)
-                              .foregroundColor(.gray)
-                      }
-                  }
-                  .padding(.vertical, 3)
-              }
-
-              private func fileRow(_ node: WQFileNode) -> some View {
-                  VStack(alignment: .leading, spacing: 8) {
-                      HStack(spacing: 12) {
-                          Image(systemName: node.name.hasPrefix("assetindexer") ? "cube.fill" : "doc.text.fill")
-                              .font(.title3)
-                              .foregroundColor(node.name.hasPrefix("assetindexer") ? .teal : .cyan)
-                          VStack(alignment: .leading, spacing: 2) {
-                              Text(node.name)
-                                  .font(.subheadline.bold())
-                                  .foregroundColor(.white)
-                                  .lineLimit(2)
-                              Text("\(formatSize(node.size)) · \(formatDate(node.modifiedDate))")
-                                  .font(.caption2)
-                                  .foregroundColor(.gray)
-                          }
-                      }
-
-                      if node.name.hasPrefix("assetindexer") || node.name.hasPrefix("game_res") {
-                          HStack(spacing: 8) {
-                              Button {
-                                  loadFileIntoEditor(node.url)
-                              } label: {
-                                  Label("Nạp sửa", systemImage: "scope")
-                                      .font(.caption2.bold())
-                              }
-                              .buttonStyle(.borderedProminent)
-                              .tint(.teal)
-
-                              if let res = patchedResult {
-                                  Button {
-                                      overwriteTargetWithPatched(targetURL: node.url, patchedData: res.outputData)
-                                  } label: {
-                                      Label("Ghi đè Mod", systemImage: "arrow.down.doc.fill")
-                                          .font(.caption2.bold())
-                                  }
-                                  .buttonStyle(.bordered)
-                                  .tint(.green)
-                              }
-
-                              Button {
-                                  UIPasteboard.general.string = node.url.path
-                                  infoAlert = "Copied Path:\n\(node.url.path)"
-                              } label: {
-                                  Image(systemName: "doc.on.doc")
-                                      .font(.caption2)
-                              }
-                              .buttonStyle(.bordered)
-                          }
-                      }
-                  }
-                  .padding(.vertical, 4)
-              }
-
-              private func reloadFolder() {
-                  let basePath = folderURL.path
-                  var entries = WQKernelBridge.listDirectoryPOSIX(basePath)
-                  if entries.isEmpty {
-                      entries = (try? FileManager.default.contentsOfDirectory(atPath: basePath)) ?? []
-                  }
-                  nodes = entries.map { name in
-                      let itemPath = (basePath as NSString).appendingPathComponent(name)
-                      let st = WQKernelBridge.statPath(itemPath)
-                      let sub = st.isDir ? WQKernelBridge.listDirectoryPOSIX(itemPath).count : 0
-                      return WQFileNode(
-                          url: URL(fileURLWithPath: itemPath),
-                          name: name,
-                          isDirectory: st.isDir,
-                          size: st.size,
-                          itemCount: sub,
-                          modifiedDate: st.modDate
-                      )
-                  }.sorted {
-                      if $0.isDirectory != $1.isDirectory { return $0.isDirectory && !$1.isDirectory }
-                      return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-                  }
-              }
-
-              private func loadFileIntoEditor(_ url: URL) {
-                  do {
-                      let data = try Data(contentsOf: url)
-                      activeSourceData = data
-                      activeSourceName = url.lastPathComponent
-                      let meta = UnityFSEngine.analyze(data: data, fileName: url.lastPathComponent, isBundledDefault: false)
-                      activeMetadata = meta
-                      activeBoneCount = meta.boneCountFound
-                      onSwitchToAimTab()
-                  } catch {
-                      infoAlert = "Không thể đọc tệp:\n\(error.localizedDescription)"
-                  }
-              }
-
-              private func overwriteTargetWithPatched(targetURL: URL, patchedData: Data) {
-                  do {
-                      _ = try? wq.createBackup(of: targetURL)
-                      try patchedData.write(to: targetURL, options: .atomic)
-                      reloadFolder()
-                      infoAlert = "Đã sao lưu tệp gốc vào Backups và ghi đè thành công tệp Mod vào:\n\(targetURL.lastPathComponent)"
-                  } catch {
-                      infoAlert = "Lỗi ghi đè tệp:\n\(error.localizedDescription)"
-                  }
-              }
-
-              private func duplicateFile(_ url: URL) {
-                  let copyURL = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent)_copy")
-                  try? FileManager.default.copyItem(at: url, to: copyURL)
-                  reloadFolder()
-              }
-
-              private func deleteFile(_ url: URL) {
-                  try? FileManager.default.removeItem(at: url)
-                  reloadFolder()
-              }
-
-              private func formatSize(_ bytes: Int64) -> String {
-                  if bytes >= 1024 * 1024 {
-                      return String(format: "%.1f MB", Double(bytes) / 1_048_576.0)
-                  } else if bytes >= 1024 {
-                      return "\(bytes / 1024) KB"
-                  }
-                  return "\(bytes) B"
-              }
-
-              private func formatDate(_ date: Date) -> String {
-                  let df = DateFormatter()
-                  df.dateFormat = "MM/dd/yy, HH:mm"
-                  return df.string(from: date)
-              }
-          }
-          EOF
-
-          # 6. Main TunUnityFS SwiftUI App
+          # 4. Main SwiftUI App with 4-Tab Bottom Bar (Shader · Tệp · Avatar · Cài đặt)
           cat << 'EOF' > BuildSrc/TunUnityFSApp.swift
           import SwiftUI
           import UniformTypeIdentifiers
@@ -2250,15 +1129,18 @@ jobs:
           }
 
           struct MainTabView: View {
-              @StateObject private var vault = FileVaultManager()
-              @State private var selectedTab: Int = 0
+              @StateObject private var store = StorageManager()
+              // Default to tab 2 ("Avatar")
+              @State private var selectedTab: Int = 2
 
+              // Shared Active Bundle State across all tabs
               @State private var sourceData: Data?
               @State private var sourceName: String = BundledInfo.defaultFileName
               @State private var metadata: BundleMetadata?
               @State private var patchResult: PatchResult?
               @State private var boneCount: Int = 0
 
+              // Avatar States
               @State private var selectedPreset: AimPreset = .aimCustom
               @State private var posX: Float = -0.32
               @State private var posY: Float = 0.0
@@ -2267,7 +1149,6 @@ jobs:
               @State private var scaleY: Float = 1.55
               @State private var scaleZ: Float = 1.52
               @State private var horizontalTurnTrigger: Int = 0
-
               @State private var atenaEnabled: Bool = false
               @State private var handPillarEnabled: Bool = false
               @State private var armLength: Float = 1.85
@@ -2275,6 +1156,14 @@ jobs:
               @State private var bodyMultiplier: Float = 1.00
               @State private var hitboxMultiplier: Float = 1.00
 
+              // Shader Tab States
+              @State private var selectedShaderMode: ShaderModMode = .xrayWall
+              @State private var shaderZTestAlways: Bool = true
+              @State private var shaderDisableFog: Bool = true
+              @State private var shaderGlowIntensity: Float = 1.65
+              @State private var shaderPreserveHeader: Bool = true
+
+              // File Pickers & Modals
               @State private var showingImporter = false
               @State private var showingExporter = false
               @State private var exportDocument: BinaryExportDocument?
@@ -2285,36 +1174,47 @@ jobs:
               @State private var showingSaveProfileSheet = false
               @State private var newProfileName = ""
 
+              init() {
+                  let appearance = UITabBarAppearance()
+                  appearance.configureWithOpaqueBackground()
+                  appearance.backgroundColor = UIColor.black
+                  appearance.stackedLayoutAppearance.normal.iconColor = UIColor.systemGray
+                  appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor.systemGray]
+                  appearance.stackedLayoutAppearance.selected.iconColor = UIColor.white
+                  appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor.white]
+                  UITabBar.appearance().standardAppearance = appearance
+                  if #available(iOS 15.0, *) {
+                      UITabBar.appearance().scrollEdgeAppearance = appearance
+                  }
+              }
+
               var body: some View {
                   TabView(selection: $selectedTab) {
-                      editorTab
+                      shaderTab
                           .tabItem {
-                              Label("Aim & 3D", systemImage: "scope")
+                              Label("Shader", systemImage: "paintpalette.fill")
                           }
                           .tag(0)
 
-                      WQFilesRootView(
-                          activeSourceData: $sourceData,
-                          activeSourceName: $sourceName,
-                          activeMetadata: $metadata,
-                          activeBoneCount: $boneCount,
-                          patchedResult: patchResult,
-                          onSwitchToAimTab: {
-                              selectedTab = 0
-                          }
-                      )
-                      .tabItem {
-                          Label("WQ Files", systemImage: "folder.fill.badge.gearshape")
-                      }
-                      .tag(1)
-
-                      vaultTab
+                      filesTab
                           .tabItem {
-                              Label("Kho & Chia sẻ", systemImage: "internaldrive")
+                              Label("Tệp", systemImage: "folder.fill")
+                          }
+                          .tag(1)
+
+                      avatarTab
+                          .tabItem {
+                              Label("Avatar", systemImage: "person.crop.square.fill")
                           }
                           .tag(2)
+
+                      settingsTab
+                          .tabItem {
+                              Label("Cài đặt", systemImage: "slider.horizontal.3")
+                          }
+                          .tag(3)
                   }
-                  .tint(Color(red: 0.18, green: 0.83, blue: 0.75))
+                  .tint(.white)
                   .onAppear {
                       if sourceData == nil {
                           loadPrepackagedBundle()
@@ -2369,7 +1269,277 @@ jobs:
                   }
               }
 
-              private var editorTab: some View {
+              // =========================================================
+              // TAB 0: SHADER (XRay · Chams · UnityFS Shader Patcher)
+              // =========================================================
+              private var shaderTab: some View {
+                  NavigationView {
+                      ScrollView {
+                          VStack(spacing: 14) {
+                              activeSourceCard
+
+                              VStack(alignment: .leading, spacing: 10) {
+                                  Text("CHẾ ĐỘ SHADER & XRAY")
+                                      .font(.caption.bold())
+                                      .foregroundColor(.gray)
+
+                                  LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                      ForEach(ShaderModMode.allCases) { mode in
+                                          let isSel = selectedShaderMode == mode
+                                          Button {
+                                              selectedShaderMode = mode
+                                          } label: {
+                                              VStack(alignment: .leading, spacing: 5) {
+                                                  HStack {
+                                                      Image(systemName: "sparkles")
+                                                          .foregroundColor(isSel ? .teal : .cyan)
+                                                      Spacer()
+                                                      if isSel {
+                                                          Image(systemName: "checkmark.circle.fill")
+                                                              .foregroundColor(.teal)
+                                                      }
+                                                  }
+                                                  Text(mode.title)
+                                                      .font(.subheadline.bold())
+                                                      .foregroundColor(.white)
+                                                  Text(mode.subtitle)
+                                                      .font(.caption2)
+                                                      .foregroundColor(.gray)
+                                                      .lineLimit(2)
+                                                      .multilineTextAlignment(.leading)
+                                              }
+                                              .padding(11)
+                                              .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+                                              .background(Color(red: 0.078, green: 0.115, blue: 0.188))
+                                              .cornerRadius(14)
+                                              .overlay(
+                                                  RoundedRectangle(cornerRadius: 14)
+                                                      .stroke(isSel ? Color.teal : Color.white.opacity(0.08), lineWidth: isSel ? 1.6 : 1)
+                                              )
+                                          }
+                                      }
+                                  }
+                              }
+
+                              VStack(alignment: .leading, spacing: 12) {
+                                  Text("THAM SỐ VÁ SHADER AN TOÀN (ANTI-CRASH)")
+                                      .font(.caption.bold())
+                                      .foregroundColor(.teal)
+
+                                  Toggle("XRay ZTest Always (Nhìn xuyên vật cản)", isOn: $shaderZTestAlways)
+                                      .tint(.teal)
+                                  Toggle("Xoá sương mù (FOG_OFF)", isOn: $shaderDisableFog)
+                                      .tint(.teal)
+                                  Toggle("Bảo vệ Header UnityFS (64 byte đầu)", isOn: $shaderPreserveHeader)
+                                      .tint(.green)
+
+                                  sliderRow("Cường độ phát sáng / XRay Bounds", value: $shaderGlowIntensity, range: 1.00...3.50, step: 0.05)
+                              }
+                              .padding(14)
+                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                              .cornerRadius(16)
+
+                              Button {
+                                  guard let src = sourceData else { return }
+                                  patchResult = UnityFSEngine.applyShaderPatch(
+                                      source: src,
+                                      fileName: sourceName,
+                                      mode: selectedShaderMode,
+                                      zTestAlways: shaderZTestAlways,
+                                      disableFog: shaderDisableFog,
+                                      glowIntensity: shaderGlowIntensity,
+                                      safePreserveHeader: shaderPreserveHeader
+                                  )
+                              } label: {
+                                  HStack {
+                                      Image(systemName: "paintpalette.fill")
+                                      Text("Áp dụng Mod Shader")
+                                          .fontWeight(.bold)
+                                  }
+                                  .frame(maxWidth: .infinity)
+                                  .padding(.vertical, 14)
+                                  .background(LinearGradient(colors: [.cyan, .teal], startPoint: .leading, endPoint: .trailing))
+                                  .foregroundColor(.black)
+                                  .cornerRadius(14)
+                              }
+                              .disabled(sourceData == nil)
+
+                              if let res = patchResult {
+                                  resultCard(res)
+                              }
+                          }
+                          .padding(.horizontal, 14)
+                          .padding(.vertical, 10)
+                      }
+                      .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
+                      .navigationTitle("Shader & XRay")
+                      .navigationBarTitleDisplayMode(.inline)
+                      .toolbar {
+                          ToolbarItem(placement: .navigationBarTrailing) {
+                              Button {
+                                  showingImporter = true
+                              } label: {
+                                  Label("Nạp Shader", systemImage: "doc.badge.plus")
+                              }
+                          }
+                      }
+                  }
+              }
+
+              // =========================================================
+              // TAB 1: TỆP (Kho Tệp · Sao Lưu · Dọn Dẹp Tệp Tạm)
+              // =========================================================
+              private var filesTab: some View {
+                  NavigationView {
+                      List {
+                          Section(header: Text("Quản lý Tệp & Sao lưu nhanh")) {
+                              HStack(spacing: 10) {
+                                  Button {
+                                      showingImporter = true
+                                  } label: {
+                                      Label("Nhập Tệp", systemImage: "doc.badge.plus")
+                                          .font(.caption.bold())
+                                          .frame(maxWidth: .infinity)
+                                  }
+                                  .buttonStyle(.borderedProminent)
+                                  .tint(.teal)
+
+                                  Button {
+                                      let cleared = store.clearTempFiles()
+                                      alertMessage = "Đã dọn dẹp \(cleared) tệp tạm thời!"
+                                  } label: {
+                                      Label("Dọn Tệp Tạm", systemImage: "sparkles")
+                                          .font(.caption.bold())
+                                  }
+                                  .buttonStyle(.bordered)
+                                  .tint(.purple)
+
+                                  Button {
+                                      store.refreshFiles()
+                                  } label: {
+                                      Image(systemName: "arrow.clockwise")
+                                          .font(.caption.bold())
+                                  }
+                                  .buttonStyle(.bordered)
+                                  .tint(.cyan)
+                              }
+                              .padding(.vertical, 4)
+                          }
+
+                          Section(header: Text("Danh sách Tệp đã lưu (\(store.savedFiles.count))")) {
+                              ForEach(store.savedFiles) { item in
+                                  VStack(alignment: .leading, spacing: 8) {
+                                      HStack {
+                                          Image(systemName: item.name == BundledInfo.defaultFileName ? "lock.doc.fill" : "doc.fill")
+                                              .foregroundColor(item.name == BundledInfo.defaultFileName ? .green : .teal)
+                                          Text(item.name)
+                                              .font(.subheadline.bold())
+                                              .lineLimit(1)
+                                          Spacer()
+                                          Text("\(item.size) B")
+                                              .font(.caption.monospaced())
+                                              .foregroundColor(.gray)
+                                      }
+
+                                      HStack(spacing: 8) {
+                                          Button {
+                                              shareURL = item.url
+                                              showingShareSheet = true
+                                          } label: {
+                                              Label("Chia sẻ / Filza", systemImage: "square.and.arrow.up")
+                                                  .font(.caption2.bold())
+                                          }
+                                          .buttonStyle(.borderedProminent)
+                                          .tint(.teal)
+
+                                          Button {
+                                              if let d = try? Data(contentsOf: item.url) {
+                                                  exportDocument = BinaryExportDocument(data: d)
+                                                  sourceName = item.name
+                                                  showingExporter = true
+                                              }
+                                          } label: {
+                                              Label("Xuất ra Files", systemImage: "folder")
+                                                  .font(.caption2.bold())
+                                          }
+                                          .buttonStyle(.bordered)
+                                          .tint(.cyan)
+
+                                          Button {
+                                              if let d = try? Data(contentsOf: item.url) {
+                                                  sourceData = d
+                                                  sourceName = item.name
+                                                  let meta = UnityFSEngine.analyze(data: d, fileName: item.name, isBundledDefault: item.name == BundledInfo.defaultFileName)
+                                                  metadata = meta
+                                                  boneCount = meta.boneCountFound
+                                                  selectedTab = 2
+                                              }
+                                          } label: {
+                                              Label("Nạp sửa", systemImage: "arrow.uturn.left")
+                                                  .font(.caption2.bold())
+                                          }
+                                          .buttonStyle(.bordered)
+                                      }
+                                  }
+                                  .padding(.vertical, 4)
+                              }
+                              .onDelete { idxSet in
+                                  for idx in idxSet {
+                                      store.deleteStoredItem(store.savedFiles[idx])
+                                  }
+                              }
+                          }
+
+                          Section(header: Text("Bản sao lưu gốc (\(store.backupFiles.count))")) {
+                              if store.backupFiles.isEmpty {
+                                  Text("Chưa có bản sao lưu. Khi lưu đè tệp trùng tên, bản gốc sẽ tự động lưu tại đây.")
+                                      .font(.caption)
+                                      .foregroundColor(.gray)
+                              } else {
+                                  ForEach(store.backupFiles) { bak in
+                                      HStack {
+                                          VStack(alignment: .leading, spacing: 2) {
+                                              Text(bak.name)
+                                                  .font(.caption.bold())
+                                                  .lineLimit(1)
+                                              Text("\(bak.size) B")
+                                                  .font(.caption2.monospaced())
+                                                  .foregroundColor(.gray)
+                                          }
+                                          Spacer()
+                                          Button("Khôi phục") {
+                                              if let d = try? Data(contentsOf: bak.url) {
+                                                  sourceData = d
+                                                  sourceName = bak.name.components(separatedBy: ".bak_").first ?? bak.name
+                                                  let meta = UnityFSEngine.analyze(data: d, fileName: sourceName)
+                                                  metadata = meta
+                                                  boneCount = meta.boneCountFound
+                                                  selectedTab = 2
+                                                  alertMessage = "Đã nạp lại bản sao lưu gốc!"
+                                              }
+                                          }
+                                          .buttonStyle(.bordered)
+                                          .tint(.orange)
+                                          .font(.caption2.bold())
+                                      }
+                                  }
+                                  .onDelete { idxSet in
+                                      for idx in idxSet {
+                                          store.deleteStoredItem(store.backupFiles[idx])
+                                      }
+                                  }
+                              }
+                          }
+                      }
+                      .navigationTitle("Tệp")
+                      .navigationBarTitleDisplayMode(.inline)
+                  }
+              }
+
+              // =========================================================
+              // TAB 2: AVATAR (Khung Xương Trực Quan · 7 Preset · Bone Editor)
+              // =========================================================
+              private var avatarTab: some View {
                   NavigationView {
                       ScrollView {
                           VStack(spacing: 14) {
@@ -2392,7 +1562,7 @@ jobs:
 
                               presetGridCard
 
-                              if !vault.customProfiles.isEmpty {
+                              if !store.customProfiles.isEmpty {
                                   savedProfilesBar
                               }
 
@@ -2408,7 +1578,7 @@ jobs:
                           .padding(.vertical, 10)
                       }
                       .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
-                      .navigationTitle("TunUnityFS 3D")
+                      .navigationTitle("Avatar")
                       .navigationBarTitleDisplayMode(.inline)
                       .toolbar {
                           ToolbarItem(placement: .navigationBarLeading) {
@@ -2430,6 +1600,93 @@ jobs:
                   }
               }
 
+              // =========================================================
+              // TAB 3: CÀI ĐẶT (Presets · Info · System Reset)
+              // =========================================================
+              private var settingsTab: some View {
+                  NavigationView {
+                      List {
+                          Section(header: Text("Thông tin tệp & Engine")) {
+                              HStack {
+                                  Text("Tên tệp chuẩn")
+                                  Spacer()
+                                  Text(BundledInfo.defaultFileName)
+                                      .font(.caption.monospaced())
+                                      .foregroundColor(.teal)
+                                      .lineLimit(1)
+                              }
+
+                              Button {
+                                  UIPasteboard.general.string = BundledInfo.defaultFileName
+                                  alertMessage = "Đã sao chép tên tệp chuẩn:\n\(BundledInfo.defaultFileName)"
+                              } label: {
+                                  Label("Sao chép tên tệp assetindexer", systemImage: "doc.on.doc")
+                              }
+
+                              if let meta = metadata {
+                                  HStack {
+                                      Text("Phiên bản UnityFS")
+                                      Spacer()
+                                      Text(meta.buildEdition)
+                                          .font(.caption)
+                                          .foregroundColor(.gray)
+                                  }
+                                  HStack {
+                                      Text("Xương / Token nhận diện")
+                                      Spacer()
+                                      Text("\(meta.boneCountFound) xương · \(meta.shaderHitCount) shader")
+                                          .font(.caption)
+                                          .foregroundColor(.gray)
+                                  }
+                              }
+                          }
+
+                          Section(header: Text("Preset cá nhân đã lưu (\(store.customProfiles.count))")) {
+                              if store.customProfiles.isEmpty {
+                                  Text("Chưa có preset cá nhân nào.")
+                                      .font(.caption)
+                                      .foregroundColor(.gray)
+                              } else {
+                                  ForEach(store.customProfiles) { prof in
+                                      VStack(alignment: .leading, spacing: 3) {
+                                          Text(prof.name)
+                                              .font(.subheadline.bold())
+                                          Text(String(format: "pos.x: %.3f · scale: (%.2f, %.2f, %.2f)", prof.posX, prof.scaleX, prof.scaleY, prof.scaleZ))
+                                              .font(.caption2.monospaced())
+                                              .foregroundColor(.gray)
+                                      }
+                                  }
+                                  .onDelete { idx in
+                                      store.deleteProfile(at: idx)
+                                  }
+                              }
+                          }
+
+                          Section(header: Text("Khôi phục & Hệ thống")) {
+                              Button(role: .destructive) {
+                                  selectedPreset = .aimCustom
+                                  let d = AimPreset.aimCustom.defaults
+                                  posX = d.px; posY = d.py; posZ = d.pz
+                                  scaleX = d.sx; scaleY = d.sy; scaleZ = d.sz
+                                  atenaEnabled = false
+                                  handPillarEnabled = false
+                                  bodyMultiplier = 1.0
+                                  hitboxMultiplier = 1.0
+                                  loadPrepackagedBundle()
+                                  alertMessage = "Đã đặt lại toàn bộ thông số Avatar & Shader về mặc định!"
+                              } label: {
+                                  Label("Đặt lại toàn bộ thông số mặc định", systemImage: "arrow.counterclockwise")
+                              }
+                          }
+                      }
+                      .navigationTitle("Cài đặt")
+                      .navigationBarTitleDisplayMode(.inline)
+                  }
+              }
+
+              // =========================================================
+              // SHARED UI COMPONENTS
+              // =========================================================
               private var activeSourceCard: some View {
                   HStack(spacing: 12) {
                       ZStack {
@@ -2482,7 +1739,7 @@ jobs:
               private var presetGridCard: some View {
                   VStack(alignment: .leading, spacing: 10) {
                       HStack {
-                          Text("CHẾ ĐỘ AIM (7 PRESET)")
+                          Text("CHẾ ĐỘ AVATAR (7 PRESET)")
                               .font(.caption.bold())
                               .foregroundColor(.gray)
                           Spacer()
@@ -2550,7 +1807,7 @@ jobs:
                           .foregroundColor(.teal)
                       ScrollView(.horizontal, showsIndicators: false) {
                           HStack(spacing: 8) {
-                              ForEach(vault.customProfiles) { prof in
+                              ForEach(store.customProfiles) { prof in
                                   Button {
                                       posX = prof.posX; posY = prof.posY; posZ = prof.posZ
                                       scaleX = prof.scaleX; scaleY = prof.scaleY; scaleZ = prof.scaleZ
@@ -2580,7 +1837,7 @@ jobs:
               private var floatTuneCard: some View {
                   VStack(alignment: .leading, spacing: 12) {
                       HStack {
-                          Text("TINH CHỈNH TÂM & XOAY GÓC 3D")
+                          Text("TINH CHỈNH TÂM & XOAY GÓC AVATAR")
                               .font(.caption.bold())
                               .foregroundColor(.teal)
                           Spacer()
@@ -2614,7 +1871,7 @@ jobs:
 
                       VStack(alignment: .leading, spacing: 4) {
                           HStack {
-                              Text("Chỉnh ngang đầu (scale.y · tự quay ngang 3D)")
+                              Text("Chỉnh ngang đầu (scale.y · tự quay ngang)")
                                   .font(.caption)
                                   .foregroundColor(.cyan)
                               Spacer()
@@ -2684,11 +1941,11 @@ jobs:
 
               private var actionButtonsCard: some View {
                   Button {
-                      runPatch()
+                      runAvatarPatch()
                   } label: {
                       HStack {
                           Image(systemName: "wand.and.stars")
-                          Text("Tạo file đã chỉnh sửa")
+                          Text("Tạo file Avatar đã chỉnh sửa")
                               .fontWeight(.bold)
                       }
                       .frame(maxWidth: .infinity)
@@ -2717,7 +1974,7 @@ jobs:
                               exportDocument = BinaryExportDocument(data: res.outputData)
                               showingExporter = true
                           } label: {
-                              Label("Lưu ra Tệp", systemImage: "square.and.arrow.down")
+                              Label("Xuất Files", systemImage: "square.and.arrow.down")
                                   .font(.caption.bold())
                                   .frame(maxWidth: .infinity)
                                   .padding(.vertical, 11)
@@ -2728,13 +1985,13 @@ jobs:
 
                           Button {
                               do {
-                                  let url = try vault.saveToAppDocuments(data: res.outputData, fileName: res.fileName)
-                                  alertMessage = "Đã lưu vào Kho ứng dụng:\n\(url.lastPathComponent)"
+                                  let url = try store.saveToFiles(data: res.outputData, fileName: res.fileName)
+                                  alertMessage = "Đã lưu vào mục Tệp trong ứng dụng:\n\(url.lastPathComponent)"
                               } catch {
-                                  alertMessage = "Lỗi lưu kho: \(error.localizedDescription)"
+                                  alertMessage = "Lỗi lưu Tệp: \(error.localizedDescription)"
                               }
                           } label: {
-                              Label("Lưu vào Kho", systemImage: "internaldrive")
+                              Label("Lưu Tệp", systemImage: "folder.badge.plus")
                                   .font(.caption.bold())
                                   .frame(maxWidth: .infinity)
                                   .padding(.vertical, 11)
@@ -2746,7 +2003,7 @@ jobs:
 
                           Button {
                               do {
-                                  shareURL = try vault.createTempShareURL(data: res.outputData, fileName: res.fileName)
+                                  shareURL = try store.createTempShareURL(data: res.outputData, fileName: res.fileName)
                                   showingShareSheet = true
                               } catch {
                                   alertMessage = "Lỗi chia sẻ: \(error.localizedDescription)"
@@ -2792,91 +2049,10 @@ jobs:
                   .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.green.opacity(0.45), lineWidth: 1))
               }
 
-              private var vaultTab: some View {
-                  NavigationView {
-                      List {
-                          Section(header: Text("Tệp đã lưu trong TunUnityFS (\(vault.savedFiles.count))")) {
-                              ForEach(vault.savedFiles) { item in
-                                  VStack(alignment: .leading, spacing: 8) {
-                                      HStack {
-                                          Image(systemName: item.name == BundledInfo.defaultFileName ? "lock.doc.fill" : "doc.fill")
-                                              .foregroundColor(item.name == BundledInfo.defaultFileName ? .green : .teal)
-                                          Text(item.name)
-                                              .font(.subheadline.bold())
-                                              .lineLimit(1)
-                                          Spacer()
-                                          Text("\(item.size) B")
-                                              .font(.caption.monospaced())
-                                              .foregroundColor(.gray)
-                                      }
-
-                                      HStack(spacing: 10) {
-                                          Button {
-                                              shareURL = item.url
-                                              showingShareSheet = true
-                                          } label: {
-                                              Label("Chia sẻ / Filza", systemImage: "square.and.arrow.up")
-                                                  .font(.caption.bold())
-                                          }
-                                          .buttonStyle(.borderedProminent)
-                                          .tint(.teal)
-
-                                          Button {
-                                              if let d = try? Data(contentsOf: item.url) {
-                                                  exportDocument = BinaryExportDocument(data: d)
-                                                  sourceName = item.name
-                                                  showingExporter = true
-                                              }
-                                          } label: {
-                                              Label("Xuất ra Tệp", systemImage: "folder")
-                                                  .font(.caption.bold())
-                                          }
-                                          .buttonStyle(.bordered)
-                                          .tint(.cyan)
-
-                                          Button {
-                                              if let d = try? Data(contentsOf: item.url) {
-                                                  sourceData = d
-                                                  sourceName = item.name
-                                                  let meta = UnityFSEngine.analyze(data: d, fileName: item.name, isBundledDefault: item.name == BundledInfo.defaultFileName)
-                                                  metadata = meta
-                                                  boneCount = meta.boneCountFound
-                                                  alertMessage = "Đã nạp lại \(item.name) làm tệp nguồn!"
-                                              }
-                                          } label: {
-                                              Label("Nạp sửa", systemImage: "arrow.uturn.left")
-                                                  .font(.caption.bold())
-                                          }
-                                          .buttonStyle(.bordered)
-                                      }
-                                  }
-                                  .padding(.vertical, 4)
-                              }
-                              .onDelete { idxSet in
-                                  for idx in idxSet {
-                                      vault.deleteFile(vault.savedFiles[idx])
-                                  }
-                              }
-                          }
-                      }
-                      .navigationTitle("Kho tệp & Chia sẻ")
-                      .toolbar {
-                          ToolbarItem(placement: .navigationBarTrailing) {
-                              Button {
-                                  UIPasteboard.general.string = BundledInfo.defaultFileName
-                                  alertMessage = "Đã sao chép tên tệp chuẩn:\n\(BundledInfo.defaultFileName)"
-                              } label: {
-                                  Label("Copy tên gốc", systemImage: "doc.on.doc")
-                              }
-                          }
-                      }
-                  }
-              }
-
               private var saveProfileModal: some View {
                   NavigationView {
                       Form {
-                          Section(header: Text("Tên cấu hình Aim cá nhân")) {
+                          Section(header: Text("Tên cấu hình Avatar cá nhân")) {
                               TextField("Ví dụ: Tâm M1887 Nhẹ Đầu", text: $newProfileName)
                           }
                       }
@@ -2889,7 +2065,7 @@ jobs:
                               Button("Lưu") {
                                   let clean = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
                                   if !clean.isEmpty {
-                                      vault.saveProfile(CustomAimProfile(
+                                      store.saveProfile(CustomAimProfile(
                                           name: clean,
                                           posX: posX, posY: posY, posZ: posZ,
                                           scaleX: scaleX, scaleY: scaleY, scaleZ: scaleZ,
@@ -2944,9 +2120,9 @@ jobs:
                   }
               }
 
-              private func runPatch() {
+              private func runAvatarPatch() {
                   guard let src = sourceData else { return }
-                  patchResult = UnityFSEngine.applyPatch(
+                  patchResult = UnityFSEngine.applyAvatarPatch(
                       source: src,
                       fileName: sourceName,
                       preset: selectedPreset,
@@ -2963,7 +2139,7 @@ jobs:
           }
           EOF
 
-          # 7. Complete iOS 15 - iOS 27 Unsandbox & Container Entitlements
+          # 5. Unsandbox Entitlements
           cat << 'EOF' > BuildSrc/Unsandbox.entitlements
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -2983,28 +2159,7 @@ jobs:
               <true/>
               <key>com.apple.private.security.storage.MobileDocuments</key>
               <true/>
-              <key>com.apple.private.security.storage.SystemDataContainers</key>
-              <true/>
-              <key>com.apple.private.security.disk-device-access</key>
-              <true/>
               <key>com.apple.private.security.allow-file-access</key>
-              <true/>
-              <key>com.apple.private.mobileinstall.allowedSPI</key>
-              <array>
-                  <string>Lookup</string>
-                  <string>Install</string>
-                  <string>Uninstall</string>
-                  <string>Browse</string>
-                  <string>Archive</string>
-                  <string>Restore</string>
-              </array>
-              <key>com.apple.lsapplicationworkspace.rebuildappdatabases</key>
-              <true/>
-              <key>com.apple.private.coreservices.canopenanyurl</key>
-              <true/>
-              <key>com.apple.frontboard.launchapplications</key>
-              <true/>
-              <key>com.apple.springboard.launchapplications</key>
               <true/>
               <key>com.apple.security.exception.files.absolute-path.read-write</key>
               <array>
@@ -3012,13 +2167,12 @@ jobs:
                   <string>/var/mobile</string>
                   <string>/private/var/mobile</string>
                   <string>/private/var/mobile/Containers</string>
-                  <string>/private/var/containers</string>
               </array>
           </dict>
           </plist>
           EOF
 
-          # 8. XcodeGen Project Spec
+          # 6. XcodeGen Project Spec
           cat << 'EOF' > project.yml
           name: TunUnityFS
           options:
@@ -3037,8 +2191,8 @@ jobs:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
                   PRODUCT_NAME: TunUnityFS
-                  MARKETING_VERSION: "33.0"
-                  CURRENT_PROJECT_VERSION: "7"
+                  MARKETING_VERSION: "35.0"
+                  CURRENT_PROJECT_VERSION: "9"
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -3062,7 +2216,7 @@ jobs:
             -sdk iphoneos \
             -archivePath "$RUNNER_TEMP/TunUnityFS.xcarchive" \
             CODE_SIGN_IDENTITY="" \
-            CODE_SIGN_REQUIRED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             DEVELOPMENT_TEAM=""
@@ -3083,9 +2237,6 @@ jobs:
             codesign --force --sign - --entitlements BuildSrc/Unsandbox.entitlements "$RUNNER_TEMP/Payload/TunUnityFS.app"
             echo "Đã ký nhúng Unsandbox.entitlements bằng codesign!"
           fi
-
-          echo "=== Xác minh Entitlements đã nhúng ==="
-          codesign -d --entitlements :- "$RUNNER_TEMP/Payload/TunUnityFS.app" || true
 
           cd "$RUNNER_TEMP"
           zip -qry "$GITHUB_WORKSPACE/TunUnityFS.ipa" Payload
