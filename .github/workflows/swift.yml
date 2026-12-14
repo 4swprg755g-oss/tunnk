@@ -843,8 +843,39 @@ jobs:
               }
 
               private func seedDefaultFileIfNeeded() {
+                  let fm = FileManager.default
+
+                  // Copy optional AppData/Documents/... into this app's Documents folder.
+                  // Existing user files are preserved and never overwritten.
+                  if let seedRoot = Bundle.main.url(forResource: "AppSeed", withExtension: nil) {
+                      let seedDocuments = seedRoot.appendingPathComponent("Documents", isDirectory: true)
+                      if let enumerator = fm.enumerator(
+                          at: seedDocuments,
+                          includingPropertiesForKeys: [.isDirectoryKey],
+                          options: [.skipsHiddenFiles]
+                      ) {
+                          for case let sourceURL as URL in enumerator {
+                              let relativePath = String(sourceURL.path.dropFirst(seedDocuments.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                              guard !relativePath.isEmpty else { continue }
+                              let destinationURL = documentsDir.appendingPathComponent(relativePath)
+                              let values = try? sourceURL.resourceValues(forKeys: [.isDirectoryKey])
+                              do {
+                                  if values?.isDirectory == true {
+                                      try fm.createDirectory(at: destinationURL, withIntermediateDirectories: true)
+                                  } else if !fm.fileExists(atPath: destinationURL.path) {
+                                      try fm.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                                      try fm.copyItem(at: sourceURL, to: destinationURL)
+                                  }
+                              } catch {
+                                  print("[AppSeed] Copy failed: \(relativePath) - \(error)")
+                              }
+                          }
+                      }
+                  }
+
+                  // Keep the original bundled assetindexer fallback.
                   let defaultTarget = documentsDir.appendingPathComponent(BundledInfo.defaultFileName)
-                  if !FileManager.default.fileExists(atPath: defaultTarget.path),
+                  if !fm.fileExists(atPath: defaultTarget.path),
                      let bundled = UnityFSEngine.loadBundledDefault() {
                       try? bundled.data.write(to: defaultTarget, options: .atomic)
                   }
@@ -1631,7 +1662,18 @@ jobs:
           }
           EOF
 
-          # 5. Generate Xcode Project via XcodeGen (Kèm SceneKit framework)
+          # 5. Stage optional app data while preserving the complete folder tree.
+          # Put source files in AppData/Documents/contentcache/... in the repository.
+          mkdir -p AppSeed
+          if [ -d "AppData" ]; then
+            ditto AppData AppSeed
+            echo "=== AppData staged for first-launch copy ==="
+            find AppSeed -type f -print
+          else
+            echo "::warning::Không có thư mục AppData. IPA vẫn build bình thường; chưa có dữ liệu bổ sung để chép vào Documents."
+          fi
+
+          # 6. Generate Xcode Project via XcodeGen (Kèm SceneKit framework)
           cat << 'EOF' > project.yml
           name: TunUnityFS
           options:
@@ -1644,6 +1686,8 @@ jobs:
               platform: iOS
               sources:
                 - BuildSrc
+              resources:
+                - path: AppSeed
               dependencies:
                 - sdk: SceneKit.framework
               settings:
@@ -1679,11 +1723,21 @@ jobs:
 
           cp -f "$RUNNER_TEMP/assetindexer_bundled" "$RUNNER_TEMP/Payload/TunUnityFS.app/assetindexer"
 
+          # Verify optional bundled seed-data folder; the app copies it into Documents on first launch.
+          if [ -d "$RUNNER_TEMP/Payload/TunUnityFS.app/AppSeed/Documents" ]; then
+            echo "=== Seed data packaged in IPA ==="
+            find "$RUNNER_TEMP/Payload/TunUnityFS.app/AppSeed/Documents" -type f -print
+          else
+            echo "No optional AppSeed/Documents data was packaged."
+          fi
+
           echo "=== Nội dung bên trong TunUnityFS.app ==="
           ls -lh "$RUNNER_TEMP/Payload/TunUnityFS.app"
 
           cd "$RUNNER_TEMP"
           zip -qry "$GITHUB_WORKSPACE/TunUnityFS.ipa" Payload
+          unzip -t "$GITHUB_WORKSPACE/TunUnityFS.ipa"
+          test -s "$GITHUB_WORKSPACE/TunUnityFS.ipa"
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
