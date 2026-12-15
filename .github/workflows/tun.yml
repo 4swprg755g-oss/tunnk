@@ -6051,7 +6051,13 @@ jobs:
               CURRENT_PROJECT_VERSION: "10"
               SWIFT_VERSION: "5.9"
               TARGETED_DEVICE_FAMILY: "1,2"
-              INFOPLIST_KEY_CFBundleDisplayName: "TunUnityFS"
+              # Always let Xcode generate the app Info.plist. Do not point
+              # INFOPLIST_FILE at a source file that may not exist.
+              GENERATE_INFOPLIST_FILE: YES
+              INFOPLIST_KEY_CFBundleDisplayName: TunUnityFS
+              INFOPLIST_KEY_CFBundleName: TunUnityFS
+              INFOPLIST_KEY_CFBundlePackageType: APPL
+              INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
               INFOPLIST_KEY_UIFileSharingEnabled: YES
               INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
               INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -6072,12 +6078,25 @@ jobs:
               settings:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.tununityfs.editor.ios
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_CFBundleDisplayName: TunUnityFS
+                  INFOPLIST_KEY_CFBundleName: TunUnityFS
+                  INFOPLIST_KEY_CFBundlePackageType: APPL
           EOF
 
           xcodegen generate
 
+          # Fail early with a clear message if the generated target does not
+          # have automatic Info.plist generation enabled.
+          test -d TunUnityFS.xcodeproj || { echo "::error::XcodeGen did not create TunUnityFS.xcodeproj"; exit 1; }
+          xcodebuild -project TunUnityFS.xcodeproj -scheme TunUnityFS -showBuildSettings > "$RUNNER_TEMP/build-settings.txt"
+          grep -q 'GENERATE_INFOPLIST_FILE = YES' "$RUNNER_TEMP/build-settings.txt" || {
+            echo "::error::GENERATE_INFOPLIST_FILE is not enabled for TunUnityFS"; exit 1;
+          }
+
       - name: Build Unsigned Archive
         run: |
+          set -euo pipefail
           xcodebuild \
             -project TunUnityFS.xcodeproj \
             -scheme TunUnityFS \
@@ -6085,22 +6104,36 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/TunUnityFS.xcarchive" \
+            GENERATE_INFOPLIST_FILE=YES \
+            INFOPLIST_KEY_CFBundleDisplayName=TunUnityFS \
+            INFOPLIST_KEY_CFBundleName=TunUnityFS \
+            INFOPLIST_KEY_CFBundlePackageType=APPL \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             archive
 
+          APP_PATH="$RUNNER_TEMP/TunUnityFS.xcarchive/Products/Applications/TunUnityFS.app"
+          test -d "$APP_PATH" || { echo "::error::Archive không tạo ra TunUnityFS.app"; exit 1; }
+          test -s "$APP_PATH/Info.plist" || { echo "::error::Info.plist vẫn thiếu trong TunUnityFS.app"; find "$RUNNER_TEMP/TunUnityFS.xcarchive" -name Info.plist -print; exit 1; }
+          test -x "$APP_PATH/TunUnityFS" || { echo "::error::Không tìm thấy executable TunUnityFS trong .app"; ls -la "$APP_PATH"; exit 1; }
+
       - name: Package IPA
         run: |
-          mkdir -p "$RUNNER_TEMP/Payload"
-          cp -r "$RUNNER_TEMP/TunUnityFS.xcarchive/Products/Applications/TunUnityFS.app" "$RUNNER_TEMP/Payload/"
-          if command -v ldid >/dev/null 2>&1; then
-            ldid -S "$RUNNER_TEMP/Payload/TunUnityFS.app/TunUnityFS" || true
-          fi
-          mkdir -p dist
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/TunUnityFS.xcarchive/Products/Applications/TunUnityFS.app"
+          test -d "$APP_PATH" || { echo "::error::Không tìm thấy .app để đóng gói IPA"; exit 1; }
+          test -s "$APP_PATH/Info.plist" || { echo "::error::Info.plist không tồn tại hoặc rỗng"; exit 1; }
+          rm -rf "$RUNNER_TEMP/Payload"
+          mkdir -p "$RUNNER_TEMP/Payload" dist
+          /usr/bin/ditto "$APP_PATH" "$RUNNER_TEMP/Payload/TunUnityFS.app"
           cd "$RUNNER_TEMP"
-          zip -qry "$GITHUB_WORKSPACE/dist/TunUnityFS.ipa" Payload
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/TunUnityFS.ipa" Payload
+          test -s "$GITHUB_WORKSPACE/dist/TunUnityFS.ipa"
+          unzip -l "$GITHUB_WORKSPACE/dist/TunUnityFS.ipa" | grep -q 'Payload/TunUnityFS.app/Info.plist' || {
+            echo "::error::IPA không chứa Payload/TunUnityFS.app/Info.plist"; exit 1;
+          }
           ls -lh "$GITHUB_WORKSPACE/dist/TunUnityFS.ipa"
 
       - name: Upload TunUnityFS IPA Artifact
