@@ -2964,6 +2964,17 @@ jobs:
                   let leftHand = makeJoint(radius: 0.052, color: .systemMint)
                   leftHand.position = SCNVector3(-0.11, -0.46, 0)
                   leftArmPivot.addChildNode(leftHand)
+                  // Five separate spherical finger joints; inherit the independent hand scale.
+                  let leftFingerOffsets: [(Float, Float, Float)] = [
+                      (-0.050, -0.006, 0.018), (-0.026, -0.050, 0.000),
+                      (0.000, -0.058, 0.000), (0.026, -0.050, 0.000),
+                      (0.050, -0.036, -0.006)
+                  ]
+                  for (fx, fy, fz) in leftFingerOffsets {
+                      let fingerJoint = makeJoint(radius: 0.014, color: .systemMint)
+                      fingerJoint.position = SCNVector3(fx, fy, fz)
+                      leftHand.addChildNode(fingerJoint)
+                  }
                   coord.leftArmPivot = leftArmPivot
                   coord.leftArmBone = leftArmBone
                   coord.leftHandNode = leftHand
@@ -2983,6 +2994,17 @@ jobs:
                   let rightHand = makeJoint(radius: 0.052, color: .systemMint)
                   rightHand.position = SCNVector3(0.11, -0.46, 0)
                   rightArmPivot.addChildNode(rightHand)
+                  // Mirrored five-finger spherical joints, grouped independently from the arm.
+                  let rightFingerOffsets: [(Float, Float, Float)] = [
+                      (0.050, -0.006, 0.018), (0.026, -0.050, 0.000),
+                      (0.000, -0.058, 0.000), (-0.026, -0.050, 0.000),
+                      (-0.050, -0.036, -0.006)
+                  ]
+                  for (fx, fy, fz) in rightFingerOffsets {
+                      let fingerJoint = makeJoint(radius: 0.014, color: .systemMint)
+                      fingerJoint.position = SCNVector3(fx, fy, fz)
+                      rightHand.addChildNode(fingerJoint)
+                  }
                   coord.rightArmPivot = rightArmPivot
                   coord.rightArmBone = rightArmBone
                   coord.rightHandNode = rightHand
