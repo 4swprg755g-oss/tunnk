@@ -1,4 +1,4 @@
-name: Build TunUnityFS Native IPA (Shader · Tệp · Avatar · Cài đặt)
+name: Build TunUnityFS Native IPA (Shader · Tệp · Avatar · Cơ thể · Cài đặt)
 
 on:
   push:
@@ -62,7 +62,7 @@ jobs:
           brew install xcodegen
           brew install ldid || true
 
-      - name: Generate Native SwiftUI + SceneKit 3D Project (4 Tabs)
+      - name: Generate Native SwiftUI + SceneKit 3D Project (5 Tabs)
         run: |
           rm -rf *.xcodeproj *.xcworkspace BuildSrc AppSrc AppResources
           find . -maxdepth 3 -name "*.swift" -delete
@@ -86,9 +86,42 @@ jobs:
           import CryptoKit
           import SwiftUI
 
+          enum HeadAnchorZone: String, CaseIterable, Identifiable, Codable {
+              case defaultHead = "head"
+              case neck = "neck"
+              case chest = "chest"
+              case belly = "belly"
+              case hand = "hand"
+              case leg = "leg"
+
+              var id: String { rawValue }
+
+              var title: String {
+                  switch self {
+                  case .defaultHead: return "Mặc định (Đầu)"
+                  case .neck: return "Cổ (Neck)"
+                  case .chest: return "Ngực (Chest)"
+                  case .belly: return "Bụng (Belly)"
+                  case .hand: return "Tay (Hand)"
+                  case .leg: return "Chân (Leg)"
+                  }
+              }
+
+              var baseOffset: (px: Float, py: Float, pz: Float) {
+                  switch self {
+                  case .defaultHead: return (0.0, 0.0, 0.0)
+                  case .neck: return (0.075, 0.0, 0.0)
+                  case .chest: return (0.185, 0.0, 0.0)
+                  case .belly: return (0.310, 0.0, 0.0)
+                  case .hand: return (0.240, 0.145, 0.04)
+                  case .leg: return (0.560, 0.065, 0.0)
+                  }
+              }
+          }
+
           enum AvatarPreset: Int, CaseIterable, Identifiable {
               case diTat = 1
-              case aimBung = 2
+              case aimDrag = 2
               case avatarR8 = 3
               case avatarLock = 4
               case avatarHead = 5
@@ -103,7 +136,7 @@ jobs:
               var title: String {
                   switch self {
                   case .diTat: return "1 · DỊ TẬT"
-                  case .aimBung: return "2 · AIM DRAG"
+                  case .aimDrag: return "2 · AIM DRAG"
                   case .avatarR8: return "3 · AVATAR R8"
                   case .avatarLock: return "4 · AVATAR LOCK"
                   case .avatarHead: return "5 · AVATAR HEAD"
@@ -117,7 +150,7 @@ jobs:
               var subtitle: String {
                   switch self {
                   case .diTat: return "Tráo bone_Hips ⇄ bone_Neck + ghi Float32"
-                  case .aimBung: return "Tách lớp bone_Head + Backpack phủ vùng bụng & drag tâm"
+                  case .aimDrag: return "Kéo tâm siêu nhạy (-0.265) + scale 1.56 bám đầu mượt"
                   case .avatarR8: return "Chuẩn hex 0x714C (-0.385083) rot.y 0.686321 scale 1.50"
                   case .avatarLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
                   case .avatarHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
@@ -131,7 +164,7 @@ jobs:
               var defaults: (px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float) {
                   switch self {
                   case .diTat: return (-0.28, 0.0, 0.0, 1.48, 1.52, 1.48)
-                  case .aimBung: return (-0.044600, -0.003900, -0.000000006, 1.555556, 1.555556, 1.555556)
+                  case .aimDrag: return (-0.265000, -0.012000, -0.000000006, 1.560000, 1.560000, 1.560000)
                   case .avatarR8: return (-0.385082513, -0.074638531, -0.000000282, 1.500000, 1.500000, 1.500000)
                   case .avatarLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
                   case .avatarHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
@@ -144,7 +177,7 @@ jobs:
 
               var defaultAtena: Bool? {
                   switch self {
-                  case .aimBody, .aimBung, .avatarLock: return true
+                  case .aimBody, .aimDrag, .avatarLock: return true
                   default: return nil
                   }
               }
@@ -219,6 +252,12 @@ jobs:
               var chestScaleY: Float? = 1.0
               var chestScaleZ: Float? = 1.0
               var hipsScale: Float? = 1.0
+              var headAnchorZoneRaw: String? = "head"
+              var headShiftVertical: Float? = 0.0
+              var headShiftHorizontal: Float? = 0.0
+              var headShiftDepth: Float? = 0.0
+              var neckScale: Float? = 1.0
+              var legScale: Float? = 1.0
 
               func exportShareCode() -> String {
                   var copy = self
@@ -245,7 +284,6 @@ jobs:
               var id = UUID()
               var name: String
               var targetRaw: Int // 1 = hologramCharacter, 2 = xrayWeaponOutline
-              // Hologram fields
               var holoTintHex: String
               var holoRimHex: String
               var holoScanHex: String
@@ -255,13 +293,11 @@ jobs:
               var holoZTestAlways: Bool
               var holoScanLine: Bool
               var holoGlitch: Bool
-              // Gun & Outline fields
               var gunXrayHex: String
               var gunOutlineHex: String
               var gunDimHex: String
               var gunOutlineWidth: Float
               var gunXrayAlpha: Float
-              // Blink fields
               var blinkModeRaw: Int
               var blinkSpeed: Float
               var blinkSecondaryHex: String
@@ -523,7 +559,6 @@ jobs:
                   return (Float(r), Float(g), Float(b))
               }
 
-              // Patch m_DefValue RGBA (16-byte Float32 in-place) for named Unity Shader properties
               @discardableResult
               static func patchShaderPropertyRGBA(
                   in data: inout Data,
@@ -545,7 +580,6 @@ jobs:
                       }
                       if match {
                           let alignedPad = (4 - (pat.count % 4)) % 4
-                          // Unity Serialized Shader m_DefValue[4] can sit directly after padded string or after Description string
                           let candidateOffsets = [
                               i + pat.count + alignedPad,
                               i + pat.count + alignedPad + 4,
@@ -650,7 +684,6 @@ jobs:
                   let sc = colorComponents(scanColor)
                   let bc = colorComponents(blinkSecondaryColor)
 
-                  // Boost emission multiplier if blink is active so shader pulses strongly in-game
                   let blinkBoost: Float = blinkMode == .off ? 1.0 : (1.0 + blinkSpeed * 0.35)
 
                   let h1 = patchShaderPropertyRGBA(
@@ -677,7 +710,6 @@ jobs:
                       rows: &rows
                   )
 
-                  // Also patch standard _Color / _EmissionColor if present in bundle
                   _ = patchShaderPropertyRGBA(
                       in: &out,
                       propertyName: "_Color",
@@ -720,10 +752,6 @@ jobs:
                           beforeVal: "Tĩnh",
                           afterVal: String(format: "Tốc độ %.1f× · Màu 2 %@", blinkSpeed, colorToHex(blinkSecondaryColor))
                       ))
-                  }
-
-                  // Patch secondary/blink color & speed properties if exposed in shader SerializedFile
-                  if blinkMode != .off {
                       _ = patchShaderPropertyRGBA(
                           in: &out,
                           propertyName: "_BlinkColor",
@@ -734,7 +762,6 @@ jobs:
                       _ = patchShaderFloatProperty(in: &out, propertyName: "_PulseSpeed", newValue: blinkSpeed, rows: &rows)
                   }
 
-                  // Safe fallback: only patch (1,1,1,1) RGBA blocks that sit near shader property keywords ("Color" / "Tint" / "Hologram")
                   if (h1 + h2 + h3) == 0 && out.count > 192 {
                       var i = 128
                       var fallbackHits = 0
@@ -882,11 +909,23 @@ jobs:
                   chestScaleX: Float = 1.0,
                   chestScaleY: Float = 1.0,
                   chestScaleZ: Float = 1.0,
-                  hipsScale: Float = 1.0
+                  hipsScale: Float = 1.0,
+                  headAnchorZone: HeadAnchorZone = .defaultHead,
+                  headShiftVertical: Float = 0.0,
+                  headShiftHorizontal: Float = 0.0,
+                  headShiftDepth: Float = 0.0,
+                  neckScale: Float = 1.0,
+                  legScale: Float = 1.0
               ) -> PatchResult {
                   var out = source
                   var rows: [PatchChangeRow] = []
                   let bones = inspectBones(in: out)
+
+                  // Tính toán toạ độ Đầu thực tế khi dịch chuyển về Cổ / Ngực / Bụng / Tay / Chân + thanh trượt tinh chỉnh
+                  let zoneOff = headAnchorZone.baseOffset
+                  let effHeadPosX = posX + zoneOff.px + headShiftVertical
+                  let effHeadPosY = posY + zoneOff.py + headShiftHorizontal
+                  let effHeadPosZ = posZ + zoneOff.pz + headShiftDepth
 
                   if preset == .diTat {
                       let hipsBytes = Array("bone_Hips".utf8)
@@ -922,60 +961,36 @@ jobs:
                           let oldSx = readFloat32(out, at: b.scaleOffset)
                           let rotOff = b.posOffset + 12
 
-                          if preset == .aimBung && isBackpackSlot {
-                              // AIM BỤNG layered secondary bone_Head slot (Male vs Female rig offsets)
-                              if b.rigGroup == "BaseBoneMale" {
-                                  writeFloat32(-0.31334025, into: &out, at: b.posOffset)
-                                  writeFloat32(-0.07463854, into: &out, at: b.posOffset + 4)
-                                  writeFloat32(-scaleX, into: &out, at: b.scaleOffset)
-                                  writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
-                                  writeFloat32(1.0, into: &out, at: b.scaleOffset + 8)
-                              } else {
-                                  writeFloat32(-0.35334021, into: &out, at: b.posOffset)
-                                  writeFloat32(-0.00351475, into: &out, at: b.posOffset + 4)
-                                  writeFloat32(-0.00076340, into: &out, at: b.posOffset + 8)
-                                  writeFloat32(0.00634004, into: &out, at: rotOff)
-                                  writeFloat32(0.04125558, into: &out, at: rotOff + 4)
-                                  writeFloat32(-0.03703464, into: &out, at: rotOff + 8)
-                                  writeFloat32(0.99844193, into: &out, at: rotOff + 12)
-                                  writeFloat32(-1.50000012, into: &out, at: b.scaleOffset)
-                                  writeFloat32(1.50000012, into: &out, at: b.scaleOffset + 4)
-                                  writeFloat32(0.99999988, into: &out, at: b.scaleOffset + 8)
-                              }
-                          } else {
-                              writeFloat32(posX, into: &out, at: b.posOffset)
-                              writeFloat32(posY, into: &out, at: b.posOffset + 4)
-                              writeFloat32(posZ, into: &out, at: b.posOffset + 8)
+                          writeFloat32(effHeadPosX, into: &out, at: b.posOffset)
+                          writeFloat32(effHeadPosY, into: &out, at: b.posOffset + 4)
+                          writeFloat32(effHeadPosZ, into: &out, at: b.posOffset + 8)
 
-                              if preset == .avatarR8 {
-                                  // Exact rotation quaternion from hex dump 0x00007158..0x00007167:
-                                  // 00 00 00 00 | BF B2 2F 3F | 43 32 73 36 | 66 03 7B 35
-                                  writeFloat32(Float(bitPattern: 0x00000000), into: &out, at: rotOff)
-                                  writeFloat32(Float(bitPattern: 0x3F2FB2BF), into: &out, at: rotOff + 4)
-                                  writeFloat32(Float(bitPattern: 0x36733243), into: &out, at: rotOff + 8)
-                                  writeFloat32(Float(bitPattern: 0x357B0366), into: &out, at: rotOff + 12)
-                              } else if preset == .aimBody {
-                                  writeFloat32(0.0, into: &out, at: rotOff)
-                                  writeFloat32(2.67935610, into: &out, at: rotOff + 4)
-                                  writeFloat32(-0.00000800, into: &out, at: rotOff + 8)
-                                  writeFloat32(-0.00001300, into: &out, at: rotOff + 12)
-                              } else if preset == .aimNeck {
-                                  writeFloat32(-0.00000000, into: &out, at: rotOff)
-                                  writeFloat32(-0.000000315, into: &out, at: rotOff + 4)
-                                  writeFloat32(0.11343982, into: &out, at: rotOff + 8)
-                                  writeFloat32(0.99354488, into: &out, at: rotOff + 12)
-                              } else if preset == .aimBung && isPrimaryHead {
-                                  writeFloat32(0.00634028, into: &out, at: rotOff)
-                                  writeFloat32(3.04125547, into: &out, at: rotOff + 4)
-                                  writeFloat32(-0.03703490, into: &out, at: rotOff + 8)
-                                  writeFloat32(0.99844187, into: &out, at: rotOff + 12)
-                              }
-
-                              let signX: Float = oldSx < 0 ? -1.0 : 1.0
-                              writeFloat32(signX * scaleX, into: &out, at: b.scaleOffset)
-                              writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
-                              writeFloat32(scaleZ, into: &out, at: b.scaleOffset + 8)
+                          if preset == .avatarR8 {
+                              writeFloat32(Float(bitPattern: 0x00000000), into: &out, at: rotOff)
+                              writeFloat32(Float(bitPattern: 0x3F2FB2BF), into: &out, at: rotOff + 4)
+                              writeFloat32(Float(bitPattern: 0x36733243), into: &out, at: rotOff + 8)
+                              writeFloat32(Float(bitPattern: 0x357B0366), into: &out, at: rotOff + 12)
+                          } else if preset == .aimBody {
+                              writeFloat32(0.0, into: &out, at: rotOff)
+                              writeFloat32(2.67935610, into: &out, at: rotOff + 4)
+                              writeFloat32(-0.00000800, into: &out, at: rotOff + 8)
+                              writeFloat32(-0.00001300, into: &out, at: rotOff + 12)
+                          } else if preset == .aimNeck {
+                              writeFloat32(-0.00000000, into: &out, at: rotOff)
+                              writeFloat32(-0.000000315, into: &out, at: rotOff + 4)
+                              writeFloat32(0.11343982, into: &out, at: rotOff + 8)
+                              writeFloat32(0.99354488, into: &out, at: rotOff + 12)
+                          } else if preset == .aimDrag {
+                              writeFloat32(0.0, into: &out, at: rotOff)
+                              writeFloat32(0.70710678, into: &out, at: rotOff + 4)
+                              writeFloat32(0.0, into: &out, at: rotOff + 8)
+                              writeFloat32(0.70710678, into: &out, at: rotOff + 12)
                           }
+
+                          let signX: Float = oldSx < 0 ? -1.0 : 1.0
+                          writeFloat32(signX * scaleX, into: &out, at: b.scaleOffset)
+                          writeFloat32(scaleY, into: &out, at: b.scaleOffset + 4)
+                          writeFloat32(scaleZ, into: &out, at: b.scaleOffset + 8)
 
                           if isBackpackSlot && b.name.count >= 9 {
                               var padded = [UInt8](repeating: 0, count: b.name.count)
@@ -993,11 +1008,36 @@ jobs:
 
                           rows.append(PatchChangeRow(
                               offset: String(format: "0x%06X", b.posOffset),
-                              field: "\(b.name) (\(b.rigGroup))",
+                              field: "\(b.name) [\(headAnchorZone.title)] (\(b.rigGroup))",
                               beforeVal: String(format: "x:%.2f · sc:%.2f", oldPx, oldSx),
-                              afterVal: String(format: "(%.6f, %.6f, %.6f) · sc:(%.2f,%.2f,%.2f)", writtenPx, writtenPy, writtenPz, writtenSx, writtenSy, writtenSz)
+                              afterVal: String(format: "(%.4f, %.4f, %.4f) · sc:(%.2f,%.2f,%.2f)", writtenPx, writtenPy, writtenPz, writtenSx, writtenSy, writtenSz)
                           ))
                           headPatched += 1
+                      }
+                  }
+
+                  // Chỉnh Cổ (bone_Neck) scale
+                  if abs(neckScale - 1.0) >= 0.01 {
+                      var neckCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if low.contains("neck") {
+                              let curSx = readFloat32(out, at: b.scaleOffset)
+                              let curSy = readFloat32(out, at: b.scaleOffset + 4)
+                              let curSz = readFloat32(out, at: b.scaleOffset + 8)
+                              writeFloat32(curSx * neckScale, into: &out, at: b.scaleOffset)
+                              writeFloat32(curSy * neckScale, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(curSz * neckScale, into: &out, at: b.scaleOffset + 8)
+                              neckCount += 1
+                          }
+                      }
+                      if neckCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "NeckRig",
+                              field: "Cổ tuỳ chỉnh (\(neckCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Nhân ×%.2f", neckScale)
+                          ))
                       }
                   }
 
@@ -1064,7 +1104,7 @@ jobs:
                       }
                   }
 
-                  // Custom Hips / Pelvis scale
+                  // Custom Hips / Belly (Bụng / Hông) scale
                   if abs(hipsScale - 1.0) >= 0.01 {
                       var hipsCount = 0
                       for b in bones {
@@ -1082,9 +1122,34 @@ jobs:
                       if hipsCount > 0 {
                           rows.append(PatchChangeRow(
                               offset: "HipsRig",
-                              field: "Hông / Bụng dưới (\(hipsCount) xương)",
+                              field: "Bụng / Hông (\(hipsCount) xương)",
                               beforeVal: "1.00×",
                               afterVal: String(format: "Nhân ×%.2f", hipsScale)
+                          ))
+                      }
+                  }
+
+                  // Custom Leg / Foot (Chân) scale
+                  if abs(legScale - 1.0) >= 0.01 {
+                      var legCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if low.contains("leg") || low.contains("thigh") || low.contains("calf") || low.contains("foot") {
+                              let curSx = readFloat32(out, at: b.scaleOffset)
+                              let curSy = readFloat32(out, at: b.scaleOffset + 4)
+                              let curSz = readFloat32(out, at: b.scaleOffset + 8)
+                              writeFloat32(curSx * legScale, into: &out, at: b.scaleOffset)
+                              writeFloat32(curSy * legScale, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(curSz * legScale, into: &out, at: b.scaleOffset + 8)
+                              legCount += 1
+                          }
+                      }
+                      if legCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "LegRig",
+                              field: "Chân tuỳ chỉnh (\(legCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Nhân ×%.2f", legScale)
                           ))
                       }
                   }
@@ -1115,7 +1180,6 @@ jobs:
                       }
                   }
 
-                  // Dynamic AABB / Atena offset resolver (supports standard 46096/46640 B & new OB sizes)
                   let resolveAABBOffsets: (Data) -> [Int] = { buf in
                       if buf.count == 46096 || buf.count == 46640 {
                           return [0x000064FC, 0x000098E8].filter { $0 + 4 <= buf.count }
@@ -1126,7 +1190,6 @@ jobs:
                           let x = readFloat32(buf, at: scan)
                           let y = readFloat32(buf, at: scan + 4)
                           let z = readFloat32(buf, at: scan + 8)
-                          // Match typical Unity Avatar/SkinnedMeshRenderer AABB extents (e.g. ~1.0-2.5 or already patched 250/500)
                           if (abs(x - 500.0) < 0.01 || abs(x - 250.0) < 0.01) && y.isFinite && z.isFinite {
                               found.append(scan)
                               scan += 12
@@ -1187,7 +1250,7 @@ jobs:
           }
           EOF
 
-          # 2. Interactive 3D Skeleton Rig Preview (Avatar + Live Blinking Shader Preview)
+          # 2. Interactive 3D Skeleton Rig Preview (Avatar + Head Shift + Live Blinking Shader Preview)
           cat << 'EOF' > BuildSrc/Skeleton3DView.swift
           import SwiftUI
           import SceneKit
@@ -1211,6 +1274,12 @@ jobs:
               var chestScaleY: Float = 1.0
               var chestScaleZ: Float = 1.0
               var hipsScale: Float = 1.0
+              var headAnchorZone: HeadAnchorZone = .defaultHead
+              var headShiftVertical: Float = 0.0
+              var headShiftHorizontal: Float = 0.0
+              var headShiftDepth: Float = 0.0
+              var neckScale: Float = 1.0
+              var legScale: Float = 1.0
               let horizontalTrigger: Int
               var characterTintEnabled: Bool = false
               var primaryColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
@@ -1276,6 +1345,12 @@ jobs:
                               chestScaleY: chestScaleY,
                               chestScaleZ: chestScaleZ,
                               hipsScale: hipsScale,
+                              headAnchorZone: headAnchorZone,
+                              headShiftVertical: headShiftVertical,
+                              headShiftHorizontal: headShiftHorizontal,
+                              headShiftDepth: headShiftDepth,
+                              neckScale: neckScale,
+                              legScale: legScale,
                               autoSpin360: autoSpin360,
                               cameraYawDeg: cameraYawDeg,
                               characterTintEnabled: characterTintEnabled,
@@ -1292,13 +1367,16 @@ jobs:
                                   .stroke(characterTintEnabled ? primaryColor.opacity(0.75) : Color.teal.opacity(0.35), lineWidth: 1.2)
                           )
 
+                          let effPx = posX + headAnchorZone.baseOffset.px + headShiftVertical
+                          let effPy = posY + headAnchorZone.baseOffset.py + headShiftHorizontal
+
                           VStack(alignment: .leading, spacing: 2) {
                               Text(characterTintEnabled
                                    ? "HOLOGRAM: \(UnityFSEngine.colorToHex(primaryColor))\(blinkMode != .off ? " · \(blinkMode.title)" : "")"
-                                   : preset.title)
+                                   : "\(preset.title) · Đầu tại: \(headAnchorZone.title)")
                                   .font(.caption2.bold())
                                   .foregroundColor(characterTintEnabled ? primaryColor : .teal)
-                              Text(String(format: "pos:(%.6f, %.6f) · sc:(%.2f×, %.2f×)", posX, posY, scaleY, scaleX))
+                              Text(String(format: "pos:(%.4f, %.4f) · sc:(%.2f×, %.2f×)", effPx, effPy, scaleY, scaleX))
                                   .font(.system(size: 10, design: .monospaced))
                                   .foregroundColor(.white.opacity(0.85))
                           }
@@ -1336,6 +1414,12 @@ jobs:
               let chestScaleY: Float
               let chestScaleZ: Float
               let hipsScale: Float
+              let headAnchorZone: HeadAnchorZone
+              let headShiftVertical: Float
+              let headShiftHorizontal: Float
+              let headShiftDepth: Float
+              let neckScale: Float
+              let legScale: Float
               let autoSpin360: Bool
               let cameraYawDeg: Float
               let characterTintEnabled: Bool
@@ -1468,14 +1552,19 @@ jobs:
                   coord.rightArmPivot = rightArmPivot
                   coord.rightArmBone = rightArmBone
 
+                  let legsPivot = SCNNode()
+                  legsPivot.position = SCNVector3(0, 0.90, 0)
+                  bodyPivot.addChildNode(legsPivot)
+                  coord.legsPivot = legsPivot
+
                   let leftLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
-                  leftLeg.position = SCNVector3(-0.12, 0.48, 0)
-                  bodyPivot.addChildNode(leftLeg)
+                  leftLeg.position = SCNVector3(-0.12, -0.42, 0)
+                  legsPivot.addChildNode(leftLeg)
                   coord.leftLegNode = leftLeg
 
                   let rightLeg = makeBoneLimb(radius: 0.044, height: 0.85, color: jointColor.withAlphaComponent(0.75))
-                  rightLeg.position = SCNVector3(0.12, 0.48, 0)
-                  bodyPivot.addChildNode(rightLeg)
+                  rightLeg.position = SCNVector3(0.12, -0.42, 0)
+                  legsPivot.addChildNode(rightLeg)
                   coord.rightLegNode = rightLeg
 
                   let atenaBeam = makeBoneLimb(radius: 0.014, height: 1.45, color: .systemPurple)
@@ -1501,9 +1590,15 @@ jobs:
                       SCNTransaction.commit()
                   }
 
-                  let verticalOffset = (-0.30 - posX) * 1.65
-                  let horizOffset = posY * 1.4
-                  coord.headGroup?.position = SCNVector3(horizOffset, 1.72 + verticalOffset, 0)
+                  let zoneOff = headAnchorZone.baseOffset
+                  let effPosX = posX + zoneOff.px + headShiftVertical
+                  let effPosY = posY + zoneOff.py + headShiftHorizontal
+                  let effPosZ = zoneOff.pz + headShiftDepth
+
+                  let verticalOffset = (-0.30 - effPosX) * 1.65
+                  let horizOffset = effPosY * 1.65
+                  let depthOffset = effPosZ * 1.65
+                  coord.headGroup?.position = SCNVector3(horizOffset, 1.72 + verticalOffset, depthOffset)
 
                   let sx = max(0.6, min(2.8, scaleX))
                   let sy = max(0.6, min(2.8, scaleY))
@@ -1569,6 +1664,9 @@ jobs:
                       coord.neckNode?.geometry?.firstMaterial?.diffuse.contents = UIColor.systemYellow
                   }
 
+                  let ns = max(0.5, min(2.5, neckScale))
+                  coord.neckNode?.scale = SCNVector3(ns, ns, ns)
+
                   if handPillarEnabled {
                       let len = max(1.0, min(3.5, armLength))
                       let thick = max(1.0, min(3.0, armThickness))
@@ -1578,6 +1676,9 @@ jobs:
                       coord.leftArmPivot?.scale = SCNVector3(1, 1, 1)
                       coord.rightArmPivot?.scale = SCNVector3(1, 1, 1)
                   }
+
+                  let ls = max(0.5, min(2.5, legScale))
+                  coord.legsPivot?.scale = SCNVector3(ls, ls, ls)
 
                   let bMul = max(0.6, min(2.2, bodyMultiplier))
                   coord.bodyPivot?.scale = SCNVector3(bMul, bMul, bMul)
@@ -1609,6 +1710,7 @@ jobs:
                   var rightArmPivot: SCNNode?
                   var leftArmBone: SCNNode?
                   var rightArmBone: SCNNode?
+                  var legsPivot: SCNNode?
                   var leftLegNode: SCNNode?
                   var rightLegNode: SCNNode?
                   var atenaBeam: SCNNode?
@@ -1823,7 +1925,7 @@ jobs:
           }
           EOF
 
-          # 4. Main SwiftUI App with 4-Tab Bottom Bar (Shader · Tệp · Avatar · Cài đặt)
+          # 4. Main SwiftUI App (Shader · Tệp · Avatar · Cơ thể · Cài đặt)
           cat << 'EOF' > BuildSrc/TunUnityFSApp.swift
           import SwiftUI
           import UniformTypeIdentifiers
@@ -1921,15 +2023,21 @@ jobs:
               @State private var bodyMultiplier: Float = 1.00
               @State private var hitboxMultiplier: Float = 1.00
 
-              // Custom Chest / Torso (Ngực) & Body States
+              // Custom Body & Head Relocation States (Đầu di chuyển ở Ngực, Bụng, Cổ, Tay, Chân + thanh trượt)
+              @State private var headAnchorZone: HeadAnchorZone = .defaultHead
+              @State private var headShiftVertical: Float = 0.0
+              @State private var headShiftHorizontal: Float = 0.0
+              @State private var headShiftDepth: Float = 0.0
+              @State private var neckScale: Float = 1.0
               @State private var chestPosX: Float = 0.0
               @State private var chestPosY: Float = 0.0
               @State private var chestScaleX: Float = 1.0
               @State private var chestScaleY: Float = 1.0
               @State private var chestScaleZ: Float = 1.0
               @State private var hipsScale: Float = 1.0
+              @State private var legScale: Float = 1.0
 
-              // Shader Hologram Nhân Vật States (optionalavatarres_commonab_shader)
+              // Shader Hologram Nhân Vật States
               @State private var holoTintColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
               @State private var holoRimColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
               @State private var holoScanColor: Color = Color(red: 0.0, green: 0.0, blue: 0.0)
@@ -1940,14 +2048,14 @@ jobs:
               @State private var holoScanLine: Bool = false
               @State private var holoGlitch: Bool = false
 
-              // Shader Súng & Viền States (shaders.*)
+              // Shader Súng & Viền States
               @State private var gunXrayColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
               @State private var gunOutlineColor: Color = Color.white
               @State private var gunDimColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
               @State private var gunOutlineWidth: Float = 4.0
               @State private var gunXrayAlpha: Float = 1.00
 
-              // Blinking Color Settings (Chỉnh màu nhấp nháy)
+              // Blinking Color Settings
               @State private var blinkMode: BlinkEffectMode = .off
               @State private var blinkSpeed: Float = 2.0
               @State private var blinkSecondaryColor: Color = Color(red: 1.0, green: 0.14, blue: 0.35)
@@ -2088,13 +2196,12 @@ jobs:
               }
 
               // =========================================================
-              // TAB 0: SHADER (2 File Gốc + Bảng Chỉnh Màu Tuỳ Chọn + Nhấp Nháy)
+              // TAB 0: SHADER
               // =========================================================
               private var shaderTab: some View {
                   NavigationView {
                       ScrollView {
                           VStack(spacing: 14) {
-                              // 1. Selector for the 2 original shader files
                               VStack(alignment: .leading, spacing: 10) {
                                   Text("CHỌN GÓI SHADER GỐC CẦN MOD")
                                       .font(.caption.bold())
@@ -2137,7 +2244,6 @@ jobs:
                                       }
                                   }
 
-                                  // Active Shader File Banner + Save as Permanent Original
                                   let activeData = shaderTarget == .hologramCharacter ? charShaderData : gunShaderData
                                   let activeName = shaderTarget == .hologramCharacter ? charShaderName : gunShaderName
                                   let activeSlot = shaderTarget == .hologramCharacter ? "charShader" : "gunShader"
@@ -2218,10 +2324,8 @@ jobs:
                                   .cornerRadius(12)
                               }
 
-                              // Saved Shader Presets & Share/Import Code Card
                               shaderPresetsShareCard
 
-                              // 2. Live 3D Character / Hologram Preview with Blinking FX
                               Skeleton3DPreviewCard(
                                   titleLabel: shaderTarget == .hologramCharacter ? "XEM TRƯỚC HOLOGRAM NHÂN VẬT" : "XEM TRƯỚC MÀU X-RAY & NHẤP NHÁY",
                                   preset: selectedPreset,
@@ -2235,6 +2339,12 @@ jobs:
                                   armLength: armLength,
                                   armThickness: armThickness,
                                   bodyMultiplier: bodyMultiplier,
+                                  headAnchorZone: headAnchorZone,
+                                  headShiftVertical: headShiftVertical,
+                                  headShiftHorizontal: headShiftHorizontal,
+                                  headShiftDepth: headShiftDepth,
+                                  neckScale: neckScale,
+                                  legScale: legScale,
                                   horizontalTrigger: horizontalTurnTrigger,
                                   characterTintEnabled: true,
                                   primaryColor: shaderTarget == .hologramCharacter ? holoTintColor : gunXrayColor,
@@ -2244,17 +2354,14 @@ jobs:
                                   blinkSecondaryColor: blinkSecondaryColor
                               )
 
-                              // 3. Custom Color Table (Matching Screenshot 1 & Screenshot 2)
                               if shaderTarget == .hologramCharacter {
                                   hologramCustomColorCard
                               } else {
                                   gunOutlineCustomColorCard
                               }
 
-                              // 4. Blinking Color Function Card (Chỉnh màu nhấp nháy)
                               blinkingColorCard
 
-                              // 5. Generate File Button
                               Button {
                                   runShaderPatch()
                               } label: {
@@ -2284,7 +2391,6 @@ jobs:
                   }
               }
 
-              // Card: Tuỳ chỉnh Hologram (Screenshot 2: _TintColor, _RimColor, _ScanColor, Alpha, zTest, _Line, _LineAndGlitch)
               private var hologramCustomColorCard: some View {
                   VStack(alignment: .leading, spacing: 14) {
                       HStack {
@@ -2307,7 +2413,6 @@ jobs:
                           .foregroundColor(.teal)
                       }
 
-                      // Quick preset chips
                       ScrollView(.horizontal, showsIndicators: false) {
                           HStack(spacing: 8) {
                               quickColorChip("Cyan Gốc", c1: Color(red: 0, green: 1, blue: 1), c2: Color(red: 0, green: 1, blue: 1))
@@ -2343,7 +2448,6 @@ jobs:
                   .cornerRadius(16)
               }
 
-              // Card: Tuỳ chỉnh màu súng & viền (Screenshot 1: _XRayColor, _OutLineColor, _DimColor, _OutLineWidth, Alpha)
               private var gunOutlineCustomColorCard: some View {
                   VStack(alignment: .leading, spacing: 14) {
                       HStack {
@@ -2381,7 +2485,6 @@ jobs:
                   .cornerRadius(16)
               }
 
-              // Card: Chỉnh màu nhấp nháy (Blinking Shader Effect)
               private var blinkingColorCard: some View {
                   VStack(alignment: .leading, spacing: 12) {
                       HStack {
@@ -2617,7 +2720,7 @@ jobs:
               }
 
               // =========================================================
-              // TAB 1: TỆP (Kho Tệp · 3 File Gốc · Sao Lưu)
+              // TAB 1: TỆP
               // =========================================================
               private var filesTab: some View {
                   NavigationView {
@@ -2835,7 +2938,7 @@ jobs:
               }
 
               // =========================================================
-              // TAB 2: AVATAR (Khung Xương Trực Quan · 7 Preset · Bone Editor)
+              // TAB 2: AVATAR
               // =========================================================
               private var avatarTab: some View {
                   NavigationView {
@@ -2856,6 +2959,18 @@ jobs:
                                   armLength: armLength,
                                   armThickness: armThickness,
                                   bodyMultiplier: bodyMultiplier,
+                                  chestPosX: chestPosX,
+                                  chestPosY: chestPosY,
+                                  chestScaleX: chestScaleX,
+                                  chestScaleY: chestScaleY,
+                                  chestScaleZ: chestScaleZ,
+                                  hipsScale: hipsScale,
+                                  headAnchorZone: headAnchorZone,
+                                  headShiftVertical: headShiftVertical,
+                                  headShiftHorizontal: headShiftHorizontal,
+                                  headShiftDepth: headShiftDepth,
+                                  neckScale: neckScale,
+                                  legScale: legScale,
                                   horizontalTrigger: horizontalTurnTrigger
                               )
 
@@ -2903,7 +3018,7 @@ jobs:
               }
 
               // =========================================================
-              // TAB 3: CƠ THỂ (Chỉnh Ngực 6 Trục Như Đầu · Tay Cột · Hông)
+              // TAB 3: CƠ THỂ (Di chuyển Đầu ở Ngực · Bụng · Cổ · Tay · Chân + Thanh trượt)
               // =========================================================
               private var bodyTab: some View {
                   NavigationView {
@@ -2912,7 +3027,7 @@ jobs:
                               activeAvatarSourceCard
 
                               Skeleton3DPreviewCard(
-                                  titleLabel: "XEM TRƯỚC CƠ THỂ & NGỰC 3D",
+                                  titleLabel: "XEM TRƯỚC CƠ THỂ & VỊ TRÍ ĐẦU 3D",
                                   preset: selectedPreset,
                                   posX: posX,
                                   posY: posY,
@@ -2930,10 +3045,69 @@ jobs:
                                   chestScaleY: chestScaleY,
                                   chestScaleZ: chestScaleZ,
                                   hipsScale: hipsScale,
+                                  headAnchorZone: headAnchorZone,
+                                  headShiftVertical: headShiftVertical,
+                                  headShiftHorizontal: headShiftHorizontal,
+                                  headShiftDepth: headShiftDepth,
+                                  neckScale: neckScale,
+                                  legScale: legScale,
                                   horizontalTrigger: horizontalTurnTrigger
                               )
 
-                              // Ngực Tuỳ Chỉnh Card (6 trục giống hệt chỉnh Đầu)
+                              // 1. DI CHUYỂN ĐẦU ĐẾN BỘ PHẬN CƠ THỂ (NGỰC · BỤNG · CỔ · TAY · CHÂN) + THANH TRƯỢT
+                              VStack(alignment: .leading, spacing: 12) {
+                                  HStack {
+                                      Label("DI CHUYỂN ĐẦU Ở BỘ PHẬN CƠ THỂ", systemImage: "arrow.up.and.down.and.arrow.left.and.right")
+                                          .font(.caption.bold())
+                                          .foregroundColor(.teal)
+                                      Spacer()
+                                      Button("Đặt lại Đầu") {
+                                          headAnchorZone = .defaultHead
+                                          headShiftVertical = 0.0
+                                          headShiftHorizontal = 0.0
+                                          headShiftDepth = 0.0
+                                      }
+                                      .font(.caption.bold())
+                                      .foregroundColor(.cyan)
+                                  }
+
+                                  Text("Chọn nhanh vùng đặt đầu (Ngực, Bụng, Cổ, Tay, Chân) hoặc kéo thanh trượt bên dưới:")
+                                      .font(.caption2)
+                                      .foregroundColor(.gray)
+
+                                  LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                      ForEach(HeadAnchorZone.allCases) { zone in
+                                          let isSel = headAnchorZone == zone
+                                          Button {
+                                              headAnchorZone = zone
+                                          } label: {
+                                              Text(zone.title)
+                                                  .font(.caption2.bold())
+                                                  .lineLimit(1)
+                                                  .frame(maxWidth: .infinity)
+                                                  .padding(.vertical, 9)
+                                                  .background(isSel ? Color.teal : Color.white.opacity(0.07))
+                                                  .foregroundColor(isSel ? .black : .white)
+                                                  .cornerRadius(9)
+                                          }
+                                      }
+                                  }
+
+                                  Divider().background(Color.white.opacity(0.1))
+
+                                  sliderRow("Thanh trượt Lên / Xuống (Đầu → Cổ / Ngực / Bụng / Chân)", value: $headShiftVertical, range: -0.35...0.75, step: 0.005)
+                                  sliderRow("Thanh trượt Trái / Phải (Đầu → Tay / Hông)", value: $headShiftHorizontal, range: -0.45...0.45, step: 0.005)
+                                  sliderRow("Thanh trượt Trước / Sau (Độ sâu Z)", value: $headShiftDepth, range: -0.35...0.35, step: 0.005)
+                              }
+                              .padding(14)
+                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                              .cornerRadius(16)
+                              .overlay(
+                                  RoundedRectangle(cornerRadius: 16)
+                                      .stroke(Color.teal.opacity(0.45), lineWidth: 1.1)
+                              )
+
+                              // 2. CHỈNH NGỰC TUỲ CHỈNH (SPINE / CHEST)
                               VStack(alignment: .leading, spacing: 12) {
                                   HStack {
                                       Text("CHỈNH NGỰC TUỲ CHỈNH (SPINE / CHEST)")
@@ -2949,22 +3123,6 @@ jobs:
                                       }
                                       .font(.caption.bold())
                                       .foregroundColor(.cyan)
-                                  }
-
-                                  HStack(spacing: 8) {
-                                      Button("↑ Nâng ngực (-0.02)") {
-                                          chestPosX = max(-0.40, chestPosX - 0.02)
-                                      }
-                                      .buttonStyle(.bordered)
-                                      .tint(.teal)
-                                      .font(.caption.bold())
-
-                                      Button("↓ Hạ ngực (+0.02)") {
-                                          chestPosX = min(0.40, chestPosX + 0.02)
-                                      }
-                                      .buttonStyle(.bordered)
-                                      .tint(.orange)
-                                      .font(.caption.bold())
                                   }
 
                                   sliderRow("Lên / Xuống ngực (chest pos.x)", value: $chestPosX, range: -0.40...0.40, step: 0.005)
@@ -2995,16 +3153,18 @@ jobs:
                               .background(Color(red: 0.063, green: 0.09, blue: 0.15))
                               .cornerRadius(16)
 
-                              // Tổng thể Cơ thể, Hông & Tay Cột
+                              // 3. CHỈNH CỔ · BỤNG · TAY · CHÂN & TỔNG CƠ THỂ
                               VStack(alignment: .leading, spacing: 12) {
                                   HStack {
-                                      Text("TỈ LỆ CƠ THỂ · HÔNG · TAY CỘT")
+                                      Text("CHỈNH CỔ · BỤNG · TAY · CHÂN")
                                           .font(.caption.bold())
                                           .foregroundColor(.teal)
                                       Spacer()
                                       Button("Reset Cơ thể") {
-                                          bodyMultiplier = 1.0
+                                          neckScale = 1.0
                                           hipsScale = 1.0
+                                          legScale = 1.0
+                                          bodyMultiplier = 1.0
                                           handPillarEnabled = false
                                           armLength = 1.85
                                           armThickness = 1.45
@@ -3013,14 +3173,16 @@ jobs:
                                       .foregroundColor(.orange)
                                   }
 
-                                  sliderRow("Tỉ lệ Hông / Bụng dưới (bone_Hips)", value: $hipsScale, range: 0.50...2.50, step: 0.02)
-                                  sliderRow("Tỉ lệ tổng Cơ thể (Spine / Leg / Foot)", value: $bodyMultiplier, range: 0.50...3.00, step: 0.05)
+                                  sliderRow("Tỉ lệ Cổ (bone_Neck)", value: $neckScale, range: 0.50...2.50, step: 0.02)
+                                  sliderRow("Tỉ lệ Bụng / Hông (bone_Hips)", value: $hipsScale, range: 0.50...2.50, step: 0.02)
+                                  sliderRow("Tỉ lệ Chân (Leg / Thigh / Foot)", value: $legScale, range: 0.50...2.50, step: 0.02)
+                                  sliderRow("Tỉ lệ tổng Cơ thể (Body Multiplier)", value: $bodyMultiplier, range: 0.50...3.00, step: 0.05)
 
                                   Divider().background(Color.white.opacity(0.1))
 
                                   Toggle(isOn: $handPillarEnabled) {
                                       VStack(alignment: .leading, spacing: 2) {
-                                          Text("Chế độ Tay Cột (Arm / ForeArm / Hand)")
+                                          Text("Chế độ Tay (Arm / ForeArm / Hand)")
                                               .font(.subheadline.bold())
                                           Text("Kéo dài & tăng độ dày xương cánh tay")
                                               .font(.caption2)
@@ -3030,8 +3192,8 @@ jobs:
                                   .tint(.teal)
 
                                   if handPillarEnabled {
-                                      sliderRow("Độ dài Tay Cột", value: $armLength, range: 1.00...4.00, step: 0.05)
-                                      sliderRow("Độ dày Tay Cột", value: $armThickness, range: 1.00...3.50, step: 0.05)
+                                      sliderRow("Độ dài Tay", value: $armLength, range: 1.00...4.00, step: 0.05)
+                                      sliderRow("Độ dày Tay", value: $armThickness, range: 1.00...3.50, step: 0.05)
                                   }
                               }
                               .padding(14)
@@ -3054,7 +3216,7 @@ jobs:
               }
 
               // =========================================================
-              // TAB 4: CÀI ĐẶT (3 File Gốc Đóng Gói · Presets · Reset)
+              // TAB 4: CÀI ĐẶT
               // =========================================================
               private var settingsTab: some View {
                   NavigationView {
@@ -3140,12 +3302,18 @@ jobs:
                                   chestPosX = 0.0; chestPosY = 0.0
                                   chestScaleX = 1.0; chestScaleY = 1.0; chestScaleZ = 1.0
                                   hipsScale = 1.0
+                                  neckScale = 1.0
+                                  legScale = 1.0
+                                  headAnchorZone = .defaultHead
+                                  headShiftVertical = 0.0
+                                  headShiftHorizontal = 0.0
+                                  headShiftDepth = 0.0
                                   blinkMode = .off
                                   avatarSourceData = nil
                                   charShaderData = nil
                                   gunShaderData = nil
                                   loadAllPrepackagedBundles()
-                                  alertMessage = "Đã đặt lại toàn bộ thông số Avatar & Shader về mặc định!"
+                                  alertMessage = "Đã đặt lại toàn bộ thông số Avatar, Cơ thể & Shader về mặc định!"
                               } label: {
                                   Label("Đặt lại toàn bộ thông số mặc định", systemImage: "arrow.counterclockwise")
                               }
@@ -3383,6 +3551,12 @@ jobs:
                                               chestScaleY = prof.chestScaleY ?? 1.0
                                               chestScaleZ = prof.chestScaleZ ?? 1.0
                                               hipsScale = prof.hipsScale ?? 1.0
+                                              headAnchorZone = HeadAnchorZone(rawValue: prof.headAnchorZoneRaw ?? "head") ?? .defaultHead
+                                              headShiftVertical = prof.headShiftVertical ?? 0.0
+                                              headShiftHorizontal = prof.headShiftHorizontal ?? 0.0
+                                              headShiftDepth = prof.headShiftDepth ?? 0.0
+                                              neckScale = prof.neckScale ?? 1.0
+                                              legScale = prof.legScale ?? 1.0
                                               alertMessage = "Đã áp dụng Preset: \(prof.name)"
                                           }
                                           .font(.caption2.bold())
@@ -3461,7 +3635,6 @@ jobs:
                           .buttonStyle(.bordered)
                           .tint(.orange)
                           .font(.caption.bold())
-
                       }
 
                       sliderRow("Lên / Xuống tâm (pos.x)", value: $posX, range: -0.60...0.10, step: 0.005)
@@ -3693,7 +3866,13 @@ jobs:
                                           chestScaleX: chestScaleX,
                                           chestScaleY: chestScaleY,
                                           chestScaleZ: chestScaleZ,
-                                          hipsScale: hipsScale
+                                          hipsScale: hipsScale,
+                                          headAnchorZoneRaw: headAnchorZone.rawValue,
+                                          headShiftVertical: headShiftVertical,
+                                          headShiftHorizontal: headShiftHorizontal,
+                                          headShiftDepth: headShiftDepth,
+                                          neckScale: neckScale,
+                                          legScale: legScale
                                       ))
                                   }
                                   showingSaveProfileSheet = false
@@ -3741,6 +3920,12 @@ jobs:
                                       chestScaleY = decoded.chestScaleY ?? 1.0
                                       chestScaleZ = decoded.chestScaleZ ?? 1.0
                                       hipsScale = decoded.hipsScale ?? 1.0
+                                      headAnchorZone = HeadAnchorZone(rawValue: decoded.headAnchorZoneRaw ?? "head") ?? .defaultHead
+                                      headShiftVertical = decoded.headShiftVertical ?? 0.0
+                                      headShiftHorizontal = decoded.headShiftHorizontal ?? 0.0
+                                      headShiftDepth = decoded.headShiftDepth ?? 0.0
+                                      neckScale = decoded.neckScale ?? 1.0
+                                      legScale = decoded.legScale ?? 1.0
                                       showingImportAvatarCodeSheet = false
                                       alertMessage = "Đã nhập & áp dụng Preset: \(decoded.name)"
                                   } else {
@@ -3901,7 +4086,13 @@ jobs:
                       chestScaleX: chestScaleX,
                       chestScaleY: chestScaleY,
                       chestScaleZ: chestScaleZ,
-                      hipsScale: hipsScale
+                      hipsScale: hipsScale,
+                      headAnchorZone: headAnchorZone,
+                      headShiftVertical: headShiftVertical,
+                      headShiftHorizontal: headShiftHorizontal,
+                      headShiftDepth: headShiftDepth,
+                      neckScale: neckScale,
+                      legScale: legScale
                   )
               }
           }
@@ -3959,8 +4150,8 @@ jobs:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
                   PRODUCT_NAME: TunUnityFS
-                  MARKETING_VERSION: "37.0"
-                  CURRENT_PROJECT_VERSION: "16"
+                  MARKETING_VERSION: "38.0"
+                  CURRENT_PROJECT_VERSION: "17"
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
