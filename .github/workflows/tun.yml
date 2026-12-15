@@ -120,6 +120,92 @@ jobs:
               }
           }
 
+          enum BodyShapePreset: String, CaseIterable, Identifiable, Codable {
+              case standard = "standard"
+              case titan = "titan"
+              case chibi = "chibi"
+              case slenderman = "slenderman"
+              case muscular = "muscular"
+              case supermodel = "supermodel"
+              case hourglass = "hourglass"
+              case headlessGhost = "headlessGhost"
+
+              var id: String { rawValue }
+
+              var title: String {
+                  switch self {
+                  case .standard: return "Chuẩn gốc 1.0×"
+                  case .titan: return "Khổng lồ Titan"
+                  case .chibi: return "Tí hon / Chibi"
+                  case .slenderman: return "Tay dài Slenderman"
+                  case .muscular: return "Vai u bắp thịt"
+                  case .supermodel: return "Chân dài siêu mẫu"
+                  case .hourglass: return "Ngực nở eo thon"
+                  case .headlessGhost: return "Mất đầu tàng hình"
+                  }
+              }
+
+              var badge: String {
+                  switch self {
+                  case .standard: return "1.00×"
+                  case .titan: return "1.85×"
+                  case .chibi: return "0.62×"
+                  case .slenderman: return "TAY 2.8×"
+                  case .muscular: return "VAI 1.9×"
+                  case .supermodel: return "CHÂN 1.6×"
+                  case .hourglass: return "EO 0.68×"
+                  case .headlessGhost: return "0.0001×"
+                  }
+              }
+
+              struct Spec {
+                  let bodyMultiplier: Float
+                  let neckScale: Float
+                  let chestPosX: Float
+                  let chestPosY: Float
+                  let chestScaleX: Float
+                  let chestScaleY: Float
+                  let chestScaleZ: Float
+                  let hipsPosX: Float
+                  let hipsPosY: Float
+                  let hipsPosZ: Float
+                  let hipsScale: Float
+                  let legPosX: Float
+                  let legPosY: Float
+                  let legScale: Float
+                  let clavicleWidth: Float
+                  let handPillarEnabled: Bool
+                  let armLength: Float
+                  let armThickness: Float
+                  let handScale: Float
+                  let headlessEnabled: Bool
+                  let headlessScale: Float
+                  let headlessHideInBody: Bool
+                  let headScale: Float
+              }
+
+              var spec: Spec {
+                  switch self {
+                  case .standard:
+                      return Spec(bodyMultiplier: 1.0, neckScale: 1.0, chestPosX: 0.0, chestPosY: 0.0, chestScaleX: 1.0, chestScaleY: 1.0, chestScaleZ: 1.0, hipsPosX: 0.0, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 1.0, legPosX: 0.0, legPosY: 0.0, legScale: 1.0, clavicleWidth: 1.0, handPillarEnabled: false, armLength: 1.0, armThickness: 1.0, handScale: 1.0, headlessEnabled: false, headlessScale: 0.0001, headlessHideInBody: false, headScale: 1.0)
+                  case .titan:
+                      return Spec(bodyMultiplier: 1.85, neckScale: 1.25, chestPosX: 0.0, chestPosY: 0.0, chestScaleX: 1.20, chestScaleY: 1.35, chestScaleZ: 1.30, hipsPosX: 0.0, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 1.22, legPosX: 0.0, legPosY: 0.0, legScale: 1.25, clavicleWidth: 1.35, handPillarEnabled: true, armLength: 1.25, armThickness: 1.55, handScale: 1.40, headlessEnabled: false, headlessScale: 0.0001, headlessHideInBody: false, headScale: 1.15)
+                  case .chibi:
+                      return Spec(bodyMultiplier: 0.62, neckScale: 0.85, chestPosX: 0.04, chestPosY: 0.0, chestScaleX: 0.85, chestScaleY: 1.05, chestScaleZ: 1.05, hipsPosX: 0.0, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 1.05, legPosX: 0.0, legPosY: 0.0, legScale: 0.72, clavicleWidth: 0.90, handPillarEnabled: true, armLength: 0.78, armThickness: 1.10, handScale: 1.35, headlessEnabled: false, headlessScale: 0.0001, headlessHideInBody: false, headScale: 1.65)
+                  case .slenderman:
+                      return Spec(bodyMultiplier: 1.18, neckScale: 1.45, chestPosX: -0.06, chestPosY: 0.0, chestScaleX: 1.32, chestScaleY: 0.76, chestScaleZ: 0.76, hipsPosX: 0.0, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 0.78, legPosX: -0.08, legPosY: 0.0, legScale: 1.38, clavicleWidth: 1.12, handPillarEnabled: true, armLength: 2.80, armThickness: 0.72, handScale: 1.85, headlessEnabled: false, headlessScale: 0.0001, headlessHideInBody: false, headScale: 0.92)
+                  case .muscular:
+                      return Spec(bodyMultiplier: 1.15, neckScale: 1.38, chestPosX: -0.02, chestPosY: 0.0, chestScaleX: 1.15, chestScaleY: 1.68, chestScaleZ: 1.52, hipsPosX: 0.0, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 0.92, legPosX: 0.0, legPosY: 0.0, legScale: 1.18, clavicleWidth: 1.90, handPillarEnabled: true, armLength: 1.18, armThickness: 2.15, handScale: 1.45, headlessEnabled: false, headlessScale: 0.0001, headlessHideInBody: false, headScale: 0.95)
+                  case .supermodel:
+                      return Spec(bodyMultiplier: 1.06, neckScale: 1.22, chestPosX: -0.05, chestPosY: 0.0, chestScaleX: 1.14, chestScaleY: 0.92, chestScaleZ: 0.92, hipsPosX: -0.06, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 0.94, legPosX: -0.10, legPosY: 0.0, legScale: 1.62, clavicleWidth: 1.06, handPillarEnabled: true, armLength: 1.22, armThickness: 0.85, handScale: 0.95, headlessEnabled: false, headlessScale: 0.0001, headlessHideInBody: false, headScale: 0.94)
+                  case .hourglass:
+                      return Spec(bodyMultiplier: 1.02, neckScale: 1.08, chestPosX: -0.02, chestPosY: 0.0, chestScaleX: 1.06, chestScaleY: 1.56, chestScaleZ: 1.62, hipsPosX: 0.0, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 0.68, legPosX: 0.0, legPosY: 0.0, legScale: 1.14, clavicleWidth: 1.15, handPillarEnabled: false, armLength: 1.0, armThickness: 0.92, handScale: 0.92, headlessEnabled: false, headlessScale: 0.0001, headlessHideInBody: false, headScale: 0.98)
+                  case .headlessGhost:
+                      return Spec(bodyMultiplier: 1.0, neckScale: 0.75, chestPosX: 0.0, chestPosY: 0.0, chestScaleX: 1.0, chestScaleY: 1.0, chestScaleZ: 1.0, hipsPosX: 0.0, hipsPosY: 0.0, hipsPosZ: 0.0, hipsScale: 1.0, legPosX: 0.0, legPosY: 0.0, legScale: 1.0, clavicleWidth: 1.0, handPillarEnabled: false, armLength: 1.0, armThickness: 1.0, handScale: 1.0, headlessEnabled: true, headlessScale: 0.0001, headlessHideInBody: true, headScale: 0.0001)
+                  }
+              }
+          }
+
           enum AvatarPreset: Int, CaseIterable, Identifiable {
               case diTat = 1
               case aimDrag = 2
@@ -268,6 +354,14 @@ jobs:
               var headDeformScaleX: Float? = 1.0
               var headDeformScaleY: Float? = 1.0
               var headDeformScaleZ: Float? = 1.0
+              var clavicleWidth: Float? = 1.0
+              var handScale: Float? = 1.0
+              var hipsPosX: Float? = 0.0
+              var hipsPosY: Float? = 0.0
+              var hipsPosZ: Float? = 0.0
+              var legPosX: Float? = 0.0
+              var legPosY: Float? = 0.0
+              var bodyShapeRaw: String? = "standard"
 
               func exportShareCode() -> String {
                   var copy = self
@@ -1492,7 +1586,7 @@ jobs:
                               if validAscii {
                                   let slice = Data(bytes: base + pos, count: strLen)
                                   if let str = String(data: slice, encoding: .ascii),
-                                     (str.hasPrefix("bone_") || str.contains("Arm") || str.contains("Leg") || str.contains("Head") || str.contains("Spine") || str.contains("Hips") || str.contains("Neck") || str.contains("Chest") || str.contains("Thigh") || str.contains("Calf") || str.contains("Foot") || str.contains("Hand") || str.contains("Clavicle") || str.hasPrefix("Bip01")) {
+                                     (str.hasPrefix("bone_") || str.contains("Arm") || str.contains("Leg") || str.contains("Head") || str.contains("Spine") || str.contains("Hips") || str.contains("Pelvis") || str.contains("Neck") || str.contains("Chest") || str.contains("Thigh") || str.contains("Calf") || str.contains("Foot") || str.contains("Toe") || str.contains("Hand") || str.contains("Finger") || str.contains("Thumb") || str.contains("Index") || str.contains("Middle") || str.contains("Ring") || str.contains("Pinky") || str.contains("Clavicle") || str.contains("Shoulder") || str.hasPrefix("Bip01")) {
                                       let pad = (4 - (strLen % 4)) % 4
                                       let afterPosOff = pos + strLen + pad
                                       let beforePosOff = pos - 44
@@ -2073,7 +2167,14 @@ jobs:
                   headTwistYaw: Float = 0.0,
                   headDeformScaleX: Float = 1.0,
                   headDeformScaleY: Float = 1.0,
-                  headDeformScaleZ: Float = 1.0
+                  headDeformScaleZ: Float = 1.0,
+                  clavicleWidth: Float = 1.0,
+                  handScale: Float = 1.0,
+                  hipsPosX: Float = 0.0,
+                  hipsPosY: Float = 0.0,
+                  hipsPosZ: Float = 0.0,
+                  legPosX: Float = 0.0,
+                  legPosY: Float = 0.0
               ) -> PatchResult {
                   var out = source
                   var rows: [PatchChangeRow] = []
@@ -2247,11 +2348,36 @@ jobs:
                       }
                   }
 
+                  if abs(clavicleWidth - 1.0) >= 0.01 {
+                      var clavCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if low.contains("clavicle") || low.contains("shoulder") {
+                              let curSx = readFloat32(out, at: b.scaleOffset)
+                              let curSy = readFloat32(out, at: b.scaleOffset + 4)
+                              let curSz = readFloat32(out, at: b.scaleOffset + 8)
+                              writeFloat32(curSx * clavicleWidth, into: &out, at: b.scaleOffset)
+                              writeFloat32(curSy * clavicleWidth, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(curSz * clavicleWidth, into: &out, at: b.scaleOffset + 8)
+                              clavCount += 1
+                          }
+                      }
+                      if clavCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "ClavicleRig",
+                              field: "Vai / Xương đòn (\(clavCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Rộng ×%.2f", clavicleWidth)
+                          ))
+                      }
+                  }
+
                   if handPillarEnabled {
                       var armCount = 0
                       for b in bones {
                           let low = b.name.lowercased()
-                          if low.contains("arm") || low.contains("hand") || low.contains("clavicle") {
+                          let isArmOnly = low.contains("arm") && !low.contains("hand") && !low.contains("clavicle") && !low.contains("finger")
+                          if isArmOnly {
                               let curX = readFloat32(out, at: b.scaleOffset)
                               let curY = readFloat32(out, at: b.scaleOffset + 4)
                               let curZ = readFloat32(out, at: b.scaleOffset + 8)
@@ -2267,9 +2393,34 @@ jobs:
                       if armCount > 0 {
                           rows.append(PatchChangeRow(
                               offset: "ArmRig",
-                              field: "Tay tuỳ chỉnh (\(armCount) xương)",
+                              field: "Cánh tay Upper/ForeArm (\(armCount) xương)",
                               beforeVal: "1.00×",
                               afterVal: String(format: "Dài %.2f× · Dày %.2f×", armLength, armThickness)
+                          ))
+                      }
+                  }
+
+                  if abs(handScale - 1.0) >= 0.01 {
+                      var handCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          let isHandOrFinger = low.contains("hand") || low.contains("finger") || low.contains("thumb") || low.contains("index") || low.contains("middle") || low.contains("ring") || low.contains("pinky")
+                          if isHandOrFinger {
+                              let curSx = readFloat32(out, at: b.scaleOffset)
+                              let curSy = readFloat32(out, at: b.scaleOffset + 4)
+                              let curSz = readFloat32(out, at: b.scaleOffset + 8)
+                              writeFloat32(curSx * handScale, into: &out, at: b.scaleOffset)
+                              writeFloat32(curSy * handScale, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(curSz * handScale, into: &out, at: b.scaleOffset + 8)
+                              handCount += 1
+                          }
+                      }
+                      if handCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "HandRig",
+                              field: "Bàn tay & Ngón tay (\(handCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Cỡ ×%.2f", handScale)
                           ))
                       }
                   }
@@ -2309,11 +2460,19 @@ jobs:
                       }
                   }
 
-                  if abs(hipsScale - 1.0) >= 0.01 {
+                  let hasCustomHips = abs(hipsScale - 1.0) >= 0.01 || abs(hipsPosX) >= 0.001 || abs(hipsPosY) >= 0.001 || abs(hipsPosZ) >= 0.001
+                  if hasCustomHips {
                       var hipsCount = 0
                       for b in bones {
                           let low = b.name.lowercased()
                           if low.contains("hips") || low.contains("pelvis") {
+                              let curPx = readFloat32(out, at: b.posOffset)
+                              let curPy = readFloat32(out, at: b.posOffset + 4)
+                              let curPz = readFloat32(out, at: b.posOffset + 8)
+                              writeFloat32(curPx + hipsPosX, into: &out, at: b.posOffset)
+                              writeFloat32(curPy + hipsPosY, into: &out, at: b.posOffset + 4)
+                              writeFloat32(curPz + hipsPosZ, into: &out, at: b.posOffset + 8)
+
                               let curSx = readFloat32(out, at: b.scaleOffset)
                               let curSy = readFloat32(out, at: b.scaleOffset + 4)
                               let curSz = readFloat32(out, at: b.scaleOffset + 8)
@@ -2328,16 +2487,22 @@ jobs:
                               offset: "HipsRig",
                               field: "Bụng / Hông (\(hipsCount) xương)",
                               beforeVal: "1.00×",
-                              afterVal: String(format: "Nhân ×%.2f", hipsScale)
+                              afterVal: String(format: "pos:(%+.3f,%+.3f,%+.3f) sc:×%.2f", hipsPosX, hipsPosY, hipsPosZ, hipsScale)
                           ))
                       }
                   }
 
-                  if abs(legScale - 1.0) >= 0.01 {
+                  let hasCustomLeg = abs(legScale - 1.0) >= 0.01 || abs(legPosX) >= 0.001 || abs(legPosY) >= 0.001
+                  if hasCustomLeg {
                       var legCount = 0
                       for b in bones {
                           let low = b.name.lowercased()
                           if low.contains("leg") || low.contains("thigh") || low.contains("calf") || low.contains("foot") || low.contains("toe") {
+                              let curPx = readFloat32(out, at: b.posOffset)
+                              let curPy = readFloat32(out, at: b.posOffset + 4)
+                              writeFloat32(curPx + legPosX, into: &out, at: b.posOffset)
+                              writeFloat32(curPy + legPosY, into: &out, at: b.posOffset + 4)
+
                               let curSx = readFloat32(out, at: b.scaleOffset)
                               let curSy = readFloat32(out, at: b.scaleOffset + 4)
                               let curSz = readFloat32(out, at: b.scaleOffset + 8)
@@ -2352,7 +2517,7 @@ jobs:
                               offset: "LegRig",
                               field: "Chân tuỳ chỉnh (\(legCount) xương)",
                               beforeVal: "1.00×",
-                              afterVal: String(format: "Nhân ×%.2f", legScale)
+                              afterVal: String(format: "pos:(%+.3f,%+.3f) sc:×%.2f", legPosX, legPosY, legScale)
                           ))
                       }
                   }
@@ -2492,6 +2657,13 @@ jobs:
               var headDeformScaleX: Float = 1.0
               var headDeformScaleY: Float = 1.0
               var headDeformScaleZ: Float = 1.0
+              var clavicleWidth: Float = 1.0
+              var handScale: Float = 1.0
+              var hipsPosX: Float = 0.0
+              var hipsPosY: Float = 0.0
+              var hipsPosZ: Float = 0.0
+              var legPosX: Float = 0.0
+              var legPosY: Float = 0.0
               let horizontalTrigger: Int
               var characterTintEnabled: Bool = false
               var primaryColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
@@ -2572,6 +2744,13 @@ jobs:
                               headDeformScaleX: headDeformScaleX,
                               headDeformScaleY: headDeformScaleY,
                               headDeformScaleZ: headDeformScaleZ,
+                              clavicleWidth: clavicleWidth,
+                              handScale: handScale,
+                              hipsPosX: hipsPosX,
+                              hipsPosY: hipsPosY,
+                              hipsPosZ: hipsPosZ,
+                              legPosX: legPosX,
+                              legPosY: legPosY,
                               autoSpin360: autoSpin360,
                               cameraYawDeg: cameraYawDeg,
                               characterTintEnabled: characterTintEnabled,
@@ -2651,6 +2830,13 @@ jobs:
               let headDeformScaleX: Float
               let headDeformScaleY: Float
               let headDeformScaleZ: Float
+              let clavicleWidth: Float
+              let handScale: Float
+              let hipsPosX: Float
+              let hipsPosY: Float
+              let hipsPosZ: Float
+              let legPosX: Float
+              let legPosY: Float
               let autoSpin360: Bool
               let cameraYawDeg: Float
               let characterTintEnabled: Bool
@@ -2763,25 +2949,43 @@ jobs:
                   headGroup.addChildNode(aimRing)
                   coord.aimRing = aimRing
 
+                  let leftClavicle = makeJoint(radius: 0.048, color: .systemTeal)
+                  leftClavicle.position = SCNVector3(-0.18, 1.45, 0)
+                  bodyPivot.addChildNode(leftClavicle)
+                  coord.leftClavicleNode = leftClavicle
+
                   let leftArmPivot = SCNNode()
                   leftArmPivot.position = SCNVector3(-0.24, 1.44, 0)
                   bodyPivot.addChildNode(leftArmPivot)
-                  let leftArmBone = makeBoneLimb(radius: 0.036, height: 0.54, color: cyanBone)
-                  leftArmBone.position = SCNVector3(-0.06, -0.24, 0)
+                  let leftArmBone = makeBoneLimb(radius: 0.036, height: 0.46, color: cyanBone)
+                  leftArmBone.position = SCNVector3(-0.05, -0.21, 0)
                   leftArmBone.eulerAngles = SCNVector3(0, 0, -0.22)
                   leftArmPivot.addChildNode(leftArmBone)
+                  let leftHand = makeJoint(radius: 0.052, color: .systemMint)
+                  leftHand.position = SCNVector3(-0.11, -0.46, 0)
+                  leftArmPivot.addChildNode(leftHand)
                   coord.leftArmPivot = leftArmPivot
                   coord.leftArmBone = leftArmBone
+                  coord.leftHandNode = leftHand
+
+                  let rightClavicle = makeJoint(radius: 0.048, color: .systemTeal)
+                  rightClavicle.position = SCNVector3(0.18, 1.45, 0)
+                  bodyPivot.addChildNode(rightClavicle)
+                  coord.rightClavicleNode = rightClavicle
 
                   let rightArmPivot = SCNNode()
                   rightArmPivot.position = SCNVector3(0.24, 1.44, 0)
                   bodyPivot.addChildNode(rightArmPivot)
-                  let rightArmBone = makeBoneLimb(radius: 0.036, height: 0.54, color: cyanBone)
-                  rightArmBone.position = SCNVector3(0.06, -0.24, 0)
+                  let rightArmBone = makeBoneLimb(radius: 0.036, height: 0.46, color: cyanBone)
+                  rightArmBone.position = SCNVector3(0.05, -0.21, 0)
                   rightArmBone.eulerAngles = SCNVector3(0, 0, 0.22)
                   rightArmPivot.addChildNode(rightArmBone)
+                  let rightHand = makeJoint(radius: 0.052, color: .systemMint)
+                  rightHand.position = SCNVector3(0.11, -0.46, 0)
+                  rightArmPivot.addChildNode(rightHand)
                   coord.rightArmPivot = rightArmPivot
                   coord.rightArmBone = rightArmBone
+                  coord.rightHandNode = rightHand
 
                   let legsPivot = SCNNode()
                   legsPivot.position = SCNVector3(0, 0.90, 0)
@@ -2920,20 +3124,31 @@ jobs:
                   let ns = max(0.5, min(2.5, neckScale))
                   coord.neckNode?.scale = SCNVector3(ns, ns, ns)
 
-                  if handPillarEnabled {
-                      let len = max(1.0, min(3.5, armLength))
-                      let thick = max(1.0, min(3.0, armThickness))
-                      coord.leftArmPivot?.scale = SCNVector3(thick, len, thick)
-                      coord.rightArmPivot?.scale = SCNVector3(thick, len, thick)
-                  } else {
-                      coord.leftArmPivot?.scale = SCNVector3(1, 1, 1)
-                      coord.rightArmPivot?.scale = SCNVector3(1, 1, 1)
-                  }
+                  let cw = max(0.5, min(2.5, clavicleWidth))
+                  let shoulderSpan = 0.24 * cw
+                  coord.leftClavicleNode?.position = SCNVector3(-0.18 * cw, 1.45, 0)
+                  coord.rightClavicleNode?.position = SCNVector3(0.18 * cw, 1.45, 0)
+                  coord.leftClavicleNode?.scale = SCNVector3(cw, cw, cw)
+                  coord.rightClavicleNode?.scale = SCNVector3(cw, cw, cw)
+                  coord.leftArmPivot?.position = SCNVector3(-shoulderSpan, 1.44, 0)
+                  coord.rightArmPivot?.position = SCNVector3(shoulderSpan, 1.44, 0)
+
+                  let effArmLen: Float = handPillarEnabled ? max(0.5, min(3.5, armLength)) : 1.0
+                  let effArmThick: Float = handPillarEnabled ? max(0.5, min(3.0, armThickness)) : 1.0
+                  coord.leftArmPivot?.scale = SCNVector3(effArmThick, effArmLen, effArmThick)
+                  coord.rightArmPivot?.scale = SCNVector3(effArmThick, effArmLen, effArmThick)
+
+                  let hnd = max(0.4, min(2.8, handScale))
+                  let invThick = 1.0 / max(0.35, effArmThick)
+                  let invLen = 1.0 / max(0.35, effArmLen)
+                  coord.leftHandNode?.scale = SCNVector3(hnd * invThick, hnd * invLen, hnd * invThick)
+                  coord.rightHandNode?.scale = SCNVector3(hnd * invThick, hnd * invLen, hnd * invThick)
 
                   let ls = max(0.5, min(2.5, legScale))
+                  coord.legsPivot?.position = SCNVector3(legPosY * 1.2, 0.90 + (-legPosX * 1.2), 0)
                   coord.legsPivot?.scale = SCNVector3(ls, ls, ls)
 
-                  let bMul = max(0.6, min(2.2, bodyMultiplier))
+                  let bMul = max(0.5, min(2.2, bodyMultiplier))
                   coord.bodyPivot?.scale = SCNVector3(bMul, bMul, bMul)
 
                   let cx = max(0.5, min(2.8, chestScaleX))
@@ -2944,6 +3159,7 @@ jobs:
                   coord.spineNode?.scale = SCNVector3(cy, 1.0, cz)
 
                   let hs = max(0.5, min(2.5, hipsScale))
+                  coord.hipsNode?.position = SCNVector3(hipsPosY * 1.2, 0.95 + (-hipsPosX * 1.2), hipsPosZ * 1.2)
                   coord.hipsNode?.scale = SCNVector3(hs, hs, hs)
 
                   coord.atenaBeam?.isHidden = !atenaEnabled
@@ -2959,10 +3175,14 @@ jobs:
                   var headGroup: SCNNode?
                   var headMesh: SCNNode?
                   var aimRing: SCNNode?
+                  var leftClavicleNode: SCNNode?
+                  var rightClavicleNode: SCNNode?
                   var leftArmPivot: SCNNode?
                   var rightArmPivot: SCNNode?
                   var leftArmBone: SCNNode?
                   var rightArmBone: SCNNode?
+                  var leftHandNode: SCNNode?
+                  var rightHandNode: SCNNode?
                   var legsPivot: SCNNode?
                   var leftLegNode: SCNNode?
                   var rightLegNode: SCNNode?
@@ -3402,6 +3622,14 @@ jobs:
               @State private var headDeformScaleX: Float = 1.0
               @State private var headDeformScaleY: Float = 1.0
               @State private var headDeformScaleZ: Float = 1.0
+              @State private var selectedBodyShape: BodyShapePreset = .standard
+              @State private var clavicleWidth: Float = 1.0
+              @State private var handScale: Float = 1.0
+              @State private var hipsPosX: Float = 0.0
+              @State private var hipsPosY: Float = 0.0
+              @State private var hipsPosZ: Float = 0.0
+              @State private var legPosX: Float = 0.0
+              @State private var legPosY: Float = 0.0
 
               // Shader Hologram Nhân Vật States
               @State private var holoTintColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
@@ -3724,6 +3952,13 @@ jobs:
                                   headDeformScaleX: headDeformScaleX,
                                   headDeformScaleY: headDeformScaleY,
                                   headDeformScaleZ: headDeformScaleZ,
+                                  clavicleWidth: clavicleWidth,
+                                  handScale: handScale,
+                                  hipsPosX: hipsPosX,
+                                  hipsPosY: hipsPosY,
+                                  hipsPosZ: hipsPosZ,
+                                  legPosX: legPosX,
+                                  legPosY: legPosY,
                                   horizontalTrigger: horizontalTurnTrigger,
                                   characterTintEnabled: true,
                                   primaryColor: shaderTarget == .hologramCharacter
@@ -4407,6 +4642,13 @@ jobs:
                                   headDeformScaleX: headDeformScaleX,
                                   headDeformScaleY: headDeformScaleY,
                                   headDeformScaleZ: headDeformScaleZ,
+                                  clavicleWidth: clavicleWidth,
+                                  handScale: handScale,
+                                  hipsPosX: hipsPosX,
+                                  hipsPosY: hipsPosY,
+                                  hipsPosZ: hipsPosZ,
+                                  legPosX: legPosX,
+                                  legPosY: legPosY,
                                   horizontalTrigger: horizontalTurnTrigger
                               )
 
@@ -4496,7 +4738,65 @@ jobs:
                                   headDeformScaleX: headDeformScaleX,
                                   headDeformScaleY: headDeformScaleY,
                                   headDeformScaleZ: headDeformScaleZ,
+                                  clavicleWidth: clavicleWidth,
+                                  handScale: handScale,
+                                  hipsPosX: hipsPosX,
+                                  hipsPosY: hipsPosY,
+                                  hipsPosZ: hipsPosZ,
+                                  legPosX: legPosX,
+                                  legPosY: legPosY,
                                   horizontalTrigger: horizontalTurnTrigger
+                              )
+
+                              VStack(alignment: .leading, spacing: 12) {
+                                  HStack {
+                                      Label("PRESET DÁNG CƠ THỂ NHANH (1 CHẠM)", systemImage: "figure.arms.open")
+                                          .font(.caption.bold())
+                                          .foregroundColor(.cyan)
+                                      Spacer()
+                                      Text(selectedBodyShape.badge)
+                                          .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                          .padding(.horizontal, 7)
+                                          .padding(.vertical, 3)
+                                          .background(Color.cyan.opacity(0.2))
+                                          .foregroundColor(.cyan)
+                                          .cornerRadius(6)
+                                  }
+
+                                  Text("Chọn nhanh dáng nhân vật hoàn chỉnh · Tự động đồng bộ toàn bộ xương & mô hình 3D:")
+                                      .font(.caption2)
+                                      .foregroundColor(.gray)
+
+                                  LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                      ForEach(BodyShapePreset.allCases) { shape in
+                                          let isSel = selectedBodyShape == shape
+                                          Button {
+                                              applyBodyShapePreset(shape)
+                                          } label: {
+                                              HStack {
+                                                  Text(shape.title)
+                                                      .font(.caption2.bold())
+                                                      .lineLimit(1)
+                                                  Spacer(minLength: 4)
+                                                  Text(shape.badge)
+                                                      .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                                      .opacity(0.85)
+                                              }
+                                              .padding(.horizontal, 10)
+                                              .padding(.vertical, 9)
+                                              .background(isSel ? Color.cyan : Color.white.opacity(0.07))
+                                              .foregroundColor(isSel ? .black : .white)
+                                              .cornerRadius(9)
+                                          }
+                                      }
+                                  }
+                              }
+                              .padding(14)
+                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                              .cornerRadius(16)
+                              .overlay(
+                                  RoundedRectangle(cornerRadius: 16)
+                                      .stroke(Color.cyan.opacity(0.45), lineWidth: 1.1)
                               )
 
                               VStack(alignment: .leading, spacing: 12) {
@@ -4739,15 +5039,23 @@ jobs:
 
                               VStack(alignment: .leading, spacing: 12) {
                                   HStack {
-                                      Text("CHỈNH CỔ · BỤNG · TAY · CHÂN")
+                                      Text("CHỈNH CỔ · HÔNG · CHÂN & TOẠ ĐỘ (X/Y/Z)")
                                           .font(.caption.bold())
                                           .foregroundColor(.teal)
                                       Spacer()
                                       Button("Reset Cơ thể") {
+                                          selectedBodyShape = .standard
                                           neckScale = 1.0
                                           hipsScale = 1.0
+                                          hipsPosX = 0.0
+                                          hipsPosY = 0.0
+                                          hipsPosZ = 0.0
                                           legScale = 1.0
+                                          legPosX = 0.0
+                                          legPosY = 0.0
                                           bodyMultiplier = 1.0
+                                          clavicleWidth = 1.0
+                                          handScale = 1.0
                                           handPillarEnabled = false
                                           armLength = 1.85
                                           armThickness = 1.45
@@ -4758,16 +5066,31 @@ jobs:
 
                                   sliderRow("Tỉ lệ Cổ (bone_Neck)", value: $neckScale, range: 0.50...2.50, step: 0.02)
                                   sliderRow("Tỉ lệ Bụng / Hông (bone_Hips)", value: $hipsScale, range: 0.50...2.50, step: 0.02)
+                                  sliderRow("Dịch Hông Lên / Xuống (Hips Offset X)", value: $hipsPosX, range: -0.45...0.45, step: 0.005)
+                                  sliderRow("Dịch Hông Trái / Phải (Hips Offset Y)", value: $hipsPosY, range: -0.45...0.45, step: 0.005)
+                                  sliderRow("Dịch Hông Trước / Sau (Hips Offset Z)", value: $hipsPosZ, range: -0.45...0.45, step: 0.005)
+
+                                  Divider().background(Color.white.opacity(0.1))
+
                                   sliderRow("Tỉ lệ Chân (Leg / Thigh / Foot)", value: $legScale, range: 0.50...2.50, step: 0.02)
+                                  sliderRow("Dịch Chân Lên / Xuống (Leg Offset X)", value: $legPosX, range: -0.50...0.50, step: 0.005)
+                                  sliderRow("Dịch Chân Trái / Phải (Leg Offset Y)", value: $legPosY, range: -0.45...0.45, step: 0.005)
                                   sliderRow("Tỉ lệ tổng Cơ thể (Body Multiplier)", value: $bodyMultiplier, range: 0.50...3.00, step: 0.05)
 
                                   Divider().background(Color.white.opacity(0.1))
 
+                                  Text("VAI · CÁNH TAY · BÀN TAY ĐỘC LẬP")
+                                      .font(.caption.bold())
+                                      .foregroundColor(.cyan)
+
+                                  sliderRow("Độ rộng Vai / Xương đòn (Clavicle)", value: $clavicleWidth, range: 0.50...2.50, step: 0.02)
+                                  sliderRow("Kích thước Bàn tay & Ngón (Hand / Finger)", value: $handScale, range: 0.40...2.80, step: 0.02)
+
                                   Toggle(isOn: $handPillarEnabled) {
                                       VStack(alignment: .leading, spacing: 2) {
-                                          Text("Chế độ Tay (Arm / ForeArm / Hand)")
+                                          Text("Chế độ Cánh tay (UpperArm / ForeArm)")
                                               .font(.subheadline.bold())
-                                          Text("Kéo dài & tăng độ dày xương cánh tay")
+                                          Text("Kéo dài & tăng độ dày xương cánh tay độc lập")
                                               .font(.caption2)
                                               .foregroundColor(.gray)
                                       }
@@ -4775,8 +5098,8 @@ jobs:
                                   .tint(.teal)
 
                                   if handPillarEnabled {
-                                      sliderRow("Chiều dài cánh tay (Arm Length)", value: $armLength, range: 1.00...4.00, step: 0.05)
-                                      sliderRow("Độ dày cánh tay (Arm Thickness)", value: $armThickness, range: 1.00...3.50, step: 0.05)
+                                      sliderRow("Chiều dài cánh tay (Arm Length)", value: $armLength, range: 0.50...4.00, step: 0.05)
+                                      sliderRow("Độ dày cánh tay (Arm Thickness)", value: $armThickness, range: 0.50...3.50, step: 0.05)
                                   }
                               }
                               .padding(14)
@@ -4944,6 +5267,14 @@ jobs:
                                               headDeformScaleX = prof.headDeformScaleX ?? 1.0
                                               headDeformScaleY = prof.headDeformScaleY ?? 1.0
                                               headDeformScaleZ = prof.headDeformScaleZ ?? 1.0
+                                              clavicleWidth = prof.clavicleWidth ?? 1.0
+                                              handScale = prof.handScale ?? 1.0
+                                              hipsPosX = prof.hipsPosX ?? 0.0
+                                              hipsPosY = prof.hipsPosY ?? 0.0
+                                              hipsPosZ = prof.hipsPosZ ?? 0.0
+                                              legPosX = prof.legPosX ?? 0.0
+                                              legPosY = prof.legPosY ?? 0.0
+                                              selectedBodyShape = BodyShapePreset(rawValue: prof.bodyShapeRaw ?? "standard") ?? .standard
                                               alertMessage = "Đã nạp cấu hình Avatar: \(prof.name)"
                                           }
                                           .font(.caption2.bold())
@@ -5261,7 +5592,7 @@ jobs:
                               HStack {
                                   Text("Phiên bản")
                                   Spacer()
-                                  Text("TunUnityFS v2.10.2 (SwiftUI + SceneKit 3D)")
+                                  Text("TunUnityFS v2.10.7 (SwiftUI + SceneKit 3D)")
                                       .foregroundColor(.gray)
                                       .font(.caption)
                               }
@@ -5320,7 +5651,24 @@ jobs:
                                       headShiftHorizontal: headShiftHorizontal,
                                       headShiftDepth: headShiftDepth,
                                       neckScale: neckScale,
-                                      legScale: legScale
+                                      legScale: legScale,
+                                      headlessEnabled: headlessEnabled,
+                                      headlessScale: headlessScale,
+                                      headlessHideInBody: headlessHideInBody,
+                                      headTwistRoll: headTwistRoll,
+                                      headTwistPitch: headTwistPitch,
+                                      headTwistYaw: headTwistYaw,
+                                      headDeformScaleX: headDeformScaleX,
+                                      headDeformScaleY: headDeformScaleY,
+                                      headDeformScaleZ: headDeformScaleZ,
+                                      clavicleWidth: clavicleWidth,
+                                      handScale: handScale,
+                                      hipsPosX: hipsPosX,
+                                      hipsPosY: hipsPosY,
+                                      hipsPosZ: hipsPosZ,
+                                      legPosX: legPosX,
+                                      legPosY: legPosY,
+                                      bodyShapeRaw: selectedBodyShape.rawValue
                                   )
                                   store.saveProfile(prof)
                                   showingSaveProfileSheet = false
@@ -5376,6 +5724,23 @@ jobs:
                                       headShiftDepth = prof.headShiftDepth ?? 0.0
                                       neckScale = prof.neckScale ?? 1.0
                                       legScale = prof.legScale ?? 1.0
+                                      headlessEnabled = prof.headlessEnabled ?? false
+                                      headlessScale = prof.headlessScale ?? 0.0001
+                                      headlessHideInBody = prof.headlessHideInBody ?? false
+                                      headTwistRoll = prof.headTwistRoll ?? 0.0
+                                      headTwistPitch = prof.headTwistPitch ?? 0.0
+                                      headTwistYaw = prof.headTwistYaw ?? 0.0
+                                      headDeformScaleX = prof.headDeformScaleX ?? 1.0
+                                      headDeformScaleY = prof.headDeformScaleY ?? 1.0
+                                      headDeformScaleZ = prof.headDeformScaleZ ?? 1.0
+                                      clavicleWidth = prof.clavicleWidth ?? 1.0
+                                      handScale = prof.handScale ?? 1.0
+                                      hipsPosX = prof.hipsPosX ?? 0.0
+                                      hipsPosY = prof.hipsPosY ?? 0.0
+                                      hipsPosZ = prof.hipsPosZ ?? 0.0
+                                      legPosX = prof.legPosX ?? 0.0
+                                      legPosY = prof.legPosY ?? 0.0
+                                      selectedBodyShape = BodyShapePreset(rawValue: prof.bodyShapeRaw ?? "standard") ?? .standard
                                       showingImportAvatarCodeSheet = false
                                       alertMessage = "Đã nhập & áp dụng Preset Avatar: \(prof.name)"
                                   } else {
@@ -5489,6 +5854,48 @@ jobs:
                   }
               }
 
+              private func applyBodyShapePreset(_ shape: BodyShapePreset) {
+                  selectedBodyShape = shape
+                  let s = shape.spec
+                  bodyMultiplier = s.bodyMultiplier
+                  neckScale = s.neckScale
+                  chestPosX = s.chestPosX
+                  chestPosY = s.chestPosY
+                  chestScaleX = s.chestScaleX
+                  chestScaleY = s.chestScaleY
+                  chestScaleZ = s.chestScaleZ
+                  hipsPosX = s.hipsPosX
+                  hipsPosY = s.hipsPosY
+                  hipsPosZ = s.hipsPosZ
+                  hipsScale = s.hipsScale
+                  legPosX = s.legPosX
+                  legPosY = s.legPosY
+                  legScale = s.legScale
+                  clavicleWidth = s.clavicleWidth
+                  handPillarEnabled = s.handPillarEnabled
+                  armLength = s.armLength
+                  armThickness = s.armThickness
+                  handScale = s.handScale
+                  headlessEnabled = s.headlessEnabled
+                  headlessScale = s.headlessScale
+                  headlessHideInBody = s.headlessHideInBody
+                  if shape == .headlessGhost {
+                      scaleX = s.headScale
+                      scaleY = s.headScale
+                      scaleZ = s.headScale
+                  } else if shape != .standard {
+                      scaleX = s.headScale
+                      scaleY = s.headScale
+                      scaleZ = s.headScale
+                  } else {
+                      let d = selectedPreset.defaults
+                      scaleX = d.sx
+                      scaleY = d.sy
+                      scaleZ = d.sz
+                  }
+                  avatarPatchResult = nil
+              }
+
               private func selectPreset(_ p: AvatarPreset) {
                   selectedPreset = p
                   let d = p.defaults
@@ -5573,7 +5980,14 @@ jobs:
                       headTwistYaw: headTwistYaw,
                       headDeformScaleX: headDeformScaleX,
                       headDeformScaleY: headDeformScaleY,
-                      headDeformScaleZ: headDeformScaleZ
+                      headDeformScaleZ: headDeformScaleZ,
+                      clavicleWidth: clavicleWidth,
+                      handScale: handScale,
+                      hipsPosX: hipsPosX,
+                      hipsPosY: hipsPosY,
+                      hipsPosZ: hipsPosZ,
+                      legPosX: legPosX,
+                      legPosY: legPosY
                   )
               }
           }
