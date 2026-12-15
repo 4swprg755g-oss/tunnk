@@ -88,7 +88,7 @@ jobs:
 
           enum AvatarPreset: Int, CaseIterable, Identifiable {
               case diTat = 1
-              case avatarDrag = 2
+              case aimBung = 2
               case avatarR8 = 3
               case avatarLock = 4
               case avatarHead = 5
@@ -96,7 +96,6 @@ jobs:
               case avatarCustom = 7
               case aimBody = 8
               case aimNeck = 9
-              case aimBung = 10
 
               var id: Int { rawValue }
               var code: String { String(format: "%02d", rawValue) }
@@ -104,7 +103,7 @@ jobs:
               var title: String {
                   switch self {
                   case .diTat: return "1 · DỊ TẬT"
-                  case .avatarDrag: return "2 · AVATAR DRAG"
+                  case .aimBung: return "2 · AIM DRAG"
                   case .avatarR8: return "3 · AVATAR R8"
                   case .avatarLock: return "4 · AVATAR LOCK"
                   case .avatarHead: return "5 · AVATAR HEAD"
@@ -112,37 +111,34 @@ jobs:
                   case .avatarCustom: return "7 · AVATAR TUỲ CHỈNH"
                   case .aimBody: return "8 · AIMBODY"
                   case .aimNeck: return "9 · AIM NECK"
-                  case .aimBung: return "10 · AIM BỤNG"
                   }
               }
 
               var subtitle: String {
                   switch self {
                   case .diTat: return "Tráo bone_Hips ⇄ bone_Neck + ghi Float32"
-                  case .avatarDrag: return "Đầu dài hơn, dễ bắn tầm xa & vuốt đỉnh đầu"
-                  case .avatarR8: return "Tâm kéo từ cổ lên đầu mượt chuẩn R8"
+                  case .aimBung: return "Tách lớp bone_Head + Backpack phủ vùng bụng & drag tâm"
+                  case .avatarR8: return "Chuẩn hex 0x714C (-0.385083) rot.y 0.686321 scale 1.50"
                   case .avatarLock: return "Mở rộng AABB 500.0, khoá vùng đầu ổn định"
                   case .avatarHead: return "Nâng bone_Head chuẩn IEEE-754 giao tranh"
                   case .avatarCanCheck: return "Vá tại chỗ cân đối Nam & Nữ"
                   case .avatarCustom: return "Tuỳ chỉnh toàn diện 6 trục & lực kéo tâm"
                   case .aimBody: return "Hitbox 1.555540 + rot.y 2.679356 + Atena 500"
                   case .aimNeck: return "Giữ tâm sát cổ (-0.042620) scale 1.50 chuẩn"
-                  case .aimBung: return "Tách lớp bone_Head + Backpack phủ vùng bụng đỏ"
                   }
               }
 
               var defaults: (px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float) {
                   switch self {
                   case .diTat: return (-0.28, 0.0, 0.0, 1.48, 1.52, 1.48)
-                  case .avatarDrag: return (-0.31, 0.0, -0.01, 1.56, 1.56, 1.56)
-                  case .avatarR8: return (-0.385083, -0.074639, -0.000000114, 1.50, 1.50, 1.50)
+                  case .aimBung: return (-0.044600, -0.003900, -0.000000006, 1.555556, 1.555556, 1.555556)
+                  case .avatarR8: return (-0.385082513, -0.074638531, -0.000000282, 1.500000, 1.500000, 1.500000)
                   case .avatarLock: return (-0.35, 0.0, 0.0, 1.56, 1.56, 1.00)
                   case .avatarHead: return (-0.30, -0.07, 0.0, 1.55, 1.55, 1.60)
                   case .avatarCanCheck: return (-0.30, 0.0, 0.0, 1.11, 1.00, 1.00)
                   case .avatarCustom: return (-0.32, 0.0, -0.01, 1.52, 1.55, 1.52)
                   case .aimBody: return (-0.374908, -0.074599, -0.000002, 1.555540, 1.555540, 1.555540)
                   case .aimNeck: return (-0.042620, -0.003754, -0.000000006, 1.500000, 1.500000, 1.500000)
-                  case .aimBung: return (-0.044600, -0.003900, -0.000000006, 1.555556, 1.555556, 1.555556)
                   }
               }
 
@@ -217,6 +213,12 @@ jobs:
               var armThickness: Float
               var bodyMultiplier: Float
               var hitboxMultiplier: Float
+              var chestPosX: Float? = 0.0
+              var chestPosY: Float? = 0.0
+              var chestScaleX: Float? = 1.0
+              var chestScaleY: Float? = 1.0
+              var chestScaleZ: Float? = 1.0
+              var hipsScale: Float? = 1.0
 
               func exportShareCode() -> String {
                   var copy = self
@@ -874,7 +876,13 @@ jobs:
                   armLength: Float,
                   armThickness: Float,
                   bodyMultiplier: Float,
-                  hitboxMultiplier: Float
+                  hitboxMultiplier: Float,
+                  chestPosX: Float = 0.0,
+                  chestPosY: Float = 0.0,
+                  chestScaleX: Float = 1.0,
+                  chestScaleY: Float = 1.0,
+                  chestScaleZ: Float = 1.0,
+                  hipsScale: Float = 1.0
               ) -> PatchResult {
                   var out = source
                   var rows: [PatchChangeRow] = []
@@ -939,7 +947,14 @@ jobs:
                               writeFloat32(posY, into: &out, at: b.posOffset + 4)
                               writeFloat32(posZ, into: &out, at: b.posOffset + 8)
 
-                              if preset == .aimBody {
+                              if preset == .avatarR8 {
+                                  // Exact rotation quaternion from hex dump 0x00007158..0x00007167:
+                                  // 00 00 00 00 | BF B2 2F 3F | 43 32 73 36 | 66 03 7B 35
+                                  writeFloat32(Float(bitPattern: 0x00000000), into: &out, at: rotOff)
+                                  writeFloat32(Float(bitPattern: 0x3F2FB2BF), into: &out, at: rotOff + 4)
+                                  writeFloat32(Float(bitPattern: 0x36733243), into: &out, at: rotOff + 8)
+                                  writeFloat32(Float(bitPattern: 0x357B0366), into: &out, at: rotOff + 12)
+                              } else if preset == .aimBody {
                                   writeFloat32(0.0, into: &out, at: rotOff)
                                   writeFloat32(2.67935610, into: &out, at: rotOff + 4)
                                   writeFloat32(-0.00000800, into: &out, at: rotOff + 8)
@@ -1013,6 +1028,67 @@ jobs:
                       }
                   }
 
+                  // Custom Chest / Torso (Ngực: spine1 / spine2 / chest) 6-axis Position & Scale
+                  let hasCustomChest = abs(chestPosX) >= 0.001 || abs(chestPosY) >= 0.001 ||
+                                       abs(chestScaleX - 1.0) >= 0.01 || abs(chestScaleY - 1.0) >= 0.01 || abs(chestScaleZ - 1.0) >= 0.01
+                  if hasCustomChest {
+                      var chestCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          let isChestBone = (low.contains("spine1") || low.contains("spine2") || low.contains("chest") || low == "bone_spine") && !low.contains("backpack")
+                          if isChestBone {
+                              let curPx = readFloat32(out, at: b.posOffset)
+                              let curPy = readFloat32(out, at: b.posOffset + 4)
+                              writeFloat32(curPx + chestPosX, into: &out, at: b.posOffset)
+                              writeFloat32(curPy + chestPosY, into: &out, at: b.posOffset + 4)
+
+                              let curSx = readFloat32(out, at: b.scaleOffset)
+                              let curSy = readFloat32(out, at: b.scaleOffset + 4)
+                              let curSz = readFloat32(out, at: b.scaleOffset + 8)
+                              let sgnX: Float = curSx < 0 ? -1.0 : 1.0
+                              let sgnY: Float = curSy < 0 ? -1.0 : 1.0
+                              let sgnZ: Float = curSz < 0 ? -1.0 : 1.0
+                              writeFloat32(sgnX * abs(curSx) * chestScaleX, into: &out, at: b.scaleOffset)
+                              writeFloat32(sgnY * abs(curSy) * chestScaleY, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(sgnZ * abs(curSz) * chestScaleZ, into: &out, at: b.scaleOffset + 8)
+                              chestCount += 1
+                          }
+                      }
+                      if chestCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "ChestRig",
+                              field: "Ngực tuỳ chỉnh (\(chestCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "pos:(%+.3f,%+.3f) sc:(%.2f,%.2f,%.2f)", chestPosX, chestPosY, chestScaleX, chestScaleY, chestScaleZ)
+                          ))
+                      }
+                  }
+
+                  // Custom Hips / Pelvis scale
+                  if abs(hipsScale - 1.0) >= 0.01 {
+                      var hipsCount = 0
+                      for b in bones {
+                          let low = b.name.lowercased()
+                          if low.contains("hips") || low.contains("pelvis") {
+                              let curSx = readFloat32(out, at: b.scaleOffset)
+                              let curSy = readFloat32(out, at: b.scaleOffset + 4)
+                              let curSz = readFloat32(out, at: b.scaleOffset + 8)
+                              writeFloat32(curSx * hipsScale, into: &out, at: b.scaleOffset)
+                              writeFloat32(curSy * hipsScale, into: &out, at: b.scaleOffset + 4)
+                              writeFloat32(curSz * hipsScale, into: &out, at: b.scaleOffset + 8)
+                              hipsCount += 1
+                          }
+                      }
+                      if hipsCount > 0 {
+                          rows.append(PatchChangeRow(
+                              offset: "HipsRig",
+                              field: "Hông / Bụng dưới (\(hipsCount) xương)",
+                              beforeVal: "1.00×",
+                              afterVal: String(format: "Nhân ×%.2f", hipsScale)
+                          ))
+                      }
+                  }
+
                   if abs(bodyMultiplier - 1.0) >= 0.01 {
                       var bodyCount = 0
                       for b in bones {
@@ -1032,7 +1108,7 @@ jobs:
                       if bodyCount > 0 {
                           rows.append(PatchChangeRow(
                               offset: "BodyRig",
-                              field: "Tỉ lệ cơ thể (\(bodyCount) xương)",
+                              field: "Tỉ lệ tổng cơ thể (\(bodyCount) xương)",
                               beforeVal: "1.00×",
                               afterVal: String(format: "Nhân ×%.2f", bodyMultiplier)
                           ))
@@ -1129,6 +1205,12 @@ jobs:
               let armLength: Float
               let armThickness: Float
               let bodyMultiplier: Float
+              var chestPosX: Float = 0.0
+              var chestPosY: Float = 0.0
+              var chestScaleX: Float = 1.0
+              var chestScaleY: Float = 1.0
+              var chestScaleZ: Float = 1.0
+              var hipsScale: Float = 1.0
               let horizontalTrigger: Int
               var characterTintEnabled: Bool = false
               var primaryColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
@@ -1188,6 +1270,12 @@ jobs:
                               armLength: armLength,
                               armThickness: armThickness,
                               bodyMultiplier: bodyMultiplier,
+                              chestPosX: chestPosX,
+                              chestPosY: chestPosY,
+                              chestScaleX: chestScaleX,
+                              chestScaleY: chestScaleY,
+                              chestScaleZ: chestScaleZ,
+                              hipsScale: hipsScale,
                               autoSpin360: autoSpin360,
                               cameraYawDeg: cameraYawDeg,
                               characterTintEnabled: characterTintEnabled,
@@ -1242,6 +1330,12 @@ jobs:
               let armLength: Float
               let armThickness: Float
               let bodyMultiplier: Float
+              let chestPosX: Float
+              let chestPosY: Float
+              let chestScaleX: Float
+              let chestScaleY: Float
+              let chestScaleZ: Float
+              let hipsScale: Float
               let autoSpin360: Bool
               let cameraYawDeg: Float
               let characterTintEnabled: Bool
@@ -1320,10 +1414,17 @@ jobs:
                   bodyPivot.addChildNode(hips)
                   coord.hipsNode = hips
 
-                  let spine = makeBoneLimb(radius: 0.048, height: 0.48, color: cyanBone)
+                  let spine = makeBoneLimb(radius: 0.055, height: 0.48, color: cyanBone)
                   spine.position = SCNVector3(0, 1.22, 0)
                   bodyPivot.addChildNode(spine)
                   coord.spineNode = spine
+
+                  let chestBox = SCNNode(geometry: SCNBox(width: 0.34, height: 0.24, length: 0.18, chamferRadius: 0.04))
+                  chestBox.geometry?.firstMaterial?.diffuse.contents = UIColor.systemCyan.withAlphaComponent(0.45)
+                  chestBox.geometry?.firstMaterial?.emission.contents = UIColor.systemTeal.withAlphaComponent(0.25)
+                  chestBox.position = SCNVector3(0, 1.32, 0)
+                  bodyPivot.addChildNode(chestBox)
+                  coord.chestNode = chestBox
 
                   let neck = makeJoint(radius: 0.068, color: .systemYellow)
                   neck.position = SCNVector3(0, 1.50, 0)
@@ -1481,6 +1582,16 @@ jobs:
                   let bMul = max(0.6, min(2.2, bodyMultiplier))
                   coord.bodyPivot?.scale = SCNVector3(bMul, bMul, bMul)
 
+                  let cx = max(0.5, min(2.8, chestScaleX))
+                  let cy = max(0.5, min(2.8, chestScaleY))
+                  let cz = max(0.5, min(2.8, chestScaleZ))
+                  coord.chestNode?.position = SCNVector3(chestPosY * 1.2, 1.32 + (-chestPosX * 1.2), 0)
+                  coord.chestNode?.scale = SCNVector3(cy, cx, cz)
+                  coord.spineNode?.scale = SCNVector3(cy, 1.0, cz)
+
+                  let hs = max(0.5, min(2.5, hipsScale))
+                  coord.hipsNode?.scale = SCNVector3(hs, hs, hs)
+
                   coord.atenaBeam?.isHidden = !atenaEnabled
               }
 
@@ -1490,6 +1601,7 @@ jobs:
                   var hipsNode: SCNNode?
                   var neckNode: SCNNode?
                   var spineNode: SCNNode?
+                  var chestNode: SCNNode?
                   var headGroup: SCNNode?
                   var headMesh: SCNNode?
                   var aimRing: SCNNode?
@@ -1809,6 +1921,14 @@ jobs:
               @State private var bodyMultiplier: Float = 1.00
               @State private var hitboxMultiplier: Float = 1.00
 
+              // Custom Chest / Torso (Ngực) & Body States
+              @State private var chestPosX: Float = 0.0
+              @State private var chestPosY: Float = 0.0
+              @State private var chestScaleX: Float = 1.0
+              @State private var chestScaleY: Float = 1.0
+              @State private var chestScaleZ: Float = 1.0
+              @State private var hipsScale: Float = 1.0
+
               // Shader Hologram Nhân Vật States (optionalavatarres_commonab_shader)
               @State private var holoTintColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
               @State private var holoRimColor: Color = Color(red: 0.0, green: 1.0, blue: 1.0)
@@ -1886,11 +2006,17 @@ jobs:
                           }
                           .tag(2)
 
+                      bodyTab
+                          .tabItem {
+                              Label("Cơ thể", systemImage: "figure.arms.open")
+                          }
+                          .tag(3)
+
                       settingsTab
                           .tabItem {
                               Label("Cài đặt", systemImage: "slider.horizontal.3")
                           }
-                          .tag(3)
+                          .tag(4)
                   }
                   .tint(.white)
                   .onAppear {
@@ -2546,16 +2672,21 @@ jobs:
                                               .foregroundColor(.gray)
                                       }
 
-                                      HStack(spacing: 8) {
+                                      LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                                           Button {
                                               shareURL = item.url
                                               showingShareSheet = true
                                           } label: {
                                               Label("Chia sẻ / Filza", systemImage: "square.and.arrow.up")
-                                                  .font(.caption2.bold())
+                                                  .font(.caption.bold())
+                                                  .lineLimit(1)
+                                                  .frame(maxWidth: .infinity)
+                                                  .padding(.vertical, 8)
+                                                  .background(Color.teal)
+                                                  .foregroundColor(.black)
+                                                  .cornerRadius(9)
                                           }
-                                          .buttonStyle(.borderedProminent)
-                                          .tint(.teal)
+                                          .buttonStyle(.plain)
 
                                           Button {
                                               if let d = try? Data(contentsOf: item.url) {
@@ -2565,10 +2696,15 @@ jobs:
                                               }
                                           } label: {
                                               Label("Xuất Files", systemImage: "folder")
-                                                  .font(.caption2.bold())
+                                                  .font(.caption.bold())
+                                                  .lineLimit(1)
+                                                  .frame(maxWidth: .infinity)
+                                                  .padding(.vertical, 8)
+                                                  .background(Color.cyan.opacity(0.2))
+                                                  .foregroundColor(.cyan)
+                                                  .cornerRadius(9)
                                           }
-                                          .buttonStyle(.bordered)
-                                          .tint(.cyan)
+                                          .buttonStyle(.plain)
 
                                           Button {
                                               if let d = try? Data(contentsOf: item.url) {
@@ -2594,9 +2730,15 @@ jobs:
                                               }
                                           } label: {
                                               Label("Nạp sửa", systemImage: "arrow.uturn.left")
-                                                  .font(.caption2.bold())
+                                                  .font(.caption.bold())
+                                                  .lineLimit(1)
+                                                  .frame(maxWidth: .infinity)
+                                                  .padding(.vertical, 8)
+                                                  .background(Color.white.opacity(0.12))
+                                                  .foregroundColor(.white)
+                                                  .cornerRadius(9)
                                           }
-                                          .buttonStyle(.bordered)
+                                          .buttonStyle(.plain)
 
                                           Button {
                                               if let d = try? Data(contentsOf: item.url) {
@@ -2618,11 +2760,16 @@ jobs:
                                                   alertMessage = "Đã đặt '\(item.name)' làm Tệp Gốc cố định!"
                                               }
                                           } label: {
-                                              Label("Đặt gốc", systemImage: "pin")
-                                                  .font(.caption2.bold())
+                                              Label("Đặt gốc", systemImage: "pin.fill")
+                                                  .font(.caption.bold())
+                                                  .lineLimit(1)
+                                                  .frame(maxWidth: .infinity)
+                                                  .padding(.vertical, 8)
+                                                  .background(Color.green.opacity(0.22))
+                                                  .foregroundColor(.green)
+                                                  .cornerRadius(9)
                                           }
-                                          .buttonStyle(.bordered)
-                                          .tint(.green)
+                                          .buttonStyle(.plain)
                                       }
                                   }
                                   .padding(.vertical, 4)
@@ -2756,7 +2903,158 @@ jobs:
               }
 
               // =========================================================
-              // TAB 3: CÀI ĐẶT (3 File Gốc Đóng Gói · Presets · Reset)
+              // TAB 3: CƠ THỂ (Chỉnh Ngực 6 Trục Như Đầu · Tay Cột · Hông)
+              // =========================================================
+              private var bodyTab: some View {
+                  NavigationView {
+                      ScrollView {
+                          VStack(spacing: 14) {
+                              activeAvatarSourceCard
+
+                              Skeleton3DPreviewCard(
+                                  titleLabel: "XEM TRƯỚC CƠ THỂ & NGỰC 3D",
+                                  preset: selectedPreset,
+                                  posX: posX,
+                                  posY: posY,
+                                  scaleX: scaleX,
+                                  scaleY: scaleY,
+                                  scaleZ: scaleZ,
+                                  atenaEnabled: atenaEnabled,
+                                  handPillarEnabled: handPillarEnabled,
+                                  armLength: armLength,
+                                  armThickness: armThickness,
+                                  bodyMultiplier: bodyMultiplier,
+                                  chestPosX: chestPosX,
+                                  chestPosY: chestPosY,
+                                  chestScaleX: chestScaleX,
+                                  chestScaleY: chestScaleY,
+                                  chestScaleZ: chestScaleZ,
+                                  hipsScale: hipsScale,
+                                  horizontalTrigger: horizontalTurnTrigger
+                              )
+
+                              // Ngực Tuỳ Chỉnh Card (6 trục giống hệt chỉnh Đầu)
+                              VStack(alignment: .leading, spacing: 12) {
+                                  HStack {
+                                      Text("CHỈNH NGỰC TUỲ CHỈNH (SPINE / CHEST)")
+                                          .font(.caption.bold())
+                                          .foregroundColor(.teal)
+                                      Spacer()
+                                      Button("Mặc định") {
+                                          chestPosX = 0.0
+                                          chestPosY = 0.0
+                                          chestScaleX = 1.0
+                                          chestScaleY = 1.0
+                                          chestScaleZ = 1.0
+                                      }
+                                      .font(.caption.bold())
+                                      .foregroundColor(.cyan)
+                                  }
+
+                                  HStack(spacing: 8) {
+                                      Button("↑ Nâng ngực (-0.02)") {
+                                          chestPosX = max(-0.40, chestPosX - 0.02)
+                                      }
+                                      .buttonStyle(.bordered)
+                                      .tint(.teal)
+                                      .font(.caption.bold())
+
+                                      Button("↓ Hạ ngực (+0.02)") {
+                                          chestPosX = min(0.40, chestPosX + 0.02)
+                                      }
+                                      .buttonStyle(.bordered)
+                                      .tint(.orange)
+                                      .font(.caption.bold())
+                                  }
+
+                                  sliderRow("Lên / Xuống ngực (chest pos.x)", value: $chestPosX, range: -0.40...0.40, step: 0.005)
+                                  sliderRow("Dịch trái / phải ngực (chest pos.y)", value: $chestPosY, range: -0.30...0.30, step: 0.005)
+                                  sliderRow("Cao / Dài ngực (chest scale.x)", value: $chestScaleX, range: 0.50...2.80, step: 0.02)
+
+                                  VStack(alignment: .leading, spacing: 4) {
+                                      HStack {
+                                          Text("Ngang / Rộng ngực (chest scale.y · tự quay ngang)")
+                                              .font(.caption)
+                                              .foregroundColor(.cyan)
+                                          Spacer()
+                                          Text(String(format: "%.6f", chestScaleY))
+                                              .font(.caption.monospaced().bold())
+                                              .foregroundColor(.cyan)
+                                      }
+                                      Slider(value: $chestScaleY, in: 0.50...2.80, step: 0.02, onEditingChanged: { editing in
+                                          if editing {
+                                              horizontalTurnTrigger += 1
+                                          }
+                                      })
+                                      .tint(.cyan)
+                                  }
+
+                                  sliderRow("Dày trước / sau ngực (chest scale.z)", value: $chestScaleZ, range: 0.50...2.80, step: 0.02)
+                              }
+                              .padding(14)
+                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                              .cornerRadius(16)
+
+                              // Tổng thể Cơ thể, Hông & Tay Cột
+                              VStack(alignment: .leading, spacing: 12) {
+                                  HStack {
+                                      Text("TỈ LỆ CƠ THỂ · HÔNG · TAY CỘT")
+                                          .font(.caption.bold())
+                                          .foregroundColor(.teal)
+                                      Spacer()
+                                      Button("Reset Cơ thể") {
+                                          bodyMultiplier = 1.0
+                                          hipsScale = 1.0
+                                          handPillarEnabled = false
+                                          armLength = 1.85
+                                          armThickness = 1.45
+                                      }
+                                      .font(.caption.bold())
+                                      .foregroundColor(.orange)
+                                  }
+
+                                  sliderRow("Tỉ lệ Hông / Bụng dưới (bone_Hips)", value: $hipsScale, range: 0.50...2.50, step: 0.02)
+                                  sliderRow("Tỉ lệ tổng Cơ thể (Spine / Leg / Foot)", value: $bodyMultiplier, range: 0.50...3.00, step: 0.05)
+
+                                  Divider().background(Color.white.opacity(0.1))
+
+                                  Toggle(isOn: $handPillarEnabled) {
+                                      VStack(alignment: .leading, spacing: 2) {
+                                          Text("Chế độ Tay Cột (Arm / ForeArm / Hand)")
+                                              .font(.subheadline.bold())
+                                          Text("Kéo dài & tăng độ dày xương cánh tay")
+                                              .font(.caption2)
+                                              .foregroundColor(.gray)
+                                      }
+                                  }
+                                  .tint(.teal)
+
+                                  if handPillarEnabled {
+                                      sliderRow("Độ dài Tay Cột", value: $armLength, range: 1.00...4.00, step: 0.05)
+                                      sliderRow("Độ dày Tay Cột", value: $armThickness, range: 1.00...3.50, step: 0.05)
+                                  }
+                              }
+                              .padding(14)
+                              .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                              .cornerRadius(16)
+
+                              actionButtonsCard
+
+                              if let res = avatarPatchResult {
+                                  resultCard(res)
+                              }
+                          }
+                          .padding(.horizontal, 14)
+                          .padding(.vertical, 10)
+                      }
+                      .background(Color(red: 0.035, green: 0.051, blue: 0.086).ignoresSafeArea())
+                      .navigationTitle("Cơ thể")
+                      .navigationBarTitleDisplayMode(.inline)
+                  }
+              }
+
+              // =========================================================
+              // TAB 4: CÀI ĐẶT (3 File Gốc Đóng Gói · Presets · Reset)
               // =========================================================
               private var settingsTab: some View {
                   NavigationView {
@@ -2839,6 +3137,9 @@ jobs:
                                   handPillarEnabled = false
                                   bodyMultiplier = 1.0
                                   hitboxMultiplier = 1.0
+                                  chestPosX = 0.0; chestPosY = 0.0
+                                  chestScaleX = 1.0; chestScaleY = 1.0; chestScaleZ = 1.0
+                                  hipsScale = 1.0
                                   blinkMode = .off
                                   avatarSourceData = nil
                                   charShaderData = nil
@@ -2972,7 +3273,7 @@ jobs:
               private var presetGridCard: some View {
                   VStack(alignment: .leading, spacing: 10) {
                       HStack(spacing: 8) {
-                          Text("CHẾ ĐỘ AVATAR (10 PRESET)")
+                          Text("CHẾ ĐỘ AVATAR (9 PRESET)")
                               .font(.caption.bold())
                               .foregroundColor(.gray)
                           Spacer()
@@ -3076,6 +3377,12 @@ jobs:
                                               armThickness = prof.armThickness
                                               bodyMultiplier = prof.bodyMultiplier
                                               hitboxMultiplier = prof.hitboxMultiplier
+                                              chestPosX = prof.chestPosX ?? 0.0
+                                              chestPosY = prof.chestPosY ?? 0.0
+                                              chestScaleX = prof.chestScaleX ?? 1.0
+                                              chestScaleY = prof.chestScaleY ?? 1.0
+                                              chestScaleZ = prof.chestScaleZ ?? 1.0
+                                              hipsScale = prof.hipsScale ?? 1.0
                                               alertMessage = "Đã áp dụng Preset: \(prof.name)"
                                           }
                                           .font(.caption2.bold())
@@ -3380,7 +3687,13 @@ jobs:
                                           armLength: armLength,
                                           armThickness: armThickness,
                                           bodyMultiplier: bodyMultiplier,
-                                          hitboxMultiplier: hitboxMultiplier
+                                          hitboxMultiplier: hitboxMultiplier,
+                                          chestPosX: chestPosX,
+                                          chestPosY: chestPosY,
+                                          chestScaleX: chestScaleX,
+                                          chestScaleY: chestScaleY,
+                                          chestScaleZ: chestScaleZ,
+                                          hipsScale: hipsScale
                                       ))
                                   }
                                   showingSaveProfileSheet = false
@@ -3422,6 +3735,12 @@ jobs:
                                       armThickness = decoded.armThickness
                                       bodyMultiplier = decoded.bodyMultiplier
                                       hitboxMultiplier = decoded.hitboxMultiplier
+                                      chestPosX = decoded.chestPosX ?? 0.0
+                                      chestPosY = decoded.chestPosY ?? 0.0
+                                      chestScaleX = decoded.chestScaleX ?? 1.0
+                                      chestScaleY = decoded.chestScaleY ?? 1.0
+                                      chestScaleZ = decoded.chestScaleZ ?? 1.0
+                                      hipsScale = decoded.hipsScale ?? 1.0
                                       showingImportAvatarCodeSheet = false
                                       alertMessage = "Đã nhập & áp dụng Preset: \(decoded.name)"
                                   } else {
@@ -3576,7 +3895,13 @@ jobs:
                       armLength: armLength,
                       armThickness: armThickness,
                       bodyMultiplier: bodyMultiplier,
-                      hitboxMultiplier: hitboxMultiplier
+                      hitboxMultiplier: hitboxMultiplier,
+                      chestPosX: chestPosX,
+                      chestPosY: chestPosY,
+                      chestScaleX: chestScaleX,
+                      chestScaleY: chestScaleY,
+                      chestScaleZ: chestScaleZ,
+                      hipsScale: hipsScale
                   )
               }
           }
