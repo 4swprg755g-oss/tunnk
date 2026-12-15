@@ -107,14 +107,14 @@ jobs:
                   }
               }
 
-              var baseOffset: (px: Float, py: Float, pz: Float) {
+              var downwardDistance: (down: Float, lateral: Float, depth: Float) {
                   switch self {
                   case .defaultHead: return (0.0, 0.0, 0.0)
-                  case .neck: return (0.075, 0.0, 0.0)
-                  case .chest: return (0.185, 0.0, 0.0)
-                  case .belly: return (0.310, 0.0, 0.0)
-                  case .hand: return (0.240, 0.145, 0.04)
-                  case .leg: return (0.560, 0.065, 0.0)
+                  case .neck: return (0.14, 0.0, 0.0)
+                  case .chest: return (0.32, 0.0, 0.02)
+                  case .belly: return (0.52, 0.0, 0.03)
+                  case .hand: return (0.42, 0.24, 0.06)
+                  case .leg: return (0.92, 0.11, 0.0)
                   }
               }
           }
@@ -473,6 +473,29 @@ jobs:
                   )
               }
 
+              static func isValidTransformBlock(_ data: Data, at pOff: Int) -> Bool {
+                  guard pOff >= 0 && pOff + 40 <= data.count else { return false }
+                  let px = readFloat32(data, at: pOff)
+                  let py = readFloat32(data, at: pOff + 4)
+                  let pz = readFloat32(data, at: pOff + 8)
+                  let rx = readFloat32(data, at: pOff + 12)
+                  let ry = readFloat32(data, at: pOff + 16)
+                  let rz = readFloat32(data, at: pOff + 20)
+                  let rw = readFloat32(data, at: pOff + 24)
+                  let sx = readFloat32(data, at: pOff + 28)
+                  let sy = readFloat32(data, at: pOff + 32)
+                  let sz = readFloat32(data, at: pOff + 36)
+                  guard px.isFinite && py.isFinite && pz.isFinite &&
+                        rx.isFinite && ry.isFinite && rz.isFinite && rw.isFinite &&
+                        sx.isFinite && sy.isFinite && sz.isFinite else { return false }
+                  guard abs(px) < 20.0 && abs(py) < 20.0 && abs(pz) < 20.0 else { return false }
+                  guard abs(sx) > 0.01 && abs(sx) < 20.0 &&
+                        abs(sy) > 0.01 && abs(sy) < 20.0 &&
+                        abs(sz) > 0.01 && abs(sz) < 20.0 else { return false }
+                  let qNorm = rx * rx + ry * ry + rz * rz + rw * rw
+                  return qNorm > 0.5 && qNorm < 2.0
+              }
+
               static func inspectBones(in data: Data) -> [BoneDetailItem] {
                   let count = data.count
                   guard count > 64 else { return [] }
@@ -495,18 +518,31 @@ jobs:
                               if validAscii {
                                   let slice = Data(bytes: base + pos, count: strLen)
                                   if let str = String(data: slice, encoding: .ascii),
-                                     (str.hasPrefix("bone_") || str.contains("Arm") || str.contains("Leg") || str.contains("Head") || str.contains("Spine") || str.contains("Hips") || str.hasPrefix("Bip01")) {
-                                      let pOff = pos - 44
-                                      let sOff = pos - 16
+                                     (str.hasPrefix("bone_") || str.contains("Arm") || str.contains("Leg") || str.contains("Head") || str.contains("Spine") || str.contains("Hips") || str.contains("Neck") || str.contains("Chest") || str.contains("Thigh") || str.contains("Calf") || str.contains("Foot") || str.contains("Hand") || str.contains("Clavicle") || str.hasPrefix("Bip01")) {
+                                      let pad = (4 - (strLen % 4)) % 4
+                                      let afterPosOff = pos + strLen + pad
+                                      let beforePosOff = pos - 44
+
+                                      let resolvedPosOff: Int
+                                      if isValidTransformBlock(data, at: afterPosOff) {
+                                          resolvedPosOff = afterPosOff
+                                      } else if isValidTransformBlock(data, at: beforePosOff) {
+                                          resolvedPosOff = beforePosOff
+                                      } else if afterPosOff + 40 <= count {
+                                          resolvedPosOff = afterPosOff
+                                      } else {
+                                          resolvedPosOff = beforePosOff
+                                      }
+                                      let resolvedScaleOff = resolvedPosOff + 28
                                       let group = pos < (count / 2) ? "BaseBoneMale" : "BaseBoneFemale"
                                       entries.append(BoneDetailItem(
                                           name: str,
                                           rigGroup: group,
                                           nameOffset: pos,
-                                          posOffset: pOff,
-                                          scaleOffset: sOff,
-                                          pos: (readFloat32(data, at: pOff), readFloat32(data, at: pOff + 4), readFloat32(data, at: pOff + 8)),
-                                          scale: (readFloat32(data, at: sOff), readFloat32(data, at: sOff + 4), readFloat32(data, at: sOff + 8))
+                                          posOffset: resolvedPosOff,
+                                          scaleOffset: resolvedScaleOff,
+                                          pos: (readFloat32(data, at: resolvedPosOff), readFloat32(data, at: resolvedPosOff + 4), readFloat32(data, at: resolvedPosOff + 8)),
+                                          scale: (readFloat32(data, at: resolvedScaleOff), readFloat32(data, at: resolvedScaleOff + 4), readFloat32(data, at: resolvedScaleOff + 8))
                                       ))
                                       pos += strLen
                                       continue
@@ -921,11 +957,10 @@ jobs:
                   var rows: [PatchChangeRow] = []
                   let bones = inspectBones(in: out)
 
-                  // Tính toán toạ độ Đầu thực tế khi dịch chuyển về Cổ / Ngực / Bụng / Tay / Chân + thanh trượt tinh chỉnh
-                  let zoneOff = headAnchorZone.baseOffset
-                  let effHeadPosX = posX + zoneOff.px + headShiftVertical
-                  let effHeadPosY = posY + zoneOff.py + headShiftHorizontal
-                  let effHeadPosZ = posZ + zoneOff.pz + headShiftDepth
+                  let hasHeadRelocation = (headAnchorZone != .defaultHead) ||
+                                          abs(headShiftVertical) >= 0.001 ||
+                                          abs(headShiftHorizontal) >= 0.001 ||
+                                          abs(headShiftDepth) >= 0.001
 
                   if preset == .diTat {
                       let hipsBytes = Array("bone_Hips".utf8)
@@ -954,37 +989,63 @@ jobs:
                   var headPatched = 0
                   for b in bones {
                       let low = b.name.lowercased()
-                      let isPrimaryHead = (low == "bone_head")
+                      let isPrimaryHead = (low == "bone_head" || low == "bip01_head")
                       let isBackpackSlot = low.contains("spine_backpack")
                       if isPrimaryHead || isBackpackSlot {
                           let oldPx = readFloat32(out, at: b.posOffset)
+                          let oldPy = readFloat32(out, at: b.posOffset + 4)
+                          let oldPz = readFloat32(out, at: b.posOffset + 8)
                           let oldSx = readFloat32(out, at: b.scaleOffset)
                           let rotOff = b.posOffset + 12
 
-                          writeFloat32(effHeadPosX, into: &out, at: b.posOffset)
-                          writeFloat32(effHeadPosY, into: &out, at: b.posOffset + 4)
-                          writeFloat32(effHeadPosZ, into: &out, at: b.posOffset + 8)
+                          // Tự nhận diện chiều trục dọc xương trong rig (Free Fire Biped: X âm hướng lên trên -> X dương hướng xuống bụng/chân)
+                          let verticalDirSign: Float = oldPx <= 0 ? 1.0 : -1.0
+                          let zoneDist = headAnchorZone.downwardDistance
 
-                          if preset == .avatarR8 {
-                              writeFloat32(Float(bitPattern: 0x00000000), into: &out, at: rotOff)
-                              writeFloat32(Float(bitPattern: 0x3F2FB2BF), into: &out, at: rotOff + 4)
-                              writeFloat32(Float(bitPattern: 0x36733243), into: &out, at: rotOff + 8)
-                              writeFloat32(Float(bitPattern: 0x357B0366), into: &out, at: rotOff + 12)
-                          } else if preset == .aimBody {
-                              writeFloat32(0.0, into: &out, at: rotOff)
-                              writeFloat32(2.67935610, into: &out, at: rotOff + 4)
-                              writeFloat32(-0.00000800, into: &out, at: rotOff + 8)
-                              writeFloat32(-0.00001300, into: &out, at: rotOff + 12)
-                          } else if preset == .aimNeck {
-                              writeFloat32(-0.00000000, into: &out, at: rotOff)
-                              writeFloat32(-0.000000315, into: &out, at: rotOff + 4)
-                              writeFloat32(0.11343982, into: &out, at: rotOff + 8)
-                              writeFloat32(0.99354488, into: &out, at: rotOff + 12)
-                          } else if preset == .aimDrag {
-                              writeFloat32(0.0, into: &out, at: rotOff)
-                              writeFloat32(0.70710678, into: &out, at: rotOff + 4)
-                              writeFloat32(0.0, into: &out, at: rotOff + 8)
-                              writeFloat32(0.70710678, into: &out, at: rotOff + 12)
+                          let targetPx: Float
+                          let targetPy: Float
+                          let targetPz: Float
+
+                          if hasHeadRelocation {
+                              // Lấy toạ độ gốc thực tế của bone_Head làm chuẩn để kéo xuống Cổ / Ngực / Bụng / Tay / Chân chính xác
+                              let totalDown = zoneDist.down + headShiftVertical
+                              let totalSide = zoneDist.lateral + headShiftHorizontal
+                              let totalDepth = zoneDist.depth + headShiftDepth
+                              targetPx = oldPx + verticalDirSign * totalDown
+                              targetPy = oldPy + totalSide
+                              targetPz = oldPz + totalDepth
+                          } else {
+                              targetPx = posX
+                              targetPy = posY
+                              targetPz = posZ
+                          }
+
+                          writeFloat32(targetPx, into: &out, at: b.posOffset)
+                          writeFloat32(targetPy, into: &out, at: b.posOffset + 4)
+                          writeFloat32(targetPz, into: &out, at: b.posOffset + 8)
+
+                          if !hasHeadRelocation {
+                              if preset == .avatarR8 {
+                                  writeFloat32(Float(bitPattern: 0x00000000), into: &out, at: rotOff)
+                                  writeFloat32(Float(bitPattern: 0x3F2FB2BF), into: &out, at: rotOff + 4)
+                                  writeFloat32(Float(bitPattern: 0x36733243), into: &out, at: rotOff + 8)
+                                  writeFloat32(Float(bitPattern: 0x357B0366), into: &out, at: rotOff + 12)
+                              } else if preset == .aimBody {
+                                  writeFloat32(0.0, into: &out, at: rotOff)
+                                  writeFloat32(2.67935610, into: &out, at: rotOff + 4)
+                                  writeFloat32(-0.00000800, into: &out, at: rotOff + 8)
+                                  writeFloat32(-0.00001300, into: &out, at: rotOff + 12)
+                              } else if preset == .aimNeck {
+                                  writeFloat32(-0.00000000, into: &out, at: rotOff)
+                                  writeFloat32(-0.000000315, into: &out, at: rotOff + 4)
+                                  writeFloat32(0.11343982, into: &out, at: rotOff + 8)
+                                  writeFloat32(0.99354488, into: &out, at: rotOff + 12)
+                              } else if preset == .aimDrag {
+                                  writeFloat32(0.0, into: &out, at: rotOff)
+                                  writeFloat32(0.70710678, into: &out, at: rotOff + 4)
+                                  writeFloat32(0.0, into: &out, at: rotOff + 8)
+                                  writeFloat32(0.70710678, into: &out, at: rotOff + 12)
+                              }
                           }
 
                           let signX: Float = oldSx < 0 ? -1.0 : 1.0
@@ -1009,8 +1070,8 @@ jobs:
                           rows.append(PatchChangeRow(
                               offset: String(format: "0x%06X", b.posOffset),
                               field: "\(b.name) [\(headAnchorZone.title)] (\(b.rigGroup))",
-                              beforeVal: String(format: "x:%.2f · sc:%.2f", oldPx, oldSx),
-                              afterVal: String(format: "(%.4f, %.4f, %.4f) · sc:(%.2f,%.2f,%.2f)", writtenPx, writtenPy, writtenPz, writtenSx, writtenSy, writtenSz)
+                              beforeVal: String(format: "x:%.3f · sc:%.2f", oldPx, oldSx),
+                              afterVal: String(format: "(%.3f, %.3f, %.3f) · sc:(%.2f,%.2f,%.2f)", writtenPx, writtenPy, writtenPz, writtenSx, writtenSy, writtenSz)
                           ))
                           headPatched += 1
                       }
@@ -1045,7 +1106,7 @@ jobs:
                       var armCount = 0
                       for b in bones {
                           let low = b.name.lowercased()
-                          if low.contains("arm") || low.contains("hand") {
+                          if low.contains("arm") || low.contains("hand") || low.contains("clavicle") {
                               let curX = readFloat32(out, at: b.scaleOffset)
                               let curY = readFloat32(out, at: b.scaleOffset + 4)
                               let curZ = readFloat32(out, at: b.scaleOffset + 8)
@@ -1061,21 +1122,21 @@ jobs:
                       if armCount > 0 {
                           rows.append(PatchChangeRow(
                               offset: "ArmRig",
-                              field: "Tay cột (\(armCount) xương)",
+                              field: "Tay tuỳ chỉnh (\(armCount) xương)",
                               beforeVal: "1.00×",
                               afterVal: String(format: "Dài %.2f× · Dày %.2f×", armLength, armThickness)
                           ))
                       }
                   }
 
-                  // Custom Chest / Torso (Ngực: spine1 / spine2 / chest) 6-axis Position & Scale
+                  // Custom Chest / Torso (Ngực: spine / spine1 / spine2 / chest) 6-axis Position & Scale
                   let hasCustomChest = abs(chestPosX) >= 0.001 || abs(chestPosY) >= 0.001 ||
                                        abs(chestScaleX - 1.0) >= 0.01 || abs(chestScaleY - 1.0) >= 0.01 || abs(chestScaleZ - 1.0) >= 0.01
                   if hasCustomChest {
                       var chestCount = 0
                       for b in bones {
                           let low = b.name.lowercased()
-                          let isChestBone = (low.contains("spine1") || low.contains("spine2") || low.contains("chest") || low == "bone_spine") && !low.contains("backpack")
+                          let isChestBone = (low.contains("spine") || low.contains("chest")) && !low.contains("backpack")
                           if isChestBone {
                               let curPx = readFloat32(out, at: b.posOffset)
                               let curPy = readFloat32(out, at: b.posOffset + 4)
@@ -1134,7 +1195,7 @@ jobs:
                       var legCount = 0
                       for b in bones {
                           let low = b.name.lowercased()
-                          if low.contains("leg") || low.contains("thigh") || low.contains("calf") || low.contains("foot") {
+                          if low.contains("leg") || low.contains("thigh") || low.contains("calf") || low.contains("foot") || low.contains("toe") {
                               let curSx = readFloat32(out, at: b.scaleOffset)
                               let curSy = readFloat32(out, at: b.scaleOffset + 4)
                               let curSz = readFloat32(out, at: b.scaleOffset + 8)
@@ -1158,7 +1219,7 @@ jobs:
                       var bodyCount = 0
                       for b in bones {
                           let low = b.name.lowercased()
-                          if (low.contains("spine") || low.contains("chest") || low.contains("leg") || low.contains("foot")) && !low.contains("backpack") {
+                          if (low.contains("spine") || low.contains("chest") || low.contains("leg") || low.contains("thigh") || low.contains("calf") || low.contains("foot") || low.contains("hips")) && !low.contains("backpack") {
                               let curX = readFloat32(out, at: b.scaleOffset)
                               let curY = readFloat32(out, at: b.scaleOffset + 4)
                               let curZ = readFloat32(out, at: b.scaleOffset + 8)
@@ -1367,8 +1428,9 @@ jobs:
                                   .stroke(characterTintEnabled ? primaryColor.opacity(0.75) : Color.teal.opacity(0.35), lineWidth: 1.2)
                           )
 
-                          let effPx = posX + headAnchorZone.baseOffset.px + headShiftVertical
-                          let effPy = posY + headAnchorZone.baseOffset.py + headShiftHorizontal
+                          let dist = headAnchorZone.downwardDistance
+                          let effPx = (headAnchorZone != .defaultHead || abs(headShiftVertical) >= 0.001) ? (dist.down + headShiftVertical) : posX
+                          let effPy = dist.lateral + headShiftHorizontal
 
                           VStack(alignment: .leading, spacing: 2) {
                               Text(characterTintEnabled
@@ -1590,14 +1652,20 @@ jobs:
                       SCNTransaction.commit()
                   }
 
-                  let zoneOff = headAnchorZone.baseOffset
-                  let effPosX = posX + zoneOff.px + headShiftVertical
-                  let effPosY = posY + zoneOff.py + headShiftHorizontal
-                  let effPosZ = zoneOff.pz + headShiftDepth
-
-                  let verticalOffset = (-0.30 - effPosX) * 1.65
-                  let horizOffset = effPosY * 1.65
-                  let depthOffset = effPosZ * 1.65
+                  let zoneDist = headAnchorZone.downwardDistance
+                  let hasReloc = (headAnchorZone != .defaultHead) || abs(headShiftVertical) >= 0.001 || abs(headShiftHorizontal) >= 0.001 || abs(headShiftDepth) >= 0.001
+                  let verticalOffset: Float
+                  let horizOffset: Float
+                  let depthOffset: Float
+                  if hasReloc {
+                      verticalOffset = -(zoneDist.down + headShiftVertical) * 1.45
+                      horizOffset = (zoneDist.lateral + headShiftHorizontal) * 1.45
+                      depthOffset = (zoneDist.depth + headShiftDepth) * 1.45
+                  } else {
+                      verticalOffset = (-0.30 - posX) * 1.45
+                      horizOffset = posY * 1.45
+                      depthOffset = 0.0
+                  }
                   coord.headGroup?.position = SCNVector3(horizOffset, 1.72 + verticalOffset, depthOffset)
 
                   let sx = max(0.6, min(2.8, scaleX))
