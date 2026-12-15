@@ -294,11 +294,15 @@ jobs:
               var holoZTestAlways: Bool
               var holoScanLine: Bool
               var holoGlitch: Bool
+              var holoRainbowRimScan: Bool? = false
+              var holoRainbowColorsHex: [String]? = nil
               var gunXrayHex: String
               var gunOutlineHex: String
               var gunDimHex: String
               var gunOutlineWidth: Float
               var gunXrayAlpha: Float
+              var gunRainbowEnabled: Bool? = false
+              var gunRainbowColorsHex: [String]? = nil
               var blinkModeRaw: Int
               var blinkSpeed: Float
               var blinkSecondaryHex: String
@@ -1566,6 +1570,22 @@ jobs:
               // =========================================================
               // PRESET 4: HOLOGRAM NHÂN VẬT (100% logic applyPreset4 từ dvff.html)
               // =========================================================
+              static func blendGradientStop(colors: [Color], t: Float) -> (r: Float, g: Float, b: Float) {
+                  let comps = colors.isEmpty ? [(r: Float(0), g: Float(1), b: Float(1))] : colors.map { colorComponents($0) }
+                  if comps.count == 1 { return comps[0] }
+                  let clamped = max(0.0, min(1.0, t))
+                  let scaled = clamped * Float(comps.count - 1)
+                  let idx = min(comps.count - 2, max(0, Int(floor(scaled))))
+                  let frac = scaled - Float(idx)
+                  let c0 = comps[idx]
+                  let c1 = comps[idx + 1]
+                  return (
+                      r: c0.r + (c1.r - c0.r) * frac,
+                      g: c0.g + (c1.g - c0.g) * frac,
+                      b: c0.b + (c1.b - c0.b) * frac
+                  )
+              }
+
               static func applyHologramCharacterShaderPatch(
                   source: Data,
                   fileName: String,
@@ -1578,6 +1598,8 @@ jobs:
                   zTestAlways: Bool,
                   scanLineEnabled: Bool,
                   glitchEnabled: Bool,
+                  rainbowRimScanEnabled: Bool,
+                  rainbowColors: [Color],
                   blinkMode: BlinkEffectMode,
                   blinkSpeed: Float,
                   blinkSecondaryColor: Color
@@ -1586,15 +1608,7 @@ jobs:
                   let tc = colorComponents(tintColor)
                   let rc = colorComponents(rimColor)
                   let sc = colorComponents(scanColor)
-                  let bc = colorComponents(blinkSecondaryColor)
-                  let blinkBoost: Float = blinkMode == .off ? 1.0 : (1.0 + blinkSpeed * 0.35)
-
-                  let effectiveScanR = blinkMode != .off ? max(sc.r, bc.r) * blinkBoost : sc.r
-                  let effectiveScanG = blinkMode != .off ? max(sc.g, bc.g) * blinkBoost : sc.g
-                  let effectiveScanB = blinkMode != .off ? max(sc.b, bc.b) * blinkBoost : sc.b
-                  let effectiveScanA = blinkMode != .off ? max(scanAlpha, 0.85) : scanAlpha
-
-                  let lineVec: (Float, Float, Float, Float) = (scanLineEnabled || blinkMode != .off)
+                  let lineVec: (Float, Float, Float, Float) = scanLineEnabled
                       ? (100.0, 100.0, 50.0, 50.0)
                       : (0.0, 0.0, 0.0, 0.0)
                   let glitchVec: (Float, Float, Float, Float) = glitchEnabled
@@ -1609,50 +1623,41 @@ jobs:
                       var zset = 0
                       var skipped = 0
 
-                      // Tìm template hologram trong bundle nếu blob nhúng chưa khớp hoặc dùng chính blob nhúng 7072B từ dvff.html
-                      var fallbackHoloTemplate: Data? = nil
-                      for sf in bundle.serializedFiles {
-                          for obj in sf.objects where obj.classID == 48 {
-                              let absStart = sf.nodeOffset + obj.byteStart
-                              let absEnd = absStart + obj.byteSize
-                              guard absStart >= 0 && absEnd <= bundle.cabData.count else { continue }
-                              let slice = bundle.cabData.subdata(in: absStart..<absEnd)
-                              let props = parseSerializedShaderProps(slice)
-                              if props.contains(where: { $0.name == "_TintColor" }) &&
-                                 props.contains(where: { $0.name == "_RimColor" }) {
-                                  if fallbackHoloTemplate == nil || slice.count < fallbackHoloTemplate!.count {
-                                      fallbackHoloTemplate = slice
-                                  }
-                              }
+                      // HTML applyPreset4 chỉ xử lý nodes[0], sau đó thay từng object classID 48
+                      guard let firstNode = bundle.nodes.first,
+                            let sf = bundle.serializedFiles.first(where: { $0.nodeOffset == Int(firstNode.offset) && $0.version == 22 }) else {
+                          return PatchResult(outputData: source, fileName: fileName, changedBytesCount: 0, changes: [], summary: "Bundle không có SerializedFile hợp lệ ở node đầu tiên.")
+                      }
+                      let node = firstNode
+                      var firstNodeContainerMap: [Int64: String] = [:]
+                      if let assetBundleObject = sf.objects.first(where: { $0.classID == 142 }) {
+                          let abStart = sf.nodeOffset + assetBundleObject.byteStart
+                          let abEnd = abStart + assetBundleObject.byteSize
+                          if abStart >= 0 && abEnd <= bundle.cabData.count {
+                              let abPayload = bundle.cabData.subdata(in: abStart..<abEnd)
+                              firstNodeContainerMap = parseAssetBundleContainer(abPayload)
                           }
                       }
+                      let shaderObjects = sf.objects.filter { $0.classID == 48 }
+                      let totalHoloCount = max(1, shaderObjects.count)
 
-                      for sf in bundle.serializedFiles {
-                          for obj in sf.objects where obj.classID == 48 {
-                              let absStart = sf.nodeOffset + obj.byteStart
-                              let absEnd = absStart + obj.byteSize
-                              guard absStart >= 0 && absEnd <= bundle.cabData.count else { continue }
+                      for (holoIdx, obj) in shaderObjects.enumerated() {
+                          let absStart = sf.nodeOffset + obj.byteStart
+                          let absEnd = absStart + obj.byteSize
+                          guard absStart >= 0 && absEnd <= bundle.cabData.count else { continue }
+                          guard let bodyTemplate = resolveEmbeddedHoloBlob(targetSize: obj.byteSize) else {
+                              skipped += 1
+                              continue
+                          }
+                          var body = bodyTemplate
+                          swapped += 1
 
-                              var body: Data
-                              if let embeddedPadded = resolveEmbeddedHoloBlob(targetSize: obj.byteSize) {
-                                  body = embeddedPadded
-                                  swapped += 1
-                              } else if let tpl = fallbackHoloTemplate, tpl.count <= obj.byteSize {
-                                  var padded = Data(count: obj.byteSize)
-                                  padded.replaceSubrange(0..<tpl.count, with: tpl)
-                                  body = padded
-                                  swapped += 1
-                              } else {
-                                  skipped += 1
-                                  continue
-                              }
-
-                              let shaderLabel = bundle.containerMap[obj.pathID] ?? "shader \(obj.pathID)"
+                              let shaderLabel = firstNodeContainerMap[obj.pathID] ?? "shader \(obj.pathID)"
                               let props = parseSerializedShaderProps(body)
                               for prop in props {
                                   switch prop.name {
                                   case "_TintColor":
-                                      let next: (Float, Float, Float, Float) = (tc.r * blinkBoost, tc.g * blinkBoost, tc.b * blinkBoost, tintAlpha)
+                                      let next: (Float, Float, Float, Float) = (tc.r, tc.g, tc.b, tintAlpha)
                                       writeVec4(next, into: &body, at: prop.valOff)
                                       painted += 1
                                       rows.append(PatchChangeRow(
@@ -1662,7 +1667,7 @@ jobs:
                                           afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", next.0, next.1, next.2, next.3)
                                       ))
                                   case "_RimColor":
-                                      let next: (Float, Float, Float, Float) = (rc.r * blinkBoost, rc.g * blinkBoost, rc.b * blinkBoost, rimAlpha)
+                                      let next: (Float, Float, Float, Float) = (rc.r, rc.g, rc.b, rimAlpha)
                                       writeVec4(next, into: &body, at: prop.valOff)
                                       painted += 1
                                       rows.append(PatchChangeRow(
@@ -1672,7 +1677,7 @@ jobs:
                                           afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", next.0, next.1, next.2, next.3)
                                       ))
                                   case "_ScanColor":
-                                      let next: (Float, Float, Float, Float) = (effectiveScanR, effectiveScanG, effectiveScanB, effectiveScanA)
+                                      let next: (Float, Float, Float, Float) = (sc.r, sc.g, sc.b, scanAlpha)
                                       writeVec4(next, into: &body, at: prop.valOff)
                                       painted += 1
                                       rows.append(PatchChangeRow(
@@ -1720,12 +1725,12 @@ jobs:
                                   }
                               }
 
-                              if body.count == obj.byteSize {
-                                  bundle.cabData.replaceSubrange(absStart..<absEnd, with: body)
-                                  touchedRanges.append((start: absStart, end: absEnd))
-                              }
+                          if body.count == obj.byteSize {
+                              bundle.cabData.replaceSubrange(absStart..<absEnd, with: body)
+                              touchedRanges.append((start: absStart, end: absEnd))
                           }
-                      }
+
+                                            }
 
                       if !touchedRanges.isEmpty, let repacked = repackBundleKeepingExactSize(bundle, touchedRanges: touchedRanges) {
                           var changedCount = 0
@@ -1745,22 +1750,13 @@ jobs:
                       }
                   }
 
-                  // Fallback raw scan nếu tệp không phải UnityFS chuẩn
-                  var out = source
-                  for valOff in findShaderPropDefValueOffsets(in: out, propertyName: "_TintColor") {
-                      writeVec4((tc.r * blinkBoost, tc.g * blinkBoost, tc.b * blinkBoost, tintAlpha), into: &out, at: valOff)
-                  }
-                  for valOff in findShaderPropDefValueOffsets(in: out, propertyName: "_RimColor") {
-                      writeVec4((rc.r * blinkBoost, rc.g * blinkBoost, rc.b * blinkBoost, rimAlpha), into: &out, at: valOff)
-                  }
-                  var changedCount = 0
-                  for idx in 0..<min(source.count, out.count) where source[idx] != out[idx] { changedCount += 1 }
+                  // Không quét byte thô: HTML chỉ chấp nhận UnityFS + SerializedFile v22.
                   return PatchResult(
-                      outputData: out,
+                      outputData: source,
                       fileName: fileName,
-                      changedBytesCount: changedCount,
+                      changedBytesCount: 0,
                       changes: rows,
-                      summary: "Hologram Nhân Vật · đổi \(changedCount) byte (\(out.count) B)"
+                      summary: "Không thể áp dụng Hologram: bundle không hợp lệ hoặc không có shader phù hợp."
                   )
               }
 
@@ -1772,6 +1768,8 @@ jobs:
                   fileName: String,
                   xrayColor: Color,
                   xrayAlpha: Float,
+                  rainbowGunEnabled: Bool,
+                  gunRainbowColors: [Color],
                   outlineColor: Color,
                   outlineWidth: Float,
                   dimColor: Color,
@@ -1787,11 +1785,6 @@ jobs:
                   let boost: Float = blinkMode == .off ? 1.0 : (1.0 + blinkSpeed * 0.35)
 
                   let targetGunNames = ["backweapon", "brmobilebumpspec", "brmobilebumpspecdecal"]
-                  let pidToKey: [Int64: String] = [
-                      -3333330928057165289: "backweapon",
-                      3504935391519681939: "brmobilebumpspec",
-                      893500320385684910: "brmobilebumpspecdecal"
-                  ]
 
                   if var bundle = parseBundle(source) {
                       var touchedRanges: [(start: Int, end: Int)] = []
@@ -1799,25 +1792,36 @@ jobs:
                       var painted = 0
                       var matchedSlots = 0
 
-                      for sf in bundle.serializedFiles {
-                          for obj in sf.objects where obj.classID == 48 {
-                              let absStart = sf.nodeOffset + obj.byteStart
-                              let absEnd = absStart + obj.byteSize
-                              guard absStart >= 0 && absEnd <= bundle.cabData.count else { continue }
-                              let cur = bundle.cabData.subdata(in: absStart..<absEnd)
+                      // HTML applyPreset3 chỉ đọc nodes[0] và map shader qua AssetBundle.m_Container.
+                      guard let firstNode = bundle.nodes.first,
+                            let sf = bundle.serializedFiles.first(where: { $0.nodeOffset == Int(firstNode.offset) && $0.version == 22 }) else {
+                          return PatchResult(outputData: source, fileName: fileName, changedBytesCount: 0, changes: [], summary: "Bundle không có SerializedFile hợp lệ ở node đầu tiên.")
+                      }
+                      let node = firstNode
+                      var firstNodeContainerMap: [Int64: String] = [:]
+                      if let assetBundleObject = sf.objects.first(where: { $0.classID == 142 }) {
+                          let abStart = sf.nodeOffset + assetBundleObject.byteStart
+                          let abEnd = abStart + assetBundleObject.byteSize
+                          if abStart >= 0 && abEnd <= bundle.cabData.count {
+                              let abPayload = bundle.cabData.subdata(in: abStart..<abEnd)
+                              firstNodeContainerMap = parseAssetBundleContainer(abPayload)
+                          }
+                      }
+                      for obj in sf.objects where obj.classID == 48 {
+                          let absStart = sf.nodeOffset + obj.byteStart
+                          let absEnd = absStart + obj.byteSize
+                          guard absStart >= 0 && absEnd <= bundle.cabData.count else { continue }
+                          let cur = bundle.cabData.subdata(in: absStart..<absEnd)
 
-                              // Xác định key shader từ m_Container (path.split('/').pop().replace(/\.shader$/, '')) hoặc PathID
-                              var shortKey: String? = nil
-                              if let cPath = bundle.containerMap[obj.pathID] {
-                                  let lastPart = cPath.split(separator: "/").last.map(String.init) ?? cPath
-                                  let stripped = lastPart.hasSuffix(".shader") ? String(lastPart.dropLast(7)) : lastPart
-                                  if targetGunNames.contains(stripped) {
-                                      shortKey = stripped
-                                  }
+                          // Chỉ nhận diện theo m_Container, không dùng PathID dự phòng.
+                          var shortKey: String? = nil
+                          if let cPath = firstNodeContainerMap[obj.pathID] {
+                              let lastPart = cPath.split(separator: "/").last.map(String.init) ?? cPath
+                              let stripped = lastPart.hasSuffix(".shader") ? String(lastPart.dropLast(7)) : lastPart
+                              if targetGunNames.contains(stripped) {
+                                  shortKey = stripped
                               }
-                              if shortKey == nil, let mappedKey = pidToKey[obj.pathID] {
-                                  shortKey = mappedKey
-                              }
+                          }
 
                               guard let key = shortKey else { continue }
                               matchedSlots += 1
@@ -1839,7 +1843,13 @@ jobs:
                                       afterVal: "X-Ray + đệm \(obj.byteSize) B"
                                   ))
                               } else {
-                                  body = cur
+                                  return PatchResult(
+                                      outputData: source,
+                                      fileName: fileName,
+                                      changedBytesCount: 0,
+                                      changes: rows,
+                                      summary: "Shader X-Ray \(key) không khớp PathID hoặc kích thước với mẫu HTML."
+                                  )
                               }
 
                               // Tô màu các property bằng paintShader chuẩn dvff.html
@@ -1847,7 +1857,7 @@ jobs:
                               for prop in props {
                                   switch prop.name {
                                   case "_XRayColor":
-                                      let next: (Float, Float, Float, Float) = (xc.r * boost, xc.g * boost, xc.b * boost, xrayAlpha)
+                                      let next: (Float, Float, Float, Float) = (xc.r, xc.g, xc.b, xrayAlpha)
                                       writeVec4(next, into: &body, at: prop.valOff)
                                       painted += 1
                                       rows.append(PatchChangeRow(
@@ -1857,9 +1867,9 @@ jobs:
                                           afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", next.0, next.1, next.2, next.3)
                                       ))
                                   case "_OutLineColor":
-                                      let outR = blinkMode != .off ? max(oc.r, bc.r) * boost : oc.r
-                                      let outG = blinkMode != .off ? max(oc.g, bc.g) * boost : oc.g
-                                      let outB = blinkMode != .off ? max(oc.b, bc.b) * boost : oc.b
+                                      let outR = oc.r
+                                      let outG = oc.g
+                                      let outB = oc.b
                                       let next: (Float, Float, Float, Float) = (outR, outG, outB, prop.val.3)
                                       writeVec4(next, into: &body, at: prop.valOff)
                                       painted += 1
@@ -1899,7 +1909,6 @@ jobs:
                                   touchedRanges.append((start: absStart, end: absEnd))
                               }
                           }
-                      }
 
                       if !touchedRanges.isEmpty, let repacked = repackBundleKeepingExactSize(bundle, touchedRanges: touchedRanges) {
                           var changedCount = 0
@@ -1921,30 +1930,12 @@ jobs:
                       }
                   }
 
-                  // Fallback raw scan nếu tệp không phải UnityFS chuẩn
-                  var out = source
-                  for valOff in findShaderPropDefValueOffsets(in: out, propertyName: "_XRayColor") {
-                      writeVec4((xc.r * boost, xc.g * boost, xc.b * boost, xrayAlpha), into: &out, at: valOff)
-                  }
-                  for valOff in findShaderPropDefValueOffsets(in: out, propertyName: "_OutLineColor") {
-                      let origA = readFloat32(out, at: valOff + 12)
-                      writeVec4((oc.r, oc.g, oc.b, origA), into: &out, at: valOff)
-                  }
-                  for valOff in findShaderPropDefValueOffsets(in: out, propertyName: "_DimColor") {
-                      let origA = readFloat32(out, at: valOff + 12)
-                      writeVec4((dc.r, dc.g, dc.b, origA), into: &out, at: valOff)
-                  }
-                  for valOff in findShaderPropDefValueOffsets(in: out, propertyName: "_OutLineWidth") {
-                      writeFloat32(outlineWidth, into: &out, at: valOff)
-                  }
-                  var changedCount = 0
-                  for idx in 0..<min(source.count, out.count) where source[idx] != out[idx] { changedCount += 1 }
                   return PatchResult(
-                      outputData: out,
+                      outputData: source,
                       fileName: fileName,
-                      changedBytesCount: changedCount,
+                      changedBytesCount: 0,
                       changes: rows,
-                      summary: "X-Ray Súng & Viền · đổi \(changedCount) byte (\(out.count) B)"
+                      summary: "Không thể áp dụng X-Ray: bundle không hợp lệ hoặc không tìm thấy shader theo m_Container."
                   )
               }
 
@@ -3072,6 +3063,110 @@ jobs:
               }
           }
 
+          struct RainbowPaletteEditor: View {
+              let title: String
+              @Binding var colors: [Color]
+
+              private let quickPresets: [(String, [Color])] = [
+                  ("Cầu vồng 7 màu", [.red, .orange, .yellow, .green, .cyan, .blue, .purple]),
+                  ("Cyber Neon", [Color(red: 0, green: 1, blue: 1), Color(red: 0.4, green: 0.2, blue: 1), Color(red: 1, green: 0.1, blue: 0.65)]),
+                  ("Lửa Rồng", [Color(red: 1, green: 0.1, blue: 0.15), Color(red: 1, green: 0.55, blue: 0.0), Color(red: 1, green: 0.92, blue: 0.15)]),
+                  ("Băng Ngọc", [Color(red: 0.0, green: 0.95, blue: 0.55), Color(red: 0.0, green: 0.85, blue: 1.0), Color(red: 0.85, green: 0.95, blue: 1.0)])
+              ]
+
+              var body: some View {
+                  VStack(alignment: .leading, spacing: 10) {
+                      HStack {
+                          Text(title)
+                              .font(.caption.bold())
+                              .foregroundColor(.cyan)
+                          Spacer()
+                          if colors.count < 7 {
+                              Button {
+                                  colors.append(.cyan)
+                              } label: {
+                                  Label("Thêm màu", systemImage: "plus.circle.fill")
+                                      .font(.caption2.bold())
+                              }
+                              .foregroundColor(.teal)
+                          }
+                      }
+
+                      RoundedRectangle(cornerRadius: 8)
+                          .fill(
+                              LinearGradient(
+                                  colors: colors.isEmpty ? [.cyan] : colors,
+                                  startPoint: .leading,
+                                  endPoint: .trailing
+                              )
+                          )
+                          .frame(height: 16)
+                          .overlay(
+                              RoundedRectangle(cornerRadius: 8)
+                                  .stroke(Color.white.opacity(0.25), lineWidth: 1)
+                          )
+
+                      ScrollView(.horizontal, showsIndicators: false) {
+                          HStack(spacing: 6) {
+                              ForEach(quickPresets, id: \.0) { item in
+                                  Button {
+                                      colors = item.1
+                                  } label: {
+                                      HStack(spacing: 4) {
+                                          LinearGradient(colors: item.1, startPoint: .leading, endPoint: .trailing)
+                                              .frame(width: 24, height: 10)
+                                              .cornerRadius(3)
+                                          Text(item.0)
+                                              .font(.system(size: 10, weight: .bold))
+                                      }
+                                      .padding(.horizontal, 8)
+                                      .padding(.vertical, 5)
+                                      .background(Color.white.opacity(0.08))
+                                      .foregroundColor(.white)
+                                      .cornerRadius(7)
+                                  }
+                              }
+                          }
+                      }
+
+                      ScrollView(.horizontal, showsIndicators: false) {
+                          HStack(spacing: 10) {
+                              ForEach(colors.indices, id: \.self) { idx in
+                                  VStack(spacing: 4) {
+                                      ColorPicker("", selection: $colors[idx], supportsOpacity: false)
+                                          .labelsHidden()
+                                          .frame(width: 34, height: 34)
+                                          .background(colors[idx])
+                                          .cornerRadius(8)
+                                          .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.35), lineWidth: 1))
+
+                                      HStack(spacing: 3) {
+                                          Text("#\(idx + 1)")
+                                              .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                              .foregroundColor(.gray)
+                                          if colors.count > 2 {
+                                              Button {
+                                                  colors.remove(at: idx)
+                                              } label: {
+                                                  Image(systemName: "xmark.circle.fill")
+                                                      .font(.system(size: 10))
+                                                      .foregroundColor(.red.opacity(0.85))
+                                              }
+                                          }
+                                      }
+                                  }
+                              }
+                          }
+                          .padding(.vertical, 2)
+                      }
+                  }
+                  .padding(10)
+                  .background(Color.white.opacity(0.04))
+                  .cornerRadius(12)
+                  .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.cyan.opacity(0.28), lineWidth: 1))
+              }
+          }
+
           struct MainTabView: View {
               @StateObject private var store = StorageManager()
               // Default to tab 2 ("Avatar")
@@ -3090,6 +3185,8 @@ jobs:
               @State private var charShaderName: String = BundledInfo.defaultCharShaderFileName
               @State private var gunShaderData: Data?
               @State private var gunShaderName: String = BundledInfo.defaultGunShaderFileName
+              @State private var charShaderBundleInfo: String = ""
+              @State private var gunShaderBundleInfo: String = ""
               @State private var shaderPatchResult: PatchResult?
 
               // Avatar States
@@ -3132,9 +3229,13 @@ jobs:
               @State private var holoZTestAlways: Bool = true
               @State private var holoScanLine: Bool = false
               @State private var holoGlitch: Bool = false
+              @State private var holoRainbowRimScan: Bool = true
+              @State private var holoRainbowColors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple]
 
               // Shader Súng & Viền States
               @State private var gunXrayColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
+              @State private var gunRainbowEnabled: Bool = true
+              @State private var gunRainbowColors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple]
               @State private var gunOutlineColor: Color = Color.white
               @State private var gunDimColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
               @State private var gunOutlineWidth: Float = 4.0
@@ -3332,6 +3433,7 @@ jobs:
                                   let activeData = shaderTarget == .hologramCharacter ? charShaderData : gunShaderData
                                   let activeName = shaderTarget == .hologramCharacter ? charShaderName : gunShaderName
                                   let activeSlot = shaderTarget == .hologramCharacter ? "charShader" : "gunShader"
+                                  let activeBundleInfo = shaderTarget == .hologramCharacter ? charShaderBundleInfo : gunShaderBundleInfo
                                   let isCustomOrig = UnityFSEngine.hasCustomOriginalSlot(slot: activeSlot)
 
                                   VStack(spacing: 8) {
@@ -3409,6 +3511,22 @@ jobs:
                                   .cornerRadius(12)
                               }
 
+                              if !activeBundleInfo.isEmpty {
+                                  VStack(alignment: .leading, spacing: 6) {
+                                      Label("THÔNG TIN BUNDLE", systemImage: "doc.text.magnifyingglass")
+                                          .font(.caption.bold())
+                                          .foregroundColor(.teal)
+                                      Text(activeBundleInfo)
+                                          .font(.system(size: 10, design: .monospaced))
+                                          .foregroundColor(.white.opacity(0.82))
+                                          .textSelection(.enabled)
+                                          .frame(maxWidth: .infinity, alignment: .leading)
+                                  }
+                                  .padding(11)
+                                  .background(Color(red: 0.063, green: 0.09, blue: 0.15))
+                                  .cornerRadius(12)
+                              }
+
                               shaderPresetsShareCard
 
                               Skeleton3DPreviewCard(
@@ -3432,8 +3550,12 @@ jobs:
                                   legScale: legScale,
                                   horizontalTrigger: horizontalTurnTrigger,
                                   characterTintEnabled: true,
-                                  primaryColor: shaderTarget == .hologramCharacter ? holoTintColor : gunXrayColor,
-                                  rimColor: shaderTarget == .hologramCharacter ? holoRimColor : gunOutlineColor,
+                                  primaryColor: shaderTarget == .hologramCharacter
+                                      ? holoTintColor
+                                      : (gunRainbowEnabled ? (gunRainbowColors.first ?? gunXrayColor) : gunXrayColor),
+                                  rimColor: shaderTarget == .hologramCharacter
+                                      ? (holoRainbowRimScan ? (holoRainbowColors.first ?? holoRimColor) : holoRimColor)
+                                      : gunOutlineColor,
                                   blinkMode: blinkMode,
                                   blinkSpeed: blinkSpeed,
                                   blinkSecondaryColor: blinkSecondaryColor
@@ -3508,16 +3630,32 @@ jobs:
                           }
                       }
 
-                      HStack(spacing: 12) {
-                          ColorSwatchRow(label: "Màu nhân vật (_TintColor)", color: $holoTintColor)
-                          ColorSwatchRow(label: "Màu sáng mép (_RimColor)", color: $holoRimColor)
+                      ColorSwatchRow(label: "Màu thân nhân vật (_TintColor)", color: $holoTintColor)
+
+                      Toggle(isOn: $holoRainbowRimScan) {
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text("Dải cầu vồng viền & quét tuỳ màu")
+                                  .font(.subheadline.bold())
+                                  .foregroundColor(.white)
+                              Text("Tự trải dải nhiều màu lên _RimColor & _ScanColor (bật tia quét)")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+                      .tint(.teal)
+
+                      if holoRainbowRimScan {
+                          RainbowPaletteEditor(title: "DẢI MÀU VIỀN QUÉT NHÂN VẬT", colors: $holoRainbowColors)
+                      } else {
+                          HStack(spacing: 12) {
+                              ColorSwatchRow(label: "Màu viền mép (_RimColor)", color: $holoRimColor)
+                              ColorSwatchRow(label: "Màu tia quét (_ScanColor)", color: $holoScanColor)
+                          }
                       }
 
-                      ColorSwatchRow(label: "Màu quét (_ScanColor)", color: $holoScanColor)
-
                       sliderRow("Độ đục nhân vật (_TintColor alpha)", value: $holoTintAlpha, range: 0.10...1.00, step: 0.01)
-                      sliderRow("Độ mạnh sáng mép (_RimColor alpha)", value: $holoRimAlpha, range: 0.10...2.00, step: 0.02)
-                      sliderRow("Độ mạnh quét (_ScanColor alpha)", value: $holoScanAlpha, range: 0.00...2.00, step: 0.02)
+                      sliderRow("Độ mạnh viền mép (_RimColor alpha)", value: $holoRimAlpha, range: 0.10...2.00, step: 0.02)
+                      sliderRow("Độ mạnh viền quét (_ScanColor alpha)", value: $holoScanAlpha, range: 0.00...2.00, step: 0.02)
 
                       Divider().background(Color.white.opacity(0.1))
 
@@ -3551,14 +3689,28 @@ jobs:
                           .foregroundColor(.teal)
                       }
 
-                      HStack(spacing: 12) {
-                          ColorSwatchRow(label: "Màu súng (_XRayColor)", color: $gunXrayColor)
-                          ColorSwatchRow(label: "Màu viền súng (_OutLineColor)", color: $gunOutlineColor)
+                      Toggle(isOn: $gunRainbowEnabled) {
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text("Dải cầu vồng cho Súng (_XRayColor)")
+                                  .font(.subheadline.bold())
+                                  .foregroundColor(.white)
+                              Text("Trải dải nhiều màu qua backweapon · brmobilebumpspec · decal")
+                                  .font(.caption2)
+                                  .foregroundColor(.gray)
+                          }
+                      }
+                      .tint(.teal)
+
+                      if gunRainbowEnabled {
+                          RainbowPaletteEditor(title: "DẢI MÀU CẦU VỒNG SÚNG", colors: $gunRainbowColors)
+                      } else {
+                          ColorSwatchRow(label: "Màu súng đơn sắc (_XRayColor)", color: $gunXrayColor)
                       }
 
+                      ColorSwatchRow(label: "Màu viền súng tuỳ chỉnh (_OutLineColor)", color: $gunOutlineColor)
                       ColorSwatchRow(label: "Màu Keo (_DimColor)", color: $gunDimColor)
 
-                      sliderRow("Độ dày viền (_OutLineWidth)", value: $gunOutlineWidth, range: 0.5...12.0, step: 0.5)
+                      sliderRow("Độ dày viền súng (_OutLineWidth)", value: $gunOutlineWidth, range: 0.5...12.0, step: 0.5)
                       sliderRow("Độ đục màu súng (alpha)", value: $gunXrayAlpha, range: 0.10...1.00, step: 0.01)
 
                       Text("Ghi trực tiếp vào m_DefValue (16 byte RGBA/Vector4) qua bảng m_Container (backweapon, brmobilebumpspec, brmobilebumpspecdecal) & nén lại LZ4 giữ nguyên tổng size.")
@@ -3738,12 +3890,22 @@ jobs:
                   holoZTestAlways = sp.holoZTestAlways
                   holoScanLine = sp.holoScanLine
                   holoGlitch = sp.holoGlitch
+                  holoRainbowRimScan = sp.holoRainbowRimScan ?? false
+                  if let hexArr = sp.holoRainbowColorsHex, !hexArr.isEmpty {
+                      let parsed = hexArr.compactMap { UnityFSEngine.hexToColor($0) }
+                      if !parsed.isEmpty { holoRainbowColors = parsed }
+                  }
 
                   if let c = UnityFSEngine.hexToColor(sp.gunXrayHex) { gunXrayColor = c }
                   if let c = UnityFSEngine.hexToColor(sp.gunOutlineHex) { gunOutlineColor = c }
                   if let c = UnityFSEngine.hexToColor(sp.gunDimHex) { gunDimColor = c }
                   gunOutlineWidth = sp.gunOutlineWidth
                   gunXrayAlpha = sp.gunXrayAlpha
+                  gunRainbowEnabled = sp.gunRainbowEnabled ?? false
+                  if let hexArr = sp.gunRainbowColorsHex, !hexArr.isEmpty {
+                      let parsed = hexArr.compactMap { UnityFSEngine.hexToColor($0) }
+                      if !parsed.isEmpty { gunRainbowColors = parsed }
+                  }
 
                   blinkMode = BlinkEffectMode(rawValue: sp.blinkModeRaw) ?? .off
                   blinkSpeed = sp.blinkSpeed
@@ -3783,6 +3945,8 @@ jobs:
                           zTestAlways: holoZTestAlways,
                           scanLineEnabled: holoScanLine,
                           glitchEnabled: holoGlitch,
+                          rainbowRimScanEnabled: holoRainbowRimScan,
+                          rainbowColors: holoRainbowColors,
                           blinkMode: blinkMode,
                           blinkSpeed: blinkSpeed,
                           blinkSecondaryColor: blinkSecondaryColor
@@ -3794,6 +3958,8 @@ jobs:
                           fileName: gunShaderName,
                           xrayColor: gunXrayColor,
                           xrayAlpha: gunXrayAlpha,
+                          rainbowGunEnabled: gunRainbowEnabled,
+                          gunRainbowColors: gunRainbowColors,
                           outlineColor: gunOutlineColor,
                           outlineWidth: gunOutlineWidth,
                           dimColor: gunDimColor,
@@ -5050,11 +5216,15 @@ jobs:
                                           holoZTestAlways: holoZTestAlways,
                                           holoScanLine: holoScanLine,
                                           holoGlitch: holoGlitch,
+                                          holoRainbowRimScan: holoRainbowRimScan,
+                                          holoRainbowColorsHex: holoRainbowColors.map { UnityFSEngine.colorToHex($0) },
                                           gunXrayHex: UnityFSEngine.colorToHex(gunXrayColor),
                                           gunOutlineHex: UnityFSEngine.colorToHex(gunOutlineColor),
                                           gunDimHex: UnityFSEngine.colorToHex(gunDimColor),
                                           gunOutlineWidth: gunOutlineWidth,
                                           gunXrayAlpha: gunXrayAlpha,
+                                          gunRainbowEnabled: gunRainbowEnabled,
+                                          gunRainbowColorsHex: gunRainbowColors.map { UnityFSEngine.colorToHex($0) },
                                           blinkModeRaw: blinkMode.rawValue,
                                           blinkSpeed: blinkSpeed,
                                           blinkSecondaryHex: UnityFSEngine.colorToHex(blinkSecondaryColor)
@@ -5128,11 +5298,25 @@ jobs:
                           if importPurpose == "charShader" {
                               charShaderData = data
                               charShaderName = name
+                              shaderTarget = .hologramCharacter
                               shaderPatchResult = nil
+                              if let bundle = UnityFSEngine.parseBundle(data) {
+                                  let nodeNames = bundle.nodes.map { $0.path }.joined(separator: ", ")
+                                  charShaderBundleInfo = "Unity \(bundle.unityVersion) · rev \(bundle.unityRevision)\nFormat v\(bundle.formatVersion) · Flags 0x\(String(bundle.flags, radix: 16).uppercased()) · Blocks \(bundle.blocks.count)\nNodes: \(nodeNames) · \(data.count.formatted()) byte"
+                              } else {
+                                  charShaderBundleInfo = "Không nhận diện được UnityFS header · \(data.count.formatted()) byte. Có thể thử nạp lại bundle gốc."
+                              }
                           } else if importPurpose == "gunShader" {
                               gunShaderData = data
                               gunShaderName = name
+                              shaderTarget = .xrayWeaponOutline
                               shaderPatchResult = nil
+                              if let bundle = UnityFSEngine.parseBundle(data) {
+                                  let nodeNames = bundle.nodes.map { $0.path }.joined(separator: ", ")
+                                  gunShaderBundleInfo = "Unity \(bundle.unityVersion) · rev \(bundle.unityRevision)\nFormat v\(bundle.formatVersion) · Flags 0x\(String(bundle.flags, radix: 16).uppercased()) · Blocks \(bundle.blocks.count)\nNodes: \(nodeNames) · \(data.count.formatted()) byte"
+                              } else {
+                                  gunShaderBundleInfo = "Không nhận diện được UnityFS header · \(data.count.formatted()) byte. Có thể thử nạp lại bundle gốc."
+                              }
                           } else {
                               avatarSourceData = data
                               avatarSourceName = name
@@ -5232,8 +5416,8 @@ jobs:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.tununityfs
                   PRODUCT_NAME: TunUnityFS
-                  MARKETING_VERSION: "39.0"
-                  CURRENT_PROJECT_VERSION: "18"
+                  MARKETING_VERSION: "39.1"
+                  CURRENT_PROJECT_VERSION: "19"
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
