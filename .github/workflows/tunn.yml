@@ -2545,14 +2545,14 @@ jobs:
                                   let outR = blinkMode != .off ? max(oc.r, bc.r) * boost : oc.r
                                   let outG = blinkMode != .off ? max(oc.g, bc.g) * boost : oc.g
                                   let outB = blinkMode != .off ? max(oc.b, bc.b) * boost : oc.b
-                                  let next: (Float, Float, Float, Float) = (outR, outG, outB, prop.val.3)
+                                  let next: (Float, Float, Float, Float) = (outR, outG, outB, xrayAlpha)
                                   writeVec4(next, into: &body, at: prop.valOff)
                                   painted += 1
                                   rows.append(PatchChangeRow(
                                       offset: String(format: "0x%06X", absStart + prop.valOff),
                                       field: "[\(key).shader] _OutLineColor",
                                       beforeVal: String(format: "(%.2f,%.2f,%.2f,%.2f)", prop.val.0, prop.val.1, prop.val.2, prop.val.3),
-                                      afterVal: String(format: "RGB(%.2f,%.2f,%.2f,a=%.2f)", outR, outG, outB, prop.val.3)
+                                      afterVal: String(format: "RGBA(%.2f,%.2f,%.2f,%.2f)", outR, outG, outB, xrayAlpha)
                                   ))
                               case "_DimColor":
                                   let next: (Float, Float, Float, Float) = (dc.r, dc.g, dc.b, prop.val.3)
@@ -4186,7 +4186,7 @@ jobs:
 
               // Shader Súng & Viền States
               @State private var gunXrayColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
-              @State private var gunRainbowEnabled: Bool = true
+              @State private var gunRainbowEnabled: Bool = false
               @State private var gunRainbowColors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple]
               @State private var gunOutlineColor: Color = Color.white
               @State private var gunDimColor: Color = Color(red: 0.07, green: 0.07, blue: 0.07)
@@ -4635,10 +4635,18 @@ jobs:
                               gunDimColor = Color(red: 0.07, green: 0.07, blue: 0.07)
                               gunOutlineWidth = 4.0
                               gunXrayAlpha = 1.00
+                              gunRainbowEnabled = false
                           }
                           .font(.caption.bold())
                           .foregroundColor(.teal)
                       }
+
+                      ColorSwatchRow(label: "Màu súng (_XRayColor)", color: $gunXrayColor)
+                      ColorSwatchRow(label: "Màu viền súng (_OutLineColor)", color: $gunOutlineColor)
+                      ColorSwatchRow(label: "Màu Keo (_DimColor)", color: $gunDimColor)
+
+                      sliderRow("Độ dày viền (_OutLineWidth)", value: $gunOutlineWidth, range: 0.5...12.0, step: 0.5)
+                      sliderRow("Độ đục màu súng (alpha)", value: $gunXrayAlpha, range: 0.10...1.00, step: 0.01)
 
                       Toggle(isOn: $gunRainbowEnabled) {
                           VStack(alignment: .leading, spacing: 2) {
@@ -4654,17 +4662,9 @@ jobs:
 
                       if gunRainbowEnabled {
                           RainbowPaletteEditor(title: "DẢI MÀU CẦU VỒNG SÚNG", colors: $gunRainbowColors)
-                      } else {
-                          ColorSwatchRow(label: "Màu súng đơn sắc (_XRayColor)", color: $gunXrayColor)
                       }
 
-                      ColorSwatchRow(label: "Màu viền súng tuỳ chỉnh (_OutLineColor)", color: $gunOutlineColor)
-                      ColorSwatchRow(label: "Màu Keo (_DimColor)", color: $gunDimColor)
-
-                      sliderRow("Độ dày viền súng (_OutLineWidth)", value: $gunOutlineWidth, range: 0.5...12.0, step: 0.5)
-                      sliderRow("Độ đục màu súng (alpha)", value: $gunXrayAlpha, range: 0.10...1.00, step: 0.01)
-
-                      Text("Ghi trực tiếp vào m_DefValue (16 byte RGBA/Vector4) qua bảng m_Container (backweapon, brmobilebumpspec, brmobilebumpspecdecal) & nén lại LZ4 giữ nguyên tổng size.")
+                      Text("Ghi màu vào shader dưới dạng 4 số thực RGBA (16 byte tại valOff) · kích thước file không đổi. Đây là m_DefValue · giá trị mặc định của shader.")
                           .font(.caption2)
                           .foregroundColor(.gray)
                   }
@@ -6194,7 +6194,7 @@ jobs:
                               HStack {
                                   Text("Phiên bản")
                                   Spacer()
-                                  Text("TunUnityFS v2.10.7 (SwiftUI + SceneKit 3D)")
+                                  Text("TunUnityFS v2.10.8 (SwiftUI + SceneKit 3D)")
                                       .foregroundColor(.gray)
                                       .font(.caption)
                               }
@@ -6651,8 +6651,8 @@ jobs:
           settings:
             base:
               PRODUCT_NAME: TunUnityFS
-              MARKETING_VERSION: "2.10.2"
-              CURRENT_PROJECT_VERSION: "10"
+              MARKETING_VERSION: "2.10.8"
+              CURRENT_PROJECT_VERSION: "11"
               SWIFT_VERSION: "5.9"
               TARGETED_DEVICE_FAMILY: "1,2"
               # Always let Xcode generate the app Info.plist. Do not point
