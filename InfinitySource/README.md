@@ -8,13 +8,9 @@ Giải nén gói Full, mở `Infinity-Tools/Infinity-Builder-10.0.html` trong tr
 
 ## Máy build
 
-**Để chuyển một kho InfinitySource cũ sang macOS 26**, mở Builder đi kèm trong thư mục Infinity-Tools. Nhập thông tin kho và bấm **Build lại từ kho**. Builder cập nhật workflow chuẩn rồi tạo lượt chạy mới trên nhánh mặc định. Các lượt chạy trước vẫn dùng cấu hình của commit cũ, kể cả khi chọn Re-run jobs.
+Mặc định là **macOS 26 · Apple Silicon**. Nếu GitHub báo thiếu máy ARM, trong Builder hãy chọn **Intel** ở mục **Máy build lần này**. Dùng **Build lại từ kho** để cập nhật workflow và giữ nguyên thư mục InfinitySource do Builder quản lý. Kiểm tra tên kho, nhánh và máy được chọn rồi xác nhận. Nếu muốn thay mã nguồn đang có bằng mã trong ZIP, dùng **Bắt đầu build**.
 
-Mở lượt chạy mới **Infinity IPA → iOS · Release · macOS 26 · Apple Silicon → Verify macOS 26 and Apple Silicon**. Dòng Runner và mục Summary hiển thị phiên bản hệ điều hành thực tế cùng kiến trúc CPU. Workflow dừng trước khi tải mã nguồn nếu máy không chạy macOS 26 trên arm64.
-
-Builder và hai workflow cố định **macOS 26 · Apple Silicon** bằng lệnh `runs-on: macos-26`. Cấu hình nằm trong tệp workflow, độc lập với cài đặt trình duyệt. Khi GitHub chưa cấp máy, quy trình chờ máy macOS 26 và không tự đổi sang nhóm máy khác.
-
-Nếu kho đã có InfinitySource do Builder quản lý, chọn **Build lại từ kho** trong Builder mới để chỉ cập nhật workflow và chạy lại mã nguồn hiện có. Nếu dùng kho mới, chọn **Bắt đầu build**. Các lần chạy từ commit cũ vẫn dùng cấu hình tại commit đó.
+Hai loại máy đều chạy macOS 26. Workflow chỉ dùng máy Intel cho lần chạy được chọn. Mỗi lượt mới mặc định quay về Apple Silicon. Bản xuất iPhone luôn dùng arm64 và được kiểm tra bằng lipo. Nếu tự chạy từ Actions, vào **Run workflow** rồi đánh dấu **Dùng macOS 26 Intel**. Nút **Re-run jobs** dùng lại lựa chọn cũ.
 
 ## Nhật ký Xcode
 
@@ -69,10 +65,8 @@ Trên macOS, mở MidnightInfinity.xcodeproj và chọn scheme MidnightInfinity.
 
 ### Khi GitHub chưa cấp máy
 
-Nếu Annotations báo “The job was not acquired by Runner”, GitHub chưa giao việc cho máy macOS. Hãy chờ rồi thử lại trên macOS 26. Bản xuất cho iPhone vẫn dùng arm64. GitHub quyết định thời gian xếp hàng.
+Khi gặp “The job was not acquired by Runner”, bước Xcode chưa bắt đầu. GitHub quyết định thời gian chờ của từng nhóm máy. Có thể chuyển sang nhóm máy còn lại cho lượt tiếp theo.
 
-1. Giải nén gói Full mới. Mở Infinity-Tools/Infinity-Builder-10.0.html trong trình duyệt có hỗ trợ chạy JavaScript. Chọn đúng kho.
-2. Bấm **Build lại từ kho** để giữ nguyên InfinitySource trên nhánh mặc định. Trang kiểm tra dữ liệu do Builder quản lý. Lần đầu trang cập nhật workflow chuẩn của Builder sau khi bạn xác nhận. Trang sẽ dừng nếu gặp workflow lạ hoặc nguồn đã bị sửa thủ công. Để build mã nguồn mới trong ZIP, dùng **Bắt đầu build**.
-3. Sau khi đã nâng cấp workflow, có thể vào Actions → Infinity IPA → Run workflow, chọn nhánh và giữ trống digest để dùng bản nguồn đã lưu. Nút Re-run jobs trên lần chạy cũ vẫn dùng cấu hình của lần đó. Mỗi lượt build có thể phát sinh phí.
+Tùy chọn **Thử lại một lần nếu thiếu máy** chỉ áp dụng cho lượt vừa tạo từ Builder. Khi bật, hãy giữ trang mở. Builder kiểm tra lượt chạy đã kết thúc, không có máy hoặc bước nào chạy và đã chờ ít nhất 12 phút. Trang yêu cầu GitHub chạy lại một lần với cùng mã nguồn, cùng máy đã chọn. Chế độ xem lịch sử chỉ đọc. Nếu đóng trang, GitHub tiếp tục lượt đã nhận nhưng trang sẽ không tự yêu cầu thử lại. Dừng theo dõi không hủy lượt trên GitHub.
 
-Nếu trình duyệt không mở HTML, tệp Infinity-Tools/infinity-ipa.yml trong gói Full là bản workflow riêng cho kho có InfinitySource và .infinity-build/source-tree.txt của Builder. So sánh với .github/workflows/infinity-ipa.yml trước khi cập nhật. Nếu giải nén dự án thẳng vào gốc kho, dùng Build Infinity 10.0 có sẵn ở .github/workflows/build-infinity-100.yml.
+Tệp Infinity-Tools/infinity-ipa.yml dành cho kho có InfinitySource. Workflow ở .github/workflows/build-infinity-100.yml dành cho dự án Xcode ở thư mục gốc.
