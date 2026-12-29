@@ -4,8 +4,28 @@ import CryptoKit
 enum AvatarPreset: Int, CaseIterable, Identifiable {
     // Use a new persisted identifier so that a removed preset never becomes R8.
     case diTat = 1, aimDrag = 2, aimR8 = 11, headGroup = 12, chestPose = 13, aimHead = 14
+    case neckOne = 15, abdomen = 16, neckTwo = 17
     var id: Int { rawValue }
     var isSlot: Bool { self == .aimR8 }
+    // XYZ, quaternion XYZW, XYZ. nil preserves the same component from
+    // the current file, independently for each rig, even on profile import.
+    var attachmentTemplate: [Float?]? {
+        switch self {
+        case .neckOne:
+            return [-0.14370476, -0.0102021145, -6.0074164e-8,
+                    6.180791e-14, 3.9917686e-7, -0.14392011, 0.98958933,
+                    1.5555551, 1.5555551, 1.5555551]
+        case .abdomen:
+            return [-0.0446, -0.0039, -5.96e-9,
+                    nil, 3.0412555, nil, nil,
+                    1.5555556, 1.5555556, 1.5555556]
+        case .neckTwo:
+            return [-0.305083, 0.024639, -0.000002,
+                    0, 2.686321, -0.000008, -0.000013,
+                    1.555556, 1.555556, 1.555556]
+        default: return nil
+        }
+    }
     var title: String {
         switch self {
         case .diTat: return "1 · AIM Dị Tật"
@@ -14,6 +34,9 @@ enum AvatarPreset: Int, CaseIterable, Identifiable {
         case .headGroup: return "Đầu và cổ"
         case .chestPose: return "Gắn đầu vào thân"
         case .aimHead: return "4 · AIMHEAD"
+        case .neckOne: return "5 · AIM Neck 1"
+        case .abdomen: return "6 · AIM Bụng"
+        case .neckTwo: return "7 · AIM Neck 2"
         }
     }
 }
@@ -58,7 +81,14 @@ struct CustomAvatarProfile: Identifiable, Codable {
     var r8Edits: [Int:Float]? = nil
     // Missing in build 112 share codes, which only resized the existing head.
     var headAttachment: Bool? = nil
-    var usesHeadAttachment: Bool { preset == .aimHead && headAttachment == true }
+    var usesHeadAttachment: Bool {
+        preset.attachmentTemplate != nil || (preset == .aimHead && headAttachment == true)
+    }
+    func attachmentValues(_ sex: Int, original: [Float]) -> [Float] {
+        guard let values = preset.attachmentTemplate else { return headValues(sex) }
+        guard original.count == values.count else { return [] }
+        return values.indices.map { i in r8Edits?[i] ?? values[i] ?? original[i] }
+    }
     var headRows: [[Float]]? = nil
     var headTemplate: [[Float]] { headRows ?? AvatarNumbers.aimHead }
     func headValues(_ sex:Int) -> [Float] {
@@ -237,9 +267,10 @@ enum AvatarNumbers {
         [-0.305083, -0.003953743, -0.000002, 0, 2.686321, -0.000008, -0.000013, 1.5, 1.5, 1.5]
     ]
     static func validHeadRows(_ rows: [[Float]]) -> Bool {
-        rows.count == 2 && rows.allSatisfy { row in
-            valid(row,count:10) && row[3...6].contains(where: { $0 != 0 }) && row[7...9].allSatisfy({ (0.1...10).contains($0) })
-        }
+        rows.count == 2 && rows.allSatisfy(validHeadRow)
+    }
+    static func validHeadRow(_ row: [Float]) -> Bool {
+        valid(row,count:10) && row[3...6].contains(where: { $0 != 0 }) && row[7...9].allSatisfy({ (0.1...10).contains($0) })
     }
     struct Slot {
         let title: String

@@ -6,16 +6,16 @@ struct AvatarWriter {
     let session: FormaSession
     let draft: CustomAvatarProfile
 
-    private func verifyAttachment(_ data: Data) throws -> AvatarNumbers.Pair {
+    private func verifyAttachment(_ data: Data, original: AvatarNumbers.Pair) throws -> AvatarNumbers.Pair {
         let pair = try AvatarNumbers.resolveR8(data)
         for (sex,item) in pair.both.enumerated() {
-            let expected = draft.headValues(sex)
+            let expected = draft.attachmentValues(sex,original:original.both[sex].values)
             guard item.bone.name == "bone_Head", item.bone.parent == 0xa41ff7b2,
                   item.values.count == 10, expected.count == 10 else {
-                throw AvatarNumbers.Issue("AIMHEAD · Sai liên kết điểm gắn của " + item.title)
+                throw AvatarNumbers.Issue(draft.preset.title + " · Sai liên kết điểm gắn của " + item.title)
             }
             for i in 0..<10 where item.values[i].bitPattern != expected[i].bitPattern {
-                throw AvatarNumbers.Issue("AIMHEAD · " + item.title + " · " + BodyLayout.titles[i] + " khác mẫu. Hãy thử xuất bản Xương.")
+                throw AvatarNumbers.Issue(draft.preset.title + " · " + item.title + " · " + BodyLayout.titles[i] + " khác mẫu. Hãy thử xuất bản Xương.")
             }
         }
         return pair
@@ -32,13 +32,16 @@ struct AvatarWriter {
         guard bytes.count == source.count else { throw AvatarNumbers.Issue("Sai dung lượng khi đổi liên kết.") }
         let pair = try AvatarNumbers.resolveR8(bytes)
         for (sex,item) in pair.both.enumerated() {
-            let target = draft.headValues(sex)
-            for i in 0..<10 {
+            let target = draft.attachmentValues(sex,original:original.both[sex].values)
+            guard AvatarNumbers.validHeadRow(target) else {
+                throw AvatarNumbers.Issue("Kiểm tra lại vị trí, xoay và tỉ lệ của " + item.title)
+            }
+            for i in 0..<10 where target[i].bitPattern != item.values[i].bitPattern {
                 UnityFSEngine.writeFloat32(target[i],into:&bytes,at:item.bone.offset+4*i)
             }
         }
         // Preserve the exact serialized XYZW, including a non-unit quaternion.
-        let verified = try verifyAttachment(bytes)
+        let verified = try verifyAttachment(bytes,original:original)
         var changes = [PatchChangeRow]()
         for (before,after) in zip(original.both,verified.both) {
             let prefix = after.title + " · "
@@ -49,8 +52,11 @@ struct AvatarWriter {
                     beforeVal:String(before.values[i]),afterVal:String(after.values[i])))
             }
         }
-        return try AvatarNumbers.makeResult(bytes,name:name,original:source,
-            summary:"AIMHEAD · Đã kiểm tra 20 Float32 của Nam và Nữ\nbone_Head · Cha bone_Spine1 · Điểm gắn tay trái",changes:changes)
+        let count = draft.preset.attachmentTemplate.map { values in
+            values.indices.filter { values[$0] != nil || draft.r8Edits?[$0] != nil }.count
+        } ?? 10
+        let summary = draft.preset.title + " · " + String(count) + " thông số mỗi bên · Đã kiểm tra 20 Float32\nbone_Head · Cha bone_Spine1 · Điểm gắn tay trái"
+        return try AvatarNumbers.makeResult(bytes,name:name,original:source,summary:summary,changes:changes)
     }
 
     func makePatch() throws -> PatchResult {
@@ -66,6 +72,8 @@ struct AvatarWriter {
         case .aimDrag:
             let drag = try session.dragPatch(base,name:name,values:draft.sharedDrag,action:"dragLocal")
             return try session.alignHead(drag,key:3941857333)
+        case .neckOne, .abdomen, .neckTwo:
+            return try attachmentPatch(base,name:name)
         case .aimHead:
             if draft.usesHeadAttachment { return try attachmentPatch(base,name:name) }
             guard let source = session.source, let layout = BodyLayout.match(base) else {
@@ -117,7 +125,9 @@ struct AvatarWriter {
         let logical = patch.outputData
         let translated = bakeToMesh ? try session.surfaceOutput(logical) : nil
         let bytes = translated?.bytes ?? logical
-        if draft.usesHeadAttachment && bytes != logical { _ = try verifyAttachment(bytes) }
+        if draft.usesHeadAttachment && bytes != logical {
+            _ = try verifyAttachment(bytes,original:AvatarNumbers.resolveR8(source))
+        }
         let baked = logical != bytes
         let count = zip(bytes,source).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
         var report = count == 0 ? "Bản sao giống tệp đã nạp." : "Đã kiểm tra \(count) byte khác bản nạp."

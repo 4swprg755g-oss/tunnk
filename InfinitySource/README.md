@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 113
+# Infinity 10.0 · Bản dựng 114
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -22,11 +22,27 @@ Tối đa 12 tệp mỗi lượt, 32 MiB mỗi tệp. ZIP tối đa 16 MiB, 12 M
 
 **Thư viện và bản gốc → Nạp lại bản gốc** mở một trong hai mẫu tích hợp đã khóa, 46.192 hoặc 46.096 byte. Bản nhập từ ngoài được lưu riêng theo tùy chọn. Khôi phục bản nhập trả lại nội dung tại thời điểm chọn tệp, kể cả khi tệp đã qua chỉnh sửa từ trước.
 
+## Ba mẫu điểm gắn mới
+
+Mở **Avatar → Chọn mẫu**. Các mẫu 5, 6 và 7 dùng cột B của ba ảnh theo đúng thứ tự. Ứng dụng áp dụng số đã cho cho cả Nam và Nữ, tìm điểm gắn tay trái trên từng bộ khung bằng mã xương, đổi tên thành `bone_Head` và nối với `bone_Spine1`. Mã xương phân biệt điểm gắn này với xương đầu gốc.
+
+| Mẫu | Vị trí XYZ | Xoay XYZW | Tỉ lệ mỗi trục |
+| --- | --- | --- | --- |
+| 5 · AIM Neck 1 | −0.14370476, −0.0102021145, −6.0074164e−8 | 6.180791e−14, 3.9917686e−7, −0.14392011, 0.98958933 | 1.5555551 |
+| 6 · AIM Bụng | −0.0446, −0.0039, −5.96e−9 | X theo tệp, Y bằng 3.0412555, Z và W theo tệp | 1.5555556 |
+| 7 · AIM Neck 2 | −0.305083, 0.024639, −0.000002 | 0, 2.686321, −0.000008, −0.000013 | 1.555556 |
+
+**AIM Bụng** đặt 7 số. Ba trường xoay ghi **Theo tệp** lấy dữ liệu riêng từ từng bộ khung đang mở. Nếu tự chỉnh, dùng **Lấy lại** để trả từng trục về số trong tệp. Sau khi lưu và nạp lại mẫu, các trục chưa chỉnh vẫn lấy theo tệp hiện tại.
+
+Dùng **Chỉnh thông số điểm gắn** để nhập số chính xác và **Đối chiếu Nam và Nữ** để xem 10 giá trị trước khi xuất. Chọn **Đặt lại mẫu** để hủy chỉnh sửa điểm gắn. Khi xuất dạng **Xương**, tệp có thể được nạp lại để kiểm tra. Nếu một số đã trùng với mẫu, số lượng thay đổi thực tế sẽ ít hơn. Mỗi lần xuất đều kiểm tra cả 10 trường của từng bộ khung.
+
+Các tên AIM phân biệt mẫu trong ứng dụng. Dữ liệu điểm gắn không xác nhận vị trí tính sát thương trong trò chơi. Mã chia sẻ của ba mẫu cần bản 114 trở lên. Bản này giữ cách phát nhạc và công tắc tự phát của bản 113.
+
 ## AIMHEAD và xuất tệp
 
 Chọn **Avatar → Chọn mẫu → 4 · AIMHEAD → Điểm gắn · 10 số**. Mẫu tích hợp lấy cột B trong Infinity-Bones.csv. Ở mỗi bộ khung, app tìm điểm gắn tay trái bằng mã xương, đổi tên từ `bone_Left_Weapon` thành `bone_Head` và chuyển xương cha từ `bone_LeftHand` sang `bone_Spine1`. App tìm lại vị trí ghi sau khi đổi tên và đọc lại cả 10 giá trị Float32. Tên xương có thể trùng nên luôn đối chiếu theo mã.
 
-**Chỉnh 10 Float32 của điểm gắn** gồm ba trục vị trí, bốn thành phần xoay quaternion theo thứ tự XYZW và ba trục tỉ lệ. Chạm vào số để nhập chính xác. Mỗi trục bạn chỉnh được áp dụng đồng thời cho cả hai bộ khung. Các trục còn lại giữ số riêng. Tỉ lệ mặc định của Nam là 1,5555551 trên cả ba trục. Nữ dùng 1,5 theo tệp CSV đã cung cấp. Nút **Đặt lại mẫu** khôi phục các giá trị đã nạp.
+**Chỉnh thông số điểm gắn** gồm ba trục vị trí, bốn thành phần xoay quaternion theo thứ tự XYZW và ba trục tỉ lệ. Chạm vào số để nhập chính xác. Mỗi trục bạn chỉnh được áp dụng đồng thời cho cả hai bộ khung. Các trục còn lại giữ số riêng. Tỉ lệ mặc định của Nam là 1,5555551 trên cả ba trục. Nữ dùng 1,5 theo tệp CSV đã cung cấp. Nút **Đặt lại mẫu** khôi phục các giá trị đã nạp.
 
 **Chỉ tỉ lệ đầu** giữ cách xử lý của bản 112. Mã chia sẻ cũ sẽ mở ở chế độ này. Để dùng chế độ mới, chọn **Điểm gắn · 10 số** rồi lưu thành mẫu mới. Khi cần di chuyển hoặc đổi kích thước xương đầu gốc, dùng **Đầu và cổ** hoặc **Kích thước đầu**. Mô hình minh họa tư thế, không xác nhận cách trò chơi xử lý ngắm bắn hoặc sát thương.
 
@@ -36,7 +52,7 @@ Chọn **Avatar → Chọn mẫu → 4 · AIMHEAD → Điểm gắn · 10 số**
 
 ## Phát nhạc
 
-Lần đầu vào bản 113, app bật tự phát và chọn **NTP VINAHOUSE · ntpzum**. Nếu âm lượng trong ứng dụng từng bằng 0, app đặt lại 28% một lần. Những lần sau app nhớ công tắc **Cài đặt → Nhạc khi mở ứng dụng**, âm lượng và bài được chọn thủ công. Chuyển bài tự động không đổi bài mở đầu.
+Lần đầu mở app từ bản 113 trở đi, app bật tự phát và chọn **NTP VINAHOUSE · ntpzum**. Nếu âm lượng trong ứng dụng từng bằng 0, app đặt lại 28% một lần. Những lần sau app nhớ công tắc **Cài đặt → Nhạc khi mở ứng dụng**, âm lượng và bài được chọn thủ công. Chuyển bài tự động không đổi bài mở đầu.
 
 Khi tự phát đang bật, nhạc phát khi mở ứng dụng và tiếp tục khi trở lại từ nền. Nút tạm dừng có hiệu lực trong lần sử dụng hiện tại. Tắt công tắc để giữ im lặng lần sau. Nhạc dừng khi app xuống nền. Nếu trình phát khởi động nhưng thời gian bài hát đứng yên, ứng dụng thử lại tối đa ba lần. Các lần thử bị hủy khi tạm dừng hoặc tắt nhạc.
 

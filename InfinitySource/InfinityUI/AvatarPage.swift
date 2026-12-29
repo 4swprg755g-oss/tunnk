@@ -19,6 +19,8 @@ extension CustomAvatarProfile {
         case .aimDrag: pos = AvatarNumbers.drag
         case .aimR8: pos = AvatarNumbers.r8
         case .aimHead: pos = AvatarNumbers.aimHead[0]
+        case .neckOne, .abdomen, .neckTwo:
+            pos = new.attachmentTemplate?.prefix(3).map { $0 ?? 0 } ?? [0,0,0]
         }
         posX = pos[0]; posY = pos[1]; posZ = pos[2]
         editedPositionAxes = nil
@@ -55,6 +57,9 @@ extension CustomAvatarProfile {
     var activeTransform: [Float] {
         switch preset {
         case .aimHead: return headValues(0)
+        case .neckOne, .abdomen, .neckTwo:
+            // Only used to stage edits. UI and export resolve missing values from their own rig.
+            return attachmentValues(0,original:AvatarNumbers.r8)
         case .aimR8:
             var values = linkR8 == true ? AvatarNumbers.r8Linked : AvatarNumbers.r8
             for (i,v) in r8Edits ?? [:] where values.indices.contains(i) { values[i] = v }
@@ -95,7 +100,7 @@ extension CustomAvatarProfile {
         switch preset {
         case .aimDrag:
             sharedDrag = [t[0],t[1],t[2],t[7]]
-        case .aimR8, .aimHead:
+        case .aimR8, .aimHead, .neckOne, .abdomen, .neckTwo:
             var values = r8Edits ?? [:]
             values[index] = value
             r8Edits = values
@@ -117,7 +122,7 @@ extension CustomAvatarProfile {
         let transferringSlot = (preset == .aimDrag || preset == .aimR8) && (next == .aimDrag || next == .aimR8)
         let axes = keepPosition && transferringSlot ? (editedPositionAxes ?? []) : []
         if next == .aimR8 { useR8Reference() } else { choose(next) }
-        if next == .aimHead {
+        if next == .aimHead || next.attachmentTemplate != nil {
             // Previous size overrides must not silently mask the chosen preset.
             for key in ["head","wide","depth"] { dimensions?.removeValue(forKey:key) }
         }
@@ -159,13 +164,14 @@ extension CustomAvatarProfile {
         if headAttachment == true && preset != .aimHead { return false }
         if let rows = headRows, preset != .aimHead || !AvatarNumbers.validHeadRows(rows) { return false }
         if preset == .aimHead && !AvatarNumbers.validHeadRows([headValues(0),headValues(1)]) { return false }
+        if preset.attachmentTemplate != nil && !AvatarNumbers.validHeadRow(activeTransform) { return false }
         let bounds: [String:Float] = ["drop":80,"front":45,"shift":55,"pitch":85]
         for (key,v) in headPose ?? [:] {
             guard let maxValue = bounds[key], v.isFinite, abs(v) <= maxValue else { return false }
         }
         if preset == .headGroup && (0...2).contains(where: { abs(activeTransform[$0]) > Self.groupLimits[$0] }) { return false }
         if let edits = r8Edits {
-            guard (preset.isSlot || preset == .aimHead), edits.count <= 10,
+            guard (preset.isSlot || preset == .aimHead || usesHeadAttachment), edits.count <= 10,
                   edits.allSatisfy({ (0..<10).contains($0.key) && $0.value.isFinite && abs($0.value) <= 10 && ($0.key < 7 || $0.value != 0) }),
                   !(3...6).allSatisfy({ edits[$0] == 0 }) else { return false }
         }
@@ -538,7 +544,7 @@ private struct SharedPresetEditor: View {
     private var group: Bool { draft.preset == .headGroup }
     private var chooser: some View {
         Menu {
-            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .chestPose]) { item in
+            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .neckTwo, .chestPose]) { item in
                 Button {
                     if item != draft.preset { draft.selectPreset(item,keepPosition:keepPosition) }
                 } label: {
@@ -614,6 +620,9 @@ private struct SharedPresetEditor: View {
 
     private func binding(_ index:Int) -> Binding<Float> {
         Binding(get: {
+            if draft.usesHeadAttachment, let current = pair {
+                return draft.attachmentValues(0,original:current.male.values)[index]
+            }
             if r8 {
                 return draft.r8Edits?[index] ?? pair?.male.values[index] ?? AvatarNumbers.r8[index]
             }
@@ -638,7 +647,7 @@ private struct SharedPresetEditor: View {
             Image(systemName:available ? "link" : "exclamationmark.triangle")
             Text(available ? "Đồng bộ Nam và Nữ" : "Chưa đủ hai điểm gắn").font(.subheadline.bold())
             Spacer(minLength:2)
-            Button(aimHead ? "Đặt lại mẫu" : ((r8 || group) ? "Theo tệp" : "Mặc định")) {
+            Button((aimHead || draft.usesHeadAttachment) ? "Đặt lại mẫu" : ((r8 || group) ? "Theo tệp" : "Mặc định")) {
                 let current = draft.preset
                 let pose = draft.headPose
                 let imported = draft.headRows
@@ -653,6 +662,60 @@ private struct SharedPresetEditor: View {
             }.font(.caption.bold()).padding(.vertical,7)
         }.foregroundColor(available ? Color.accentColor : Color.orange)
     }
+    @ViewBuilder private var attachmentPanel: some View {
+        Text("bone_Left_Weapon → bone_Head").font(.footnote.monospaced()).textSelection(.enabled)
+        Text("Cha mới · bone_Spine1").font(.footnote.monospaced()).foregroundColor(Color.accentColor)
+        if let pair {
+            let male = draft.attachmentValues(0,original:pair.male.values)
+            let female = draft.attachmentValues(1,original:pair.female.values)
+            let saved = draft.preset.attachmentTemplate
+            if draft.preset == .abdomen {
+                Text("Mẫu đặt 7 số. Xoay X, Z và W theo tệp riêng của từng nhân vật, trừ khi bạn tự chỉnh.").hint()
+            } else {
+                Text("Mẫu đặt 10 số cho mỗi nhân vật. Xương đầu gốc có mã riêng.").hint()
+            }
+            DisclosureGroup("Chỉnh thông số điểm gắn") {
+                VStack(alignment:.leading,spacing:10) {
+                    Text("Ô nhập hiển thị giá trị Nam. Chạm vào số để chỉnh cùng trục cho cả Nam và Nữ. Xoay XYZW là quaternion.").hint()
+                    ForEach(0..<10,id:\.self) { i in
+                        attachmentField(i,fromFile:saved != nil && saved?[i] == nil)
+                    }
+                }.padding(.top,6)
+            }.font(.subheadline)
+            DisclosureGroup("Đối chiếu Nam và Nữ") {
+                Grid(alignment:.trailing,horizontalSpacing:6,verticalSpacing:9) {
+                    GridRow {
+                        Text("Trường").gridColumnAlignment(.leading)
+                        Text("Nam")
+                        Text("Nữ")
+                    }.foregroundColor(.secondary)
+                    ForEach(0..<10,id:\.self) { i in
+                        GridRow {
+                            Text(BodyLayout.titles[i])
+                            Text(String(male[i]))
+                            Text(String(female[i]))
+                        }
+                    }
+                }
+                .font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.65)
+                .textSelection(.enabled).padding(.top,8)
+            }.font(.footnote)
+        } else {
+            Text("Thiếu điểm gắn tay trái. Chọn tệp có đủ bộ khung Nam và Nữ.").foregroundColor(.orange).font(.footnote)
+        }
+    }
+
+    @ViewBuilder private func attachmentField(_ i: Int, fromFile: Bool) -> some View {
+        let edited = draft.r8Edits?[i] != nil
+        field(i,BodyLayout.titles[i] + (fromFile && !edited ? " · Theo tệp" : ""))
+        if edited && fromFile {
+            Button("Lấy lại " + BodyLayout.titles[i] + " từ tệp") {
+                draft.r8Edits?.removeValue(forKey:i)
+                if draft.r8Edits?.isEmpty == true { draft.r8Edits = nil }
+            }.buttonStyle(.borderless).font(.footnote)
+        }
+    }
+
     @ViewBuilder private var aimHeadPanel: some View {
         Label(draft.headRows == nil ? "AIMHEAD · Mẫu tích hợp" : "AIMHEAD · Mẫu từ CSV",systemImage:"person.2.fill")
             .font(.subheadline.bold())
@@ -661,30 +724,7 @@ private struct SharedPresetEditor: View {
             Text("Chỉ tỉ lệ đầu").tag(false)
         }.pickerStyle(.segmented)
         if draft.usesHeadAttachment {
-            Text("bone_Left_Weapon → bone_Head").font(.footnote.monospaced()).textSelection(.enabled)
-            Text("Cha mới · bone_Spine1").font(.footnote.monospaced()).foregroundColor(Color.accentColor)
-            Text("Mỗi nhân vật dùng 10 số cột B. Chỉnh một trục để dùng chung trục đó cho cả hai. Xương đầu gốc có mã riêng.").hint()
-            if available {
-                DisclosureGroup("Chỉnh 10 Float32 của điểm gắn") {
-                    VStack(alignment:.leading,spacing:10) {
-                        Text("Các ô hiển thị số của Nam. Chạm vào số để nhập chính xác. Xoay XYZW là quaternion.").hint()
-                        ForEach(0..<10,id:\.self) { i in field(i,BodyLayout.titles[i]) }
-                    }
-                }.font(.subheadline)
-                DisclosureGroup("Đối chiếu Nam và Nữ") {
-                    HStack { Text("Trường"); Spacer(); Text("Nam"); Spacer(); Text("Nữ") }
-                    ForEach(0..<10,id:\.self) { i in
-                        HStack {
-                            Text(BodyLayout.titles[i])
-                            Spacer()
-                            Text(String(draft.headValues(0)[i]))
-                            Text(String(draft.headValues(1)[i]))
-                        }.font(.caption.monospacedDigit()).minimumScaleFactor(0.65)
-                    }
-                }.font(.footnote)
-            } else {
-                Text("Thiếu điểm gắn tay trái ở một trong hai bộ khung. Hãy chọn tệp khác hoặc dùng Chỉ tỉ lệ đầu.").foregroundColor(.orange).font(.footnote)
-            }
+            attachmentPanel
         } else {
             Text("Chế độ bản 112 dùng ba tỉ lệ trên xương đầu gốc. Đổi vị trí trong Đầu và cổ.").hint()
             Text("Dài × rộng × sâu").smallTitle()
@@ -698,6 +738,8 @@ private struct SharedPresetEditor: View {
     @ViewBuilder private var descriptionPanel: some View {
         if aimHead {
             aimHeadPanel
+        } else if draft.preset.attachmentTemplate != nil {
+            attachmentPanel
         } else if r8 {
             if let found = pair {
                 HStack {
@@ -763,7 +805,7 @@ private struct SharedPresetEditor: View {
             descriptionPanel
             Divider()
             poseFields
-            if !group && !magic && !aimHead && available {
+            if !group && !magic && !aimHead && !draft.usesHeadAttachment && available {
                 Divider()
                 Text(swap ? "VỊ TRÍ CỤC BỘ CỦA ĐẦU" : "VỊ TRÍ ĐIỂM GẮN").smallTitle()
                 field(0,"Vị trí X · Lên / xuống")
