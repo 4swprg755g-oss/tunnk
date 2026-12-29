@@ -22,11 +22,12 @@ targets:
     - sdk: SwiftUI.framework
     settings:
       base:
+        IPHONEOS_DEPLOYMENT_TARGET: '16.0'
         PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.midnight.infinity
         PRODUCT_NAME: MidnightInfinity
         PRODUCT_MODULE_NAME: MidnightInfinity
         MARKETING_VERSION: '10.0'
-        CURRENT_PROJECT_VERSION: '110'
+        CURRENT_PROJECT_VERSION: '113'
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_VERSION: '5.0'
         INFOPLIST_FILE: Info.plist

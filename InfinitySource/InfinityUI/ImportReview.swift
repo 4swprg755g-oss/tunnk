@@ -6,11 +6,16 @@ struct ImportReview: View {
     let compare:Bool
     let hasEdits:Bool
     let activeDigest:String?
-    let choose:(ImportCandidate,Bool,Bool)->Void
+    let cancel:()->Void
+    let choose:(ImportCandidate,Bool,Bool,[[Float]]?)->Void
+    @State private var includeCSV = false
+    private var companion: ImportCandidate? {
+        let reports = batch.items.filter { $0.headRows != nil }
+        return reports.count == 1 ? reports.first : nil
+    }
     @State private var selection:UUID?
     @State private var keep = false
     @AppStorage("Infinity.saveIncoming") private var preserve = true
-    @Environment(\.dismiss) private var dismiss
 
     private var eligible:[ImportCandidate] { batch.items.filter { !compare || (!$0.isModel && $0.headRows == nil) } }
     private var current: ImportCandidate? {
@@ -19,7 +24,7 @@ struct ImportReview: View {
         return choices.first { $0.id == id } ?? choices.first
     }
     private func candidate(_ item: ImportCandidate) -> some View {
-        Button { selection = item.id; keep = false } label: {
+        Button { selection = item.id; keep = false; includeCSV = false } label: {
             HStack(spacing:12) {
                 Image(systemName:item.isModel ? "cube" : "doc.fill").foregroundColor(.accentColor)
                 VStack(alignment:.leading,spacing:5) {
@@ -58,9 +63,16 @@ struct ImportReview: View {
         } else if !compare {
             Section {
                 Toggle("Lưu bản nhập vào Thư viện",isOn:$preserve)
-                if hasEdits && !item.isModel { Toggle("Giữ chỉnh sửa hiện tại",isOn:$keep) }
+                if hasEdits && !item.isModel {
+                    Toggle("Giữ chỉnh sửa hiện tại",isOn:$keep).disabled(includeCSV)
+                }
+                if !item.isModel, let csv = companion {
+                    Toggle("Áp dụng kèm AIMHEAD",isOn:$includeCSV)
+                        .onChange(of:includeCSV) { if $0 { keep = false } }
+                    Text(csv.name + " · " + csv.detail).font(.footnote).foregroundColor(.secondary)
+                }
             } footer: {
-                Text(hasEdits && !keep ? "Mở mẫu sẽ thay các chỉnh sửa chưa lưu. Hủy để quay lại phiên hiện tại." : "Tệp đã chọn và bản gốc tích hợp được giữ nguyên. Chỉ mẫu bạn mở mới được lưu.")
+                Text(item.isModel ? "Áp dụng cấu hình 3D vào Cơ thể, giữ mẫu Avatar đang chỉnh." : hasEdits && !keep ? "Mở mẫu sẽ thay các chỉnh sửa chưa lưu. Hủy để quay lại phiên hiện tại." : "Tệp đã chọn và bản gốc tích hợp được giữ nguyên. Chỉ mẫu bạn mở mới được lưu.")
             }
         }
     }
@@ -74,7 +86,11 @@ struct ImportReview: View {
     }
     @ViewBuilder private var confirmButton: some View {
         if let item = current {
-            Button { choose(item,keep && !item.isModel && item.headRows == nil,preserve && !compare && item.headRows == nil) } label: {
+            Button {
+                let extra = includeCSV && !compare && !item.isModel && item.headRows == nil ? companion?.headRows : nil
+                choose(item,keep && extra == nil && !item.isModel && item.headRows == nil,
+                       preserve && !compare && item.headRows == nil,extra)
+            } label: {
                 Text(compare ? "So sánh" : item.headRows != nil ? "Dùng mẫu AIMHEAD" : item.isModel ? "Áp dụng mẫu 3D" : "Nạp tệp đã chọn")
             }.buttonStyle(AccentButton()).padding(16).background(.regularMaterial)
         }
@@ -88,7 +104,7 @@ struct ImportReview: View {
             }
             .navigationTitle(compare ? "So sánh tệp" : "Kiểm tra tệp")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Hủy") { dismiss() } } }
+            .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Hủy",action:cancel) } }
             .safeAreaInset(edge:.bottom) {
                 confirmButton
             }

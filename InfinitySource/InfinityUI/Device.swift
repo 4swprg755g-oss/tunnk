@@ -135,6 +135,12 @@ struct PreferencesPage: View {
     @State private var locations = false
     @State private var confirm = false
     @State private var reveal = false
+    private var buildLabel: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "10.0"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "Infinity · " + version + " · Bản dựng " + build
+    }
     private var vendor: String? { UIDevice.current.identifierForVendor?.uuidString }
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -143,7 +149,7 @@ struct PreferencesPage: View {
                 MusicCard()
                 VideoSettings()
                 Group {
-                    DetailLink(symbol:"doc.badge.plus",title:"Nạp tệp vào Cơ thể",detail:"iPhone · iCloud Drive · assetindexer, GLB, ZIP",action:importFile).surface()
+                    DetailLink(symbol:"doc.badge.plus",title:"Nạp tệp vào Cơ thể",detail:"iPhone · iCloud Drive · assetindexer, CSV, GLB, ZIP",action:importFile).surface()
                     weatherCard
                     performance
                     NetworkCard()
@@ -155,7 +161,7 @@ struct PreferencesPage: View {
                 }
                 DetailLink(symbol:"link", title:"Kết nối bằng mã", detail:"Gửi và nhận cấu hình Avatar",action:connect).surface()
                 dataCard
-                Text("Công Cụ Phân Tích Fload Infinity · 10.0").hint().frame(maxWidth:.infinity)
+                Text(buildLabel).hint().frame(maxWidth:.infinity)
             }.padding(17)
         }.onAppear { store.refreshFiles() }
         .confirmationDialog("Xóa các bản sao trong app?", isPresented:$confirm, titleVisibility:.visible) {

@@ -1,0 +1,10 @@
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.ipa
+*.xcarchive
+*.xcresult
+ModelSource/node_modules/
+ModelSource/FormaCore.js

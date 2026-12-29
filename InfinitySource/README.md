@@ -1,74 +1,49 @@
-# Infinity 10.0 · bản dựng 110
+# Infinity 10.0 · Bản dựng 113
 
-Cần iOS 16 trở lên. Mã gói là `com.tuan2319v.midnight.infinity`. Màn hình chính, Avatar, Cơ thể và Cài đặt đều dùng Infinity. Thư mục `Host/` giữ mã cũ để lưu trữ, nằm ngoài target Xcode và XcodeGen. Bất kể tùy chọn trong các bản trước, ứng dụng không còn tab, công tắc hay lối tắt sang 3105.
+Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
-## Tự build từ mã nguồn
+## Tự build
 
-Nếu GitHub báo “The job was not acquired by Runner” trên Apple Silicon, chọn **Actions → Infinity 10.0 Intel → Run workflow**. Lượt mới dùng `macos-26-intel` ngay và tạo ứng dụng cho iPhone arm64. GitHub quyết định máy nào đang trống.
+**Trên Mac**, giải nén rồi mở `MidnightInfinity.xcodeproj`. Để cài lên máy thật qua Xcode, chọn nhóm ký và mã gói phù hợp. Để đóng gói IPA chưa ký, chạy `bash build-ios.sh` trong thư mục vừa giải nén. Script in ra thư mục kết quả riêng trong `build/`. Đã có sẵn dự án Xcode và tài nguyên. Chỉ dùng `project.yml` nếu bạn muốn tạo lại dự án bằng XcodeGen.
 
-1. Giải nén ZIP. Đưa các tệp vào thư mục gốc của kho riêng, bao gồm cả thư mục ẩn `.github`. Kiểm tra có `MidnightInfinity.xcodeproj/project.pbxproj` và `.github/workflows/infinity-ipa.yml` trên nhánh mặc định. Có thể dùng Xcode trực tiếp với scheme **MidnightInfinity** trên Mac.
-2. Nếu kho đã có dự án trong `InfinitySource/` và bạn chỉ muốn sửa lỗi chọn máy, chỉ cần cập nhật hai tệp trong `.github/workflows/`. Nếu cả hai nơi có dự án thì thao tác thủ công ưu tiên dự án ở gốc.
-3. Chọn **Run workflow** để tạo lượt mới trên nhánh đã cập nhật. Chạy lại một lượt cũ vẫn dùng phiên bản workflow cũ. Hai workflow trong gói đều chạy thủ công.
-4. Khi thành công, tải **Artifacts → Infinity-IPA**, giải nén để lấy `Infinity.ipa`. Đây là IPA chưa ký. Khi Xcode báo lỗi, xem Summary và **Infinity-build-log**. Nếu máy chưa được cấp thì chưa có nhật ký Xcode.
+**Trên GitHub**, đặt toàn bộ nội dung ZIP ở gốc kho riêng, bao gồm thư mục ẩn `.github`. Kiểm tra có `InfinityUI/AvatarWriter.swift` và `MidnightInfinity.xcodeproj/project.pbxproj` tại đúng vị trí. Chỉ thay YAML sẽ không cập nhật ứng dụng. Dùng **Actions → Infinity IPA → Run workflow** trên commit vừa tải lên. Lượt chạy mặc định dùng macOS 26 Apple Silicon. Khi GitHub thiếu máy, chọn **Infinity 10.0 Intel** hoặc **Dùng macOS 26 Intel ngay**. Re-run jobs chạy lại commit cũ trên Intel. Năng lực cấp máy phụ thuộc vào GitHub.
 
-## Chọn máy
+Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 
-- **Infinity 10.0 Intel** gọi workflow chính và chọn sẵn Intel. Cần có cả hai tệp YAML trong `.github/workflows/`.
-- **Infinity IPA** mặc định dùng macOS 26 Apple Silicon. Có thể chọn **Dùng macOS 26 Intel ngay**. Khi tự chạy, giữ nguyên các ô còn lại. Từ lần chạy lại cùng lượt bằng **Re-run jobs**, workflow chuyển sang Intel, kể cả nếu nguyên nhân là lỗi biên dịch. Không tự gửi thêm lượt.
-- `Infinity-Tools/infinity-ipa.yml` và `.github/workflows/infinity-ipa.yml` có cùng nội dung. Công cụ HTML đi kèm dùng cùng cấu hình. Các lượt có mã đối chiếu nguồn vẫn kiểm tra dự án trong `InfinitySource/`.
+## Nạp tệp
 
-## Nạp và bảo toàn dữ liệu
+1. Chọn **Trang chủ → Nạp từ Tệp**, **Avatar → Nạp từ Tệp** hoặc **Cơ thể → Nạp**. Bạn cũng có thể dùng lệnh mở bằng Infinity trong ứng dụng Tệp nếu iOS hiển thị lựa chọn đó.
+2. Chọn assetindexer UnityFS có hai bộ khung tương thích. Tên tùy ý, có thể không có đuôi. GLB cần chứa cấu hình Infinity hoặc Forma. Tệp GLB chỉ áp dụng cấu hình lên phiên đang mở. Tệp CSV nạp mẫu AIMHEAD lên nguồn hiện tại.
+3. Một tệp đơn hợp lệ có thể mở ngay nếu phiên hiện tại chưa chỉnh. Nếu chọn nhiều tệp, chọn bản cần dùng trong **Kiểm tra tệp**. Để mở một asset cùng một CSV, chọn dòng asset rồi bật **Áp dụng kèm AIMHEAD**. Tùy chọn này hiện khi danh sách có đúng một CSV hợp lệ. Nếu chọn riêng dòng CSV, app vẫn dùng asset đang mở.
+4. Khi đổi nguồn, chọn **Giữ chỉnh sửa hiện tại** nếu muốn tiếp tục dùng cấu hình cũ. Khi thay CSV, mẫu Avatar mới sẽ thay mẫu cũ. Chọn **Hủy** để giữ phiên trước. Nếu nhà cung cấp chưa cấp quyền hoặc chưa tải tệp, mở tệp trong ứng dụng Tệp để kiểm tra trạng thái tải.
+5. Kiểm tra tên và số byte trong **Nguồn đang mở**. Thư viện giữ riêng bản nhập và bản xuất. Nguồn nén được lưu nguyên byte và có bản giải nén để chỉnh. Khi xuất dạng này, dung lượng có thể khác bản nhập.
 
-- Vào **Trang chủ → Nạp tệp → Nhập từ Tệp hoặc iCloud**. Có thể chọn đồng thời tối đa 12 tệp, 32 MiB mỗi tệp. ZIP tối đa 16 MiB và 12 MiB sau giải nén. Tối đa 64 mẫu và 64 MiB dữ liệu trong một lần xem. Tên trùng trong hai thư mục khác nhau được phân biệt bằng đường dẫn.
-- Chọn assetindexer UnityFS tương thích, kể cả bản đã sửa, hoặc GLB có cấu hình Infinity hay Forma. Cũng có thể mở từ ứng dụng Tệp. Kiểm tra thông tin trước khi bấm **Nạp tệp đã chọn**. Với GLB, cấu hình áp dụng lên nguồn đang mở. Hủy và so sánh đều giữ phiên hiện tại.
-- Bật **Lưu bản nhập vào Thư viện** để lưu nguyên dữ liệu của mẫu đã mở. Bản trùng tên và nội dung được dùng lại. **Thư viện → Bản nhập** là các bản nhận từ ngoài. **Đã tạo** là kết quả xuất. **Lấy lại nguồn** tạo bản sao riêng từ trước khi chỉnh trong Infinity.
-- **Nạp tệp → Nạp lại bản gốc** thay các chỉnh sửa chưa lưu bằng mẫu 46.192 hoặc 46.096 byte của tệp YML đã cung cấp. Chỉ hai mẫu này có mã SHA-256 trùng danh sách gốc. Để xuất, mở **Bản gốc đã khóa** ở Trang chủ. Hãy chọn đúng phiên bản theo nguồn của bạn. Ứng dụng không suy ra nội dung nguyên bản của một phiên bản khác chỉ từ kích thước tệp.
-- Bản từng ghim ở bản cũ vẫn có thể mở như bản nhập nếu còn trên máy. Các bản lưu trong ứng dụng có thể mất khi gỡ ứng dụng. Hãy xuất các tệp quan trọng ra ngoài trước.
+Tối đa 12 tệp mỗi lượt, 32 MiB mỗi tệp. ZIP tối đa 16 MiB, 12 MiB sau giải nén, hỗ trợ ZIP lưu nguyên hoặc Deflate. Tổng cộng tối đa 64 mẫu và 64 MiB dữ liệu mỗi lượt. UnityFS cần có một CAB, dữ liệu lưu nguyên hoặc dùng LZ4/LZ4HC. Lỗi định dạng hoặc thiếu bộ khung sẽ được báo riêng.
 
-## Chỉnh Avatar ở bản 110
+**Thư viện và bản gốc → Nạp lại bản gốc** mở một trong hai mẫu tích hợp đã khóa, 46.192 hoặc 46.096 byte. Bản nhập từ ngoài được lưu riêng theo tùy chọn. Khôi phục bản nhập trả lại nội dung tại thời điểm chọn tệp, kể cả khi tệp đã qua chỉnh sửa từ trước.
 
-1. Mở **Avatar → Nạp từ Tệp**, chọn assetindexer. Một tệp hợp lệ sẽ tự mở nếu chưa có thay đổi. Nếu có bảng chọn, nhấn **Nạp tệp đã chọn**. Với ZIP từ Asset Diff, chọn A hoặc B bằng đường dẫn hiển thị dưới tên. CSV là báo cáo, cần nạp tệp nhị phân để chỉnh. Bản này đọc UnityFS một CAB không nén hoặc nén LZ4/LZ4HC, với hai khung UMA hỗ trợ. Tệp nén dùng bản làm việc đã giải nén, dung lượng khi xuất có thể khác. Giữ bản nhập trong thư viện để phục hồi đúng dữ liệu ban đầu.
-2. Chọn **Đầu và cổ**, **AIM Dị Tật**, **AIM Drag USP**, **AIM R8**, **AIMHEAD** hoặc **Gắn đầu vào thân**. Cả sáu có mục Đầu và cổ với vị trí, kích thước và góc cúi từ −85° đến +85°. Chọn Ngực rồi xem từ bên để kiểm tra. Các thay đổi áp dụng cho hai bộ khung. Mở **Chỉnh cơ thể cho Nam và Nữ** để đặt chiều dài, độ dày cổ, kích cỡ thân và các cột.
-3. Dùng **Tạo tệp**, xem kết quả đọc lại và **Lưu vào Tệp trên iPhone**. Trong **Cơ thể → Xuất**, chọn **Giữ thông số xương** nếu cần mở lại. Bản lưới sử dụng ma trận, nên các thanh xương có thể hiển thị số cũ.
-4. Tư thế áp dụng cho đầu theo mã xương và cho các điểm gắn R8 hoặc Drag đã mang tên đầu ở thân trên. Cúi dùng góc dương, ngả sau dùng góc âm. Thao tác đặt tư thế có thể hiện lại đầu đã cắt. Tóc, mắt hoặc phụ kiện thuộc tệp khác cần dữ liệu riêng. Mô hình chỉ dùng để kiểm tra tư thế, không kiểm chứng kết quả trong trò chơi.
+## AIMHEAD và xuất tệp
 
-### AIMHEAD
+Chọn **Avatar → Chọn mẫu → 4 · AIMHEAD → Điểm gắn · 10 số**. Mẫu tích hợp lấy cột B trong Infinity-Bones.csv. Ở mỗi bộ khung, app tìm điểm gắn tay trái bằng mã xương, đổi tên từ `bone_Left_Weapon` thành `bone_Head` và chuyển xương cha từ `bone_LeftHand` sang `bone_Spine1`. App tìm lại vị trí ghi sau khi đổi tên và đọc lại cả 10 giá trị Float32. Tên xương có thể trùng nên luôn đối chiếu theo mã.
 
-Vào **Avatar → Chọn mẫu → 4 · AIMHEAD** để dùng dữ liệu đã tích hợp. Mở **Nạp từ Tệp** rồi chọn CSV nếu muốn đọc lại một bảng tương thích. CSV chỉ chứa thông số và cần một assetindexer làm nền. Để sửa bản ngoài, mở assetindexer đó trước. Tệp âm thanh được mở ở Cài đặt.
+**Chỉnh 10 Float32 của điểm gắn** gồm ba trục vị trí, bốn thành phần xoay quaternion theo thứ tự XYZW và ba trục tỉ lệ. Chạm vào số để nhập chính xác. Mỗi trục bạn chỉnh được áp dụng đồng thời cho cả hai bộ khung. Các trục còn lại giữ số riêng. Tỉ lệ mặc định của Nam là 1,5555551 trên cả ba trục. Nữ dùng 1,5 theo tệp CSV đã cung cấp. Nút **Đặt lại mẫu** khôi phục các giá trị đã nạp.
 
-Mỗi khung có 10 số Float32 B. Bản nam có ba tỉ lệ 1.5555551 và bản nữ 1.5. Các trường còn lại trùng nhau. Infinity nhận diện điểm gắn theo mã trong từng khung, bỏ qua cột vị trí byte và đọc lại kết quả sau khi ghi. Mỗi thanh chỉnh chung chỉ thay đổi trục đã chọn. Chọn **Đặt lại mẫu** để hủy chỉnh số. Nếu cần giữ đúng 20 số CSV, dùng **Theo tệp** trong phần Đầu và cổ, giữ kích thước theo tệp và xuất **Xương**. Đổi góc hoặc kích cỡ có thể làm thay đổi các giá trị cuối tệp.
+**Chỉ tỉ lệ đầu** giữ cách xử lý của bản 112. Mã chia sẻ cũ sẽ mở ở chế độ này. Để dùng chế độ mới, chọn **Điểm gắn · 10 số** rồi lưu thành mẫu mới. Khi cần di chuyển hoặc đổi kích thước xương đầu gốc, dùng **Đầu và cổ** hoặc **Kích thước đầu**. Mô hình minh họa tư thế, không xác nhận cách trò chơi xử lý ngắm bắn hoặc sát thương.
 
-### Gắn đầu vào thân và cách xuất
+**Nhập CSV** hỗ trợ Infinity-Bones.csv theo cấu trúc điểm gắn nói trên. Một bộ đủ 10 dòng sẽ dùng chung cho cả hai nhân vật. Nếu đủ 20 dòng, Nam và Nữ giữ số riêng. App kiểm tra mã xương, xương cha, tên trường và giá trị hữu hạn.
 
-Đầu gắn trực tiếp vào thân trên (Spine1) trên hai bộ khung. Chọn Ngực, Bụng hoặc Hông, sau đó chỉnh các hướng và góc cúi. Thanh **Cổ đi theo đầu** đặt phần dịch chuyển của cổ. 0% giữ cổ ở vị trí chuẩn, 100% di chuyển cổ hết quãng đường. Tắt **Giữ vị trí khi đổi mẫu** nếu cần trở về vị trí mặc định khi chuyển mẫu.
+**Xuất và đối chiếu** bằng cách chọn **Xương → Tạo tệp AIMHEAD** và lưu bản mới vào Tệp. Chọn **Chi tiết điểm gắn** để xem trước và sau. Khi xuất từ Trang chủ hoặc Cơ thể, chọn **Cơ thể và Avatar** để gộp các chỉnh sửa. Bản Lưới dùng ma trận biến đổi và có thể khác số ở bảng Xương. Giữ bản Xương để chỉnh tiếp.
 
-- **Xương** giữ thông số để chỉnh tiếp. Đầu và cổ cùng nhận một phần dịch chuyển trong Đầu và cổ, Drag và R8. Dị Tật vẫn dời cả cụm từ cổ và đổi tên như cũ.
-- **Lưới** chuyển các thay đổi phù hợp sang ma trận của từng bộ khung. Mỗi xương được đối chiếu bằng mã trong đúng bộ khung kể cả khi đổi tên làm dịch vị trí bản ghi. Các thanh có thể hiện số gốc khi mở lại tệp lưới. Để sửa tiếp, dùng **Chỉnh tiếp bằng bản Xương** ở màn hình xuất.
-- Sau khi tạo tệp, kiểm tra các số đã đọc lại cho Nam và Nữ. Các bộ phận thuộc tài nguyên riêng như mắt, tóc hoặc trang bị cần dữ liệu của chính tài nguyên đó. Các mẫu chỉ xử lý tư thế trong tệp, không xác định kết quả bắn.
+## Phát nhạc
 
-### AIM R8
+Lần đầu vào bản 113, app bật tự phát và chọn **NTP VINAHOUSE · ntpzum**. Nếu âm lượng trong ứng dụng từng bằng 0, app đặt lại 28% một lần. Những lần sau app nhớ công tắc **Cài đặt → Nhạc khi mở ứng dụng**, âm lượng và bài được chọn thủ công. Chuyển bài tự động không đổi bài mở đầu.
 
-Khi chọn R8, Infinity dùng 10 giá trị Float32 cột B của Infinity-Bones.csv, đặt tên bone_Head và liên kết xương cha theo mã bone_Spine1. Mã gốc của điểm gắn vẫn giữ nguyên. Bảng gửi chỉ có Nam, nên Nữ dùng cùng thông số theo chế độ đồng bộ. Bốn thành phần xoay được giữ đúng như CSV, dù độ dài quaternion khoảng 0,686. **Theo tệp** ở đầu bảng R8 bỏ áp dụng mẫu. Nút **Theo tệp** ở mục Đầu và cổ chỉ đặt lại tư thế. Sau khi chỉnh tư thế, vị trí và xoay của điểm gắn có thể đổi theo.
+Khi tự phát đang bật, nhạc phát khi mở ứng dụng và tiếp tục khi trở lại từ nền. Nút tạm dừng có hiệu lực trong lần sử dụng hiện tại. Tắt công tắc để giữ im lặng lần sau. Nhạc dừng khi app xuống nền. Nếu trình phát khởi động nhưng thời gian bài hát đứng yên, ứng dụng thử lại tối đa ba lần. Các lần thử bị hủy khi tạm dừng hoặc tắt nhạc.
 
-### AIM Drag USP và AIM Dị Tật
+Có năm bài tích hợp và một vị trí để nhập tệp nhạc cá nhân tối đa 64 MiB. Nếu bài đang chọn không đọc được, app thử bài khác. Tự phát áp dụng cho nhạc cục bộ. Video YouTube có thể cần chạm Phát.
 
-Drag dùng điểm gắn ba lô, thay tên và giá trị trên hai bộ khung mà không dựng lại danh mục. Dị Tật đảo hai tên cổ và hông. Nạp bản đã đảo rồi chạy lại sẽ đảo ngược tên. Dùng bản sao ban đầu nếu cần phục hồi toàn bộ thông số.
+## Kiểm tra sau khi build
 
-## YouTube trong ứng dụng
-
-Vào **Cài đặt → YouTube**, dán liên kết, chọn **Mở video** rồi nhấn phát. Khi trình phát báo đã bắt đầu, cửa sổ tự thu gọn sau khoảng 1,6 giây. Chạm biểu tượng YouTube để mở lại. Mũi tên cho phép đổi vị trí, nút đóng dừng video. Có thể tắt **Tự thu gọn YouTube khi phát**. Một số video không cho phép nhúng. iOS hoặc YouTube có thể dừng phát khi cửa sổ thu gọn.
-
-Khi bật nhạc nền trong ứng dụng, Infinity đóng cửa sổ video. Để mở lại, dùng **Mở lại video gần nhất** trong Cài đặt. Ứng dụng chỉ nhớ video này trong phiên hiện tại.
-
-## Nhạc nền
-
-Mở **Cài đặt → Nhạc khi mở ứng dụng**. Danh sách có bốn tệp đã cung cấp. Bài Telegram đứng đầu, tiếp theo là Không bằng lừa dối, Đâu đâu cũng là em và The Spectre. Nhạc tự chạy trong ứng dụng khi cài mới, chuyển sang bài tiếp theo và lặp lại danh sách. Khi nâng cấp, Infinity giữ thiết lập bật hoặc tắt trước đó. Nếu đã tắt, nhấn Phát để bật lại. Bài hát và mức âm lượng được lưu trên máy.
-
-**Nhập nhạc từ Tệp** nhận một tệp riêng tối đa 64 MiB. Nếu giải mã thành công, bài mới được lưu cục bộ và bắt đầu phát. Không chia sẻ kho chứa nhạc và mã nguồn riêng khi chưa có quyền.
-
-## Avatar và mô hình 3D
-
-- Mở **Avatar → AIM Dị Tật**. Chọn **Nam** hoặc **Nữ**, nhấn **Theo tệp / Xem trước** để đối chiếu. Chọn **Tạo tệp AIM Dị Tật** rồi **Lưu tệp đã tạo**.
-- Chế độ này đổi đồng thời mọi chuỗi đúng chữ hoa thường `bone_Neck` và `bone_Hips` trong toàn bộ bản sao. Infinity kiểm tra thao tác đổi tên hai chiều trước khi ghi các trục vị trí mà bạn chọn. Tệp giữ nguyên kích thước.
-- Mô hình lưới được dựng riêng cho Infinity. Khi nhận diện tên cổ và hông đã đảo, mô hình dang tay. Đây là quy ước hiển thị trong ứng dụng. Tệp không chứa lệnh tạo tư thế này và chưa xác nhận kết quả trong trò chơi.
-- Kéo để xoay, chụm hai ngón để thu phóng. Dùng nút căn khung khi thay đổi tỉ lệ lớn. Để xuất GLB có tư thế mới, nạp kết quả vừa tạo rồi vào Cơ thể và chọn xuất mô hình 3D. Dữ liệu xuất GLB gồm mô hình hiển thị và thông số có thể nạp lại trong Infinity.
+- Chạy `node Checks/avatar.cjs` với Node.js 18 trở lên nếu muốn kiểm tra bộ xử lý 3D của hai mẫu đi kèm. Lệnh đọc trực tiếp `Resources/FormaCore.js` và không tải thư viện.
+- Trên iPhone, thử chọn tệp từ iCloud, hủy, mở lại và chọn tệp khác. Kiểm tra tên nguồn, lưu bản xuất dưới tên mới rồi nạp lại bản Xương.
+- Thử tạm dừng nhạc rồi đóng hẳn và mở lại app. Tiếp theo tắt tự phát trong Cài đặt và mở lại lần nữa. Kiểm tra hai trường hợp cho kết quả khác nhau.

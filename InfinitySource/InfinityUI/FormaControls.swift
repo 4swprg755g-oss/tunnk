@@ -114,6 +114,7 @@ struct FormaControl: View {
 struct FormaControls: View {
     let session: FormaSession
     let s: FormaValues
+    let exportMesh: () -> Void
     let sync: () -> Void
     let floatReport: () -> Void
     @State private var resetting = false
@@ -145,7 +146,7 @@ struct FormaControls: View {
                         if s.tab == "gun" || s.tab == "torso" { presets }
                         ForEach(s.rows) { row in FormaControl(session: session, row: row).disabled(s.tab == "head" && s.hidden) }
                         if s.tab == "head" || s.tab == "torso" {
-                            Button { session.exportSurface() } label: {
+                            Button { exportMesh() } label: {
                                 Label("Xuất bản lưới đầu, cổ và thân",systemImage:"cube.transparent")
                             }.buttonStyle(AccentButton(filled:false)).disabled(s.filename.isEmpty)
                             Text("Thử khi hoạt ảnh đặt lại xương. Dùng chế độ Xương, chỉnh tỉ lệ rồi bấm nút này để chuyển thay đổi sang lưới. Giữ bản Xương để chỉnh tiếp.").hint()

@@ -9,7 +9,7 @@ private enum Overlay: String, Identifiable {
 @MainActor
 struct InfinityWorkspace: View {
     let visible: Bool
-    @StateObject private var music = InfintyMusic()
+    @EnvironmentObject private var music: InfintyMusic
     @EnvironmentObject private var destination: AvatarDestination
     @EnvironmentObject private var store: StorageManager
     @StateObject private var session = FormaSession()
@@ -19,19 +19,19 @@ struct InfinityWorkspace: View {
     @State private var draft = CustomAvatarProfile.start
     @State private var page: Overlay?
     @State private var batch:ImportBatch?
-    @State private var choice:ImportCandidate?
-    @State private var preserveInput = false
-    @State private var keepEdits = false
-    @State private var deferredURL:URL?
+    @State private var incoming:[URL] = []
+    @State private var importTask: Task<Void,Never>?
+    @State private var importID = UUID()
     @State private var request: ImportAction?
     @State private var picking = false
-    @State private var pickedURLs:[URL] = []
     @AppStorage("Infinity.saveIncoming") private var saveIncoming = true
     @State private var comparing = false
     @State private var importToBody = false
     @State private var busy = false
     @State private var transfer: FormaOutput?
     @State private var queuedProfile: CustomAvatarProfile?
+    @State private var includeAvatar = false
+    @State private var outputMesh = false
     @State private var toast = ""
     @State private var ticket = UUID()
     @Environment(\.scenePhase) private var phase
@@ -56,7 +56,11 @@ struct InfinityWorkspace: View {
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
             if busy {
                 Color.black.opacity(0.52).ignoresSafeArea()
-                ProgressView("Đang đọc tệp…").padding(24).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+                VStack(spacing:14) {
+                    ProgressView("Đang đọc tệp…")
+                    Text("iCloud có thể cần thời gian để tải bản sao.").font(.caption)
+                    Button("Hủy",role:.cancel) { cancelRead() }.buttonStyle(.bordered)
+                }.padding(24).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             if !toast.isEmpty {
@@ -70,8 +74,10 @@ struct InfinityWorkspace: View {
         .onAppear { start() }
         .onOpenURL(perform:receive)
         .onChange(of:visible) { _ in sensors() }
-        .onDisappear { music.scene(false); meter.enable(false); weather.stop() }
+        .onDisappear { meter.enable(false); weather.stop() }
         .onChange(of:phase) { _ in sensors() }
+        .onChange(of:music.importing) { active in if !active { drainInbox() } }
+        .onChange(of:includeAvatar) { shown in if !shown { DispatchQueue.main.async { drainInbox() } } }
         .onChange(of:showFPS) { _ in sensors() }
         .onChange(of:showWeather) { _ in sensors() }
     }
@@ -80,6 +86,7 @@ struct InfinityWorkspace: View {
         .onChange(of:session.opened) { number in
             if number > 1 { confirm("Đã nạp \(session.source?.count ?? 0) byte") }
         }
+        .onChange(of:destination.selectedInput?.id) { _ in drainInbox() }
         .onChange(of:session.openModel) { _ in openInfinity(.bodyTab); confirm("Đã nạp mẫu 3D") }
     }
     private var presentingPanels: some View {
@@ -91,23 +98,53 @@ struct InfinityWorkspace: View {
     }
     private var presentingImports: some View {
         presentingPanels
-        .sheet(isPresented:$picking,onDismiss:finishPicking) {
-            InfinityPicker(audio:false) { urls in
-                pickedURLs = urls
-                picking = false
-            }.ignoresSafeArea()
+        .fileImporter(isPresented:$picking,allowedContentTypes:[.item,.data],allowsMultipleSelection:true) { result in
+            // The provider's result is authoritative. SwiftUI may dismiss first.
+            picking = false
+            switch result {
+            case .success(let urls):
+                if urls.isEmpty { session.notice = "Không nhận được tệp. Hãy chọn lại trong Tệp." }
+                else if !comparing && urls.count == 1 && isMusic(urls[0]) {
+                    switchTo(.settings)
+                    music.choose(urls[0])
+                } else { read(urls,compare:comparing,body:importToBody) }
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { session.notice = error.localizedDescription }
+            }
         }
-        .sheet(item:$batch,onDismiss:commitSelection) { review in
-            ImportReview(batch:review,compare:comparing,hasEdits:hasEdits,activeDigest:session.sourceDigest) { item,keep,save in
-                choice = item
-                keepEdits = keep
-                preserveInput = save
-                batch = nil
-            }.tint(Ink.rgb(tone))
+        .onChange(of:picking) { shown in
+            if !shown { DispatchQueue.main.async { drainInbox() } }
+        }
+        .onChange(of:session.notice) { message in
+            if message == nil { DispatchQueue.main.async { drainInbox() } }
+        }
+        .allowsHitTesting(batch == nil)
+        .accessibilityHidden(batch != nil)
+        .overlay {
+            if let review = batch {
+                ImportReview(batch:review,compare:comparing,hasEdits:hasEdits,activeDigest:session.sourceDigest,
+                    cancel:{
+                        batch = nil
+                        DispatchQueue.main.async { drainInbox() }
+                    },choose:{ item,keep,save,extra in
+                        batch = nil
+                        commitSelection(item,keepEdits:keep,preserveInput:save,extra:extra)
+                    })
+                    .id(review.id)
+                    .background(Ink.canvas.ignoresSafeArea())
+                    .tint(Ink.rgb(tone))
+            }
         }
     }
     private var workspace: some View {
         presentingImports
+        .confirmationDialog("Xuất cùng các chỉnh sửa Avatar?",isPresented:$includeAvatar,titleVisibility:.visible) {
+            Button("Cơ thể và Avatar") { exportTogether() }
+            Button("Chỉ Cơ thể") { exportBody(mesh:outputMesh) }
+            Button("Hủy",role:.cancel) {}
+        } message: {
+            Text("Mẫu " + draft.preset.title + " đang được chỉnh. Bản kết hợp sẽ dùng các thông số của cả hai tab.")
+        }
         .alert("Infinity",isPresented:Binding(get:{session.notice != nil},set:{ if !$0 {session.notice = nil} })) {
             Button("Đóng",role:.cancel) {}
         } message: { Text(session.notice ?? "") }
@@ -119,19 +156,52 @@ struct InfinityWorkspace: View {
         } message: { file in Text(file.name) }
     }
     private var hasEdits:Bool {
-        var reference: CustomAvatarProfile = .start
-        reference.id = draft.id
-        return (session.state?.dirty ?? 0) > 0 || draft.fingerprint != reference.fingerprint
+        (session.state?.dirty ?? 0) > 0 || draft.hasAvatarDraft
+    }
+    private func exportAsset(mesh:Bool) {
+        guard draft.hasAvatarDraft else { exportBody(mesh:mesh); return }
+        outputMesh = mesh
+        includeAvatar = true
+    }
+    private func exportBody(mesh:Bool) {
+        if mesh { session.exportSurface(allowUnchanged:true) }
+        else { session.exportFile(model:false) }
+    }
+    private func exportTogether() {
+        do {
+            let writer = AvatarWriter(session:session,draft:draft)
+            let rendered = try writer.render(gender:session.state?.g ?? "M",bakeToMesh:outputMesh)
+            session.output = rendered.file
+        } catch { session.notice = error.localizedDescription }
+    }
+    private func isMusic(_ url:URL) -> Bool {
+        guard let type = UTType(filenameExtension:url.pathExtension) else { return false }
+        return type.conforms(to:.audio) && !url.lastPathComponent.lowercased().hasPrefix("assetindexer")
     }
     private func receive(_ url:URL) {
         guard url.isFileURL else { return }
-        if let kind = UTType(filenameExtension:url.pathExtension),kind.conforms(to:.audio) {
+        incoming.append(url)
+        drainInbox()
+    }
+    private func drainInbox() {
+        guard !music.importing, !busy, !picking, batch == nil,
+              page == nil, session.output == nil, session.notice == nil, !includeAvatar else { return }
+        if let source = destination.selectedInput {
+            destination.selectedInput = nil
+            stage(compare:false,body:selected == .bodyTab) {
+                var batch = ImportBatch()
+                batch.include(source.bytes,name:source.name)
+                return batch
+            }
+            return
+        }
+        guard !incoming.isEmpty else { return }
+        let url = incoming.removeFirst()
+        if isMusic(url) {
             switchTo(.settings)
             music.choose(url)
             return
         }
-        if page != nil { deferredURL = url; page = nil; return }
-        if session.output != nil { deferredURL = url; session.output = nil; return }
         read([url],compare:false,body:selected == .bodyTab)
     }
     private func openInfinity(_ next:Destination) {
@@ -149,13 +219,14 @@ struct InfinityWorkspace: View {
     @ViewBuilder private var screen: some View {
         switch selected {
         case .home:
-            InfintyHome(session:session,weather:weather,meter:meter,load:sources,historyLoad:reviewHistory,navigate:switchTo,link:peers)
+            InfintyHome(session:session,weather:weather,meter:meter,load:sources,pickExternal:{ chooseExternal(false,false) },historyLoad:reviewHistory,navigate:switchTo,link:peers,
+                        hasAvatarDraft:draft.hasAvatarDraft,export:{ exportAsset(mesh:false) })
         case .avatar:
             AvatarPage(session:session,store:store,draft:$draft,load:sources,importAvatar:importAvatar,link:peers,
                        goBody:{switchTo(.bodyTab)})
         case .bodyTab:
             FormaBodyTab(session:session,openFile:bodyImport,more:sources,
-                         compare:{chooseExternal(true,false)})
+                         compare:{chooseExternal(true,false)},exportAsset:exportAsset)
         case .settings:
             PreferencesPage(meter:meter,weather:weather,store:store,connect:peers,copies:sources,importFile:bodyImport,
                             notify:{session.notice = $0})
@@ -196,7 +267,6 @@ struct InfinityWorkspace: View {
         selected = next
     }
     private func sensors() {
-        music.scene(visible && phase == .active)
         meter.enable(showFPS && visible && phase == .active)
         if showWeather && visible && phase == .active { weather.refresh(city) } else { weather.stop() }
     }
@@ -210,7 +280,7 @@ struct InfinityWorkspace: View {
         }
     }
     private func adoptOutput() {
-        if let incoming = deferredURL { deferredURL = nil; transfer = nil; receive(incoming); return }
+        defer { DispatchQueue.main.async { drainInbox() } }
         if let next = transfer {
             transfer = nil
             let revision = session.opened
@@ -220,7 +290,7 @@ struct InfinityWorkspace: View {
     }
     private func afterPanel() {
         store.refreshFiles()
-        if let incoming = deferredURL { deferredURL = nil; request = nil; queuedProfile = nil; receive(incoming); return }
+        defer { DispatchQueue.main.async { drainInbox() } }
         if let profile = queuedProfile {
             queuedProfile = nil
             draft = profile
@@ -246,20 +316,15 @@ struct InfinityWorkspace: View {
             read([url],compare:false,body:selected == .bodyTab)
         }
     }
-    private func finishPicking() {
-        let urls = pickedURLs
-        pickedURLs = []
-        guard !urls.isEmpty else { return }
-        if urls.count == 1, let url = urls.first, let kind = UTType(filenameExtension:url.pathExtension), kind.conforms(to:.audio) {
-            switchTo(.settings)
-            music.choose(url)
-        } else {
-            read(urls,compare:comparing,body:importToBody)
-        }
+    private func cancelRead() {
+        importID = UUID()
+        importTask?.cancel()
+        importTask = nil
+        busy = false
+        drainInbox()
     }
     private func chooseExternal(_ compare: Bool, _ body: Bool) {
         guard !busy && !picking && batch == nil else { return }
-        pickedURLs = []
         comparing = compare
         importToBody = body
         picking = true
@@ -281,32 +346,31 @@ struct InfinityWorkspace: View {
             return
         }
         busy = true
-        choice = nil
         comparing = compare
         importToBody = body
-        Task { @MainActor in
+        let id = UUID()
+        importID = id
+        importTask = Task { @MainActor in
             let worker: Task<ImportBatch, Never> = Task.detached(priority:.userInitiated) { scan() }
-            let result = await worker.value
+            let result = await withTaskCancellationHandler(operation:{ await worker.value },onCancel:{ worker.cancel() })
+            guard !Task.isCancelled, id == importID else { return }
+            importTask = nil
             busy = false
             if result.items.isEmpty {
-                session.notice = result.problems.prefix(4).joined(separator:"\n")
+                session.notice = result.problems.isEmpty ? "Không đọc được tệp đã chọn." : result.problems.prefix(4).joined(separator:"\n")
                 return
             }
             if let only = result.items.first, result.items.count == 1, result.problems.isEmpty,
                !hasEdits, !compare, !only.isModel {
-                choice = only
-                keepEdits = false
-                preserveInput = saveIncoming && only.headRows == nil
-                commitSelection()
+                commitSelection(only,keepEdits:false,preserveInput:saveIncoming && only.headRows == nil)
             } else { batch = result }
         }
     }
-    private func commitSelection() {
-        guard let chosen = choice else { return }
-        choice = nil
-        if comparing { session.compare(chosen.bytes); return }
+    private func commitSelection(_ chosen:ImportCandidate,keepEdits:Bool,preserveInput:Bool,extra:[[Float]]? = nil) {
+        defer { DispatchQueue.main.async { drainInbox() } }
+        if comparing { session.compare(chosen.working, normalized:chosen.working != chosen.bytes); return }
         if let rows = chosen.headRows {
-            guard session.r8Pair != nil else {
+            guard session.source != nil else {
                 session.notice = "Cần mở assetindexer có đủ khung nam và nữ trước khi nạp CSV."
                 return
             }
@@ -314,21 +378,27 @@ struct InfinityWorkspace: View {
             draft.choose(.aimHead)
             draft.headRows = rows
             switchTo(.avatar)
-            confirm("AIMHEAD · Đã nạp 20 Float32")
+            confirm("AIMHEAD · Đã nạp 10 Float32 cho mỗi bộ khung")
             return
         }
         guard session.importReviewed(chosen,keep:keepEdits) else { return }
-        if !keepEdits { draft = .start }
-        if chosen.bytes != chosen.working { confirm("Đang chỉnh trên bản giải nén") }
+        if !keepEdits && !chosen.isModel { draft = .start }
+        if chosen.isModel { confirm("Đã áp dụng cấu hình 3D") }
+        else if chosen.bytes != chosen.working { confirm("Đang chỉnh trên bản giải nén") }
         else { confirm("Đã mở " + chosen.name) }
-        switchTo(importToBody || chosen.isModel ? .bodyTab : .avatar)
+        if let rows = extra {
+            draft.choose(.aimHead)
+            draft.headRows = rows
+            switchTo(.avatar)
+            confirm("Đã nạp tệp và áp dụng AIMHEAD")
+        } else { switchTo(importToBody || chosen.isModel ? .bodyTab : .avatar) }
         if preserveInput {
             Task {
                 do {
                     _ = try await Task.detached(priority:.utility) {
                         try DeviceSpace.current.saveInput(chosen.bytes,name:chosen.name)
                     }.value
-                    confirm("Đã lưu bản nhập vào Thư viện")
+                    if !chosen.isModel && session.sourceDigest == chosen.digest { confirm("Đã mở và lưu " + chosen.name) }
                 } catch { session.notice = "Đã mở tệp nhưng chưa lưu được bản nhập. " + error.localizedDescription }
             }
         }

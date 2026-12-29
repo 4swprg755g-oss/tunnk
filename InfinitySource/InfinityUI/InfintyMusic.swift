@@ -7,6 +7,7 @@ struct InfinityTrack:Identifiable {
     let id:String
     let title:String
     static let list = [
+        InfinityTrack(id:"NTPVinahouse",title:"NTP VINAHOUSE · ntpzum"),
         InfinityTrack(id:"TelegramTrack",title:"Nhạc Telegram"),
         InfinityTrack(id:"KhongBangLuaDoi",title:"Không bằng lừa dối"),
         InfinityTrack(id:"DauDauCungLaEm",title:"Đâu đâu cũng là em · Ver 3"),
@@ -45,6 +46,16 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
     private let defaults = UserDefaults.standard
     private var player:AVAudioPlayer?
+    // The first launch of this release starts on the new bundled track.
+    // Thereafter the saved switch, level and manual selection take precedence.
+    private static let autoplayKey = "Infinity.autoplay.v113"
+    private var startupCheck: Task<Void,Never>?
+    private var wantsPlayback = false
+    private var retry: Task<Void,Never>?
+    private var rejected = Set<String>()
+    private var canPlay: Bool {
+        active && wantsPlayback && !interrupted && (videoID == nil || !quietVideo)
+    }
     private var active = false
     private var ownsSession = false
     private var interrupted = false
@@ -64,7 +75,15 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         quietVideo = defaults.object(forKey:"InfinityTab.video.pauseMusic") as? Bool ?? true
         if let v = defaults.object(forKey:"InfinityTab.music.level") as? Double { volume = max(0,min(1,v)) }
         if let url = try? Self.location() { hasLocalTrack = FileManager.default.fileExists(atPath:url.path) }
-        enabled = defaults.object(forKey:"InfinityTab.music.enabled") as? Bool ?? true
+        if let autoplay = defaults.object(forKey:Self.autoplayKey) as? Bool { enabled = autoplay }
+        else {
+            enabled = true
+            defaults.set(InfinityTrack.list[0].id,forKey:"Infinity.music.selection")
+            if volume == 0 { volume = 0.28 }
+            defaults.set(enabled,forKey:Self.autoplayKey)
+            defaults.set(volume,forKey:"InfinityTab.music.level")
+        }
+        wantsPlayback = enabled
         let saved = defaults.string(forKey:"Infinity.music.selection") ?? (defaults.bool(forKey:"Infinity.music.preferLocal") ? "local" : "")
         current = tracks.first(where: { $0.id == saved })?.id ?? InfinityTrack.list[0].id
         title = tracks.first(where: { $0.id == current })?.title ?? ""
@@ -78,13 +97,19 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         Task { @MainActor [weak self] in
             guard let self else { return }
             if type == AVAudioSession.InterruptionType.began.rawValue {
+                self.retry?.cancel()
+                self.retry = nil
+                self.startupCheck?.cancel()
                 self.interrupted = true
                 self.player?.pause()
                 self.ownsSession = false
                 self.playingLocal = false
             } else {
                 self.interrupted = false
-                if AVAudioSession.InterruptionOptions(rawValue:options).contains(.shouldResume) { self.update() }
+                if !AVAudioSession.InterruptionOptions(rawValue:options).contains(.shouldResume) {
+                    self.wantsPlayback = false
+                }
+                self.update()
             }
         }
     }
@@ -93,6 +118,8 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
             guard let self else { return }
             self.ownsSession = false
             self.interrupted = false
+            self.startupCheck?.cancel()
+            self.rejected.removeAll()
             self.player = nil
             self.update()
         }
@@ -107,7 +134,8 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
             guard let url = Bundle.main.url(forResource:id,withExtension:"mp3") else {
                 throw AvatarVault.Failure("Thiếu tệp nhạc trong bản cài.")
             }
-            audio = try AVAudioPlayer(contentsOf:url)
+            do { audio = try AVAudioPlayer(contentsOf:url) }
+            catch { audio = try AVAudioPlayer(data:Data(contentsOf:url,options:.mappedIfSafe)) }
         }
         guard audio.duration.isFinite,audio.duration > 0 else { throw AvatarVault.Failure("Âm thanh không đọc được.") }
         audio.delegate = self
@@ -116,20 +144,40 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         return audio
     }
     func setEnabled(_ on:Bool) {
-        defaults.set(on,forKey:"InfinityTab.music.enabled")
+        defaults.set(on,forKey:Self.autoplayKey)
         enabled = on
-        if on {
-            if volume == 0 { volume = 0.28 }
-            interrupted = false
-            if videoID != nil { videoID = nil; return }
+        if on { playNow() }
+        else { wantsPlayback = false; update() }
+    }
+    private func playNow() {
+        rejected.removeAll()
+        wantsPlayback = true
+        if volume == 0 { volume = 0.28 }
+        if interrupted { message = "iOS đang tạm dừng âm thanh. Hãy thử lại sau khi cuộc gọi kết thúc." }
+        if videoID != nil { videoID = nil } else { update() }
+    }
+    func togglePlayback() {
+        if playingLocal {
+            wantsPlayback = false
+            update()
+        } else { playNow() }
+    }
+    func scene(_ inForeground:Bool) {
+        if active == inForeground {
+            // SwiftUI and UIKit can report the same foreground transition.
+            if inForeground && canPlay && retry == nil && player?.isPlaying != true { update() }
+            return
+        }
+        active = inForeground
+        if inForeground {
+            rejected.removeAll()
+            wantsPlayback = enabled
         }
         update()
     }
-    func scene(_ inForeground:Bool) {
-        active = inForeground
-        update()
-    }
     private func pause() {
+        startupCheck?.cancel()
+        startupCheck = nil
         player?.pause()
         playingLocal = false
         if ownsSession {
@@ -137,70 +185,127 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
             ownsSession = false
         }
     }
-    func select(_ id:String) {
+    func select(_ id:String) { changeTrack(id,manual:true) }
+    private func changeTrack(_ id:String,manual:Bool) {
         guard let song = tracks.first(where: { $0.id == id }) else { return }
         player?.stop()
         player = nil
         duration = 0
         title = song.title
         current = id
-        defaults.set(id,forKey:"Infinity.music.selection")
-        setEnabled(true)
+        if manual { defaults.set(id,forKey:"Infinity.music.selection") }
+        if manual { playNow() } else { update() }
     }
-    func step(_ amount:Int) {
+    func step(_ amount:Int,manual:Bool = true) {
         let list = tracks
         let i = list.firstIndex(where: { $0.id == current }) ?? 0
-        select(list[(i+amount+list.count)%list.count].id)
+        changeTrack(list[(i+amount+list.count)%list.count].id,manual:manual)
     }
-    private func update() {
-        guard active,enabled,!interrupted,videoID == nil || !quietVideo else { pause();return }
-        if player?.isPlaying == true { playingLocal = true;return }
+    private func update(attempt:Int = 0) {
+        retry?.cancel()
+        retry = nil
+        guard canPlay else { pause(); return }
+        if player?.isPlaying == true { playingLocal = true; return }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback,mode:.default,options:[.mixWithOthers])
-            try session.setActive(true)
-            ownsSession = true
+            if !ownsSession {
+                try session.setCategory(.playback,mode:.default,options:[.mixWithOthers])
+                try session.setActive(true)
+                ownsSession = true
+            }
             if player == nil {
-                do { player = try prepare(current) }
-                catch {
-                    guard current == "local" else { throw error }
-                    let fallback = InfinityTrack.list[0]
-                    player = try prepare(fallback.id)
-                    current = fallback.id
-                    title = fallback.title
-                    defaults.set(current,forKey:"Infinity.music.selection")
+                let songs = tracks
+                let i = songs.firstIndex(where:{ $0.id == current }) ?? 0
+                for j in 0..<songs.count {
+                    let candidate = songs[(i+j)%songs.count]
+                    if rejected.contains(candidate.id) { continue }
+                    do {
+                        player = try prepare(candidate.id)
+                        current = candidate.id
+                        title = candidate.title
+                        break
+                    } catch { rejected.insert(candidate.id) }
                 }
             }
-            guard let audio = player else { throw AvatarVault.Failure("Chọn lại tệp âm thanh.") }
+            guard let audio = player else { throw AvatarVault.Failure("Không mở được nhạc. Hãy kiểm tra bản cài hoặc nhập MP3, M4A, WAV.") }
             audio.volume = Float(volume)
             duration = audio.duration
             if audio.currentTime >= audio.duration { audio.currentTime = 0 }
-            guard audio.prepareToPlay(),audio.play() else { throw AvatarVault.Failure("Chưa phát được. Hãy thử lại hoặc chọn bài khác.") }
+            let initialTime = audio.currentTime
+            guard audio.prepareToPlay(),audio.play() else {
+                throw AvatarVault.Failure("Không phát được bài đang chọn.")
+            }
             playingLocal = true
-            message = ""
+            checkStartup(audio,from:initialTime,attempt:attempt)
+            message = rejected.isEmpty ? "" : "Đã bỏ qua bài không đọc được. Chạm vào tên bài để thử lại."
         } catch {
             pause()
             player = nil
-            message = error.localizedDescription
+            let delay:[UInt64] = [300_000_000,900_000_000,2_000_000_000]
+            guard attempt < delay.count else {
+                let cause = error as NSError
+                message = error.localizedDescription+" (\(cause.domain) \(cause.code)). Nhấn Phát để thử lại."
+                return
+            }
+            message = "Đang thử phát lại…"
+            retry = Task { @MainActor [weak self] in
+                do { try await Task.sleep(nanoseconds:delay[attempt]) } catch { return }
+                guard let self, !Task.isCancelled, self.canPlay else { return }
+                self.retry = nil
+                if self.rejected.count >= self.tracks.count { self.rejected.removeAll() }
+                self.update(attempt:attempt+1)
+            }
         }
+    }
+    // play() can return true before an active output route exists. Verify
+    // actual progress once per start, never restart a paused or replaced player.
+    private func checkStartup(_ audio:AVAudioPlayer,from start:TimeInterval,attempt:Int) {
+        startupCheck?.cancel()
+        startupCheck = Task { @MainActor [weak self, weak audio] in
+            do { try await Task.sleep(nanoseconds:1_200_000_000) } catch { return }
+            guard let self, let audio, !Task.isCancelled, self.canPlay, self.player === audio else { return }
+            self.startupCheck = nil
+            if audio.isPlaying && audio.currentTime > start { return }
+            if audio.currentTime >= audio.duration && audio.duration > 0 {
+                self.step(1,manual:false)
+                return
+            }
+            self.pause()
+            self.player = nil
+            guard attempt < 3 else {
+                self.message = "Nhạc chưa chạy. Kiểm tra thiết bị phát âm thanh và nhấn Phát."
+                return
+            }
+            self.message = "Đang kết nối lại âm thanh…"
+            self.update(attempt:attempt+1)
+        }
+    }
+    private func skipDamagedTrack() {
+        rejected.insert(current)
+        player?.stop()
+        player = nil
+        playingLocal = false
+        if rejected.count >= tracks.count {
+            pause()
+            wantsPlayback = false
+            message = "Không giải mã được danh sách nhạc. Hãy nhập lại tệp."
+        } else { update() }
     }
     nonisolated func audioPlayerDidFinishPlaying(_ player:AVAudioPlayer,successfully flag:Bool) {
         let key = ObjectIdentifier(player)
         Task { @MainActor [weak self] in
             guard let self, let current = self.player,ObjectIdentifier(current) == key else { return }
             self.playingLocal = false
-            guard flag else { self.pause(); self.message = "Không đọc được phần còn lại của bài. Chọn bài khác.";return }
-            guard self.active,self.enabled,!self.interrupted,self.videoID == nil || !self.quietVideo else { return }
-            self.step(1)
+            guard flag else { self.skipDamagedTrack();return }
+            guard self.canPlay else { return }
+            self.step(1,manual:false)
         }
     }
     nonisolated func audioPlayerDecodeErrorDidOccur(_ player:AVAudioPlayer,error:Error?) {
         let key = ObjectIdentifier(player)
         Task { @MainActor [weak self] in
             guard let self,let current = self.player,ObjectIdentifier(current) == key else { return }
-            self.pause()
-            self.player = nil
-            self.message = "Không giải mã được nhạc. Chọn bài khác hoặc nhập lại MP3, M4A hay WAV."
+            self.skipDamagedTrack()
         }
     }
     func choose(_ url:URL) {
@@ -214,7 +319,8 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     try AssetRead.read(url,limit:64*1024*1024)
                 }.value
                 let test = try AVAudioPlayer(data:bytes)
-                guard test.duration.isFinite,test.duration > 0 else { throw AvatarVault.Failure("Bản nhạc không có âm thanh đọc được.") }
+                guard test.duration.isFinite,test.duration > 0, test.prepareToPlay() else { throw AvatarVault.Failure("Bản nhạc không có âm thanh đọc được.") }
+                test.stop()
                 let file = try Self.location()
                 try await Task.detached(priority:.userInitiated) { try bytes.write(to:file,options:.atomic) }.value
                 defaults.set(url.lastPathComponent,forKey:"InfinityTab.music.title")
@@ -229,11 +335,10 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
 struct MusicCard:View {
     @EnvironmentObject private var music:InfintyMusic
     @State private var picker = false
-    @State private var selected:URL?
     private var player:some View {
         HStack(spacing:12) {
             Button { music.step(-1) } label: { Image(systemName:"backward.fill").frame(width:34,height:44) }.accessibilityLabel("Bài trước")
-            Button { music.setEnabled(!music.playingLocal) } label: {
+            Button { music.togglePlayback() } label: {
                 Image(systemName:music.playingLocal ? "pause.circle.fill" : "play.circle.fill").font(.system(size:37))
             }.accessibilityLabel(music.playingLocal ? "Tạm dừng" : "Phát")
             Button { music.step(1) } label: { Image(systemName:"forward.fill").frame(width:34,height:44) }.accessibilityLabel("Bài tiếp")
@@ -269,18 +374,23 @@ struct MusicCard:View {
                 Slider(value:$music.volume,in:0...1).accessibilityLabel("Âm lượng")
                 Text("\(Int((music.volume*100).rounded()))%").font(.footnote.monospacedDigit())
             }
-            if music.importing { ProgressView() }
+            if music.volume == 0 {
+                Button("Đang tắt tiếng · Khôi phục 28%") { music.volume = 0.28 }.font(.footnote)
+            }
+            if music.importing { ProgressView("Đang đọc bản nhạc…") }
             Button { picker = true } label: {
                 Label(music.hasLocalTrack ? "Đổi tệp nhạc riêng" : "Nhập nhạc từ Tệp",systemImage:"plus.circle")
             }.buttonStyle(AccentButton(filled:false)).disabled(music.importing)
-            Text("Phát lần lượt và lặp danh sách. Ghi nhớ bài và trạng thái bật, tắt. Nhạc tạm dừng khi ra ngoài ứng dụng.").hint()
+            Text("Nếu bật tự phát, nhạc chạy khi mở app hoặc trở lại từ nền. Chọn bài trong danh sách để đặt bài mở đầu. Tắt công tắc để giữ im lặng lần sau.").hint()
             if music.videoID != nil && music.quietVideo { Text("Nhạc tạm dừng khi xem video. Nhấn Phát để quay lại nghe nhạc.").hint() }
             if !music.message.isEmpty { Text(music.message).font(.footnote).foregroundColor(.orange) }
         }.surface()
-        .sheet(isPresented:$picker,onDismiss:{
-            if let url = selected { selected = nil; music.choose(url) }
-        }) {
-            InfinityPicker(audio:true) { urls in selected = urls.first; picker = false }.ignoresSafeArea()
+        .fileImporter(isPresented:$picker,allowedContentTypes:[.audio,.data]) { result in
+            switch result {
+            case .success(let url): music.choose(url)
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { music.message = error.localizedDescription }
+            }
         }
     }
 }

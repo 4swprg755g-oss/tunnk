@@ -329,18 +329,19 @@ final class FormaSession: ObservableObject {
         guard let report = try call(request).text else { throw FormaIssue("Không đọc lại được phần đầu.") }
         return report
     }
-    func compare(_ input: Data) {
+    func compare(_ input: Data, normalized:Bool = false) {
         do {
             let expected = try asset()
-            if expected == input { notice = "Khớp hoàn toàn \(expected.count) byte." }
+            let normalizedNote = normalized ? " Đã giải nén tệp trước khi so sánh." : ""
+            if expected == input { notice = "Khớp hoàn toàn \(expected.count) byte." + normalizedNote }
             else if input.count != expected.count {
-                notice = "Khác kích thước. Tệp đã chọn có \(input.count) byte, bản xuất có \(expected.count) byte."
+                notice = "Khác kích thước. Tệp đã chọn có \(input.count) byte, bản xuất có \(expected.count) byte." + normalizedNote
             } else {
                 var count = 0
                 for i in expected.indices where expected[i] != input[i] {
                     count += 1
                 }
-                notice = "Khác \(count) byte."
+                notice = "Khác \(count) byte." + normalizedNote
             }
         } catch { notice = error.localizedDescription }
     }

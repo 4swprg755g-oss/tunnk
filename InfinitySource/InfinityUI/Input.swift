@@ -6,11 +6,38 @@ import UniformTypeIdentifiers
 enum AssetRead {
     struct Failure: LocalizedError {
         let problem: String
+        var retryable = false
         var errorDescription: String? { problem }
     }
     static func read(_ url: URL, limit:Int = 32 * 1024 * 1024) throws -> Data {
         let scope = url.startAccessingSecurityScopedResource()
         defer { if scope { url.stopAccessingSecurityScopedResource() } }
+        guard url.isFileURL else { throw Failure(problem:"Nguồn đã chọn không phải tệp trên thiết bị.") }
+        let manager = FileManager.default
+        if manager.isUbiquitousItem(at:url) {
+            let status = try? url.resourceValues(forKeys:[.ubiquitousItemDownloadingStatusKey])
+            if status?.ubiquitousItemDownloadingStatus == .notDownloaded {
+                try? manager.startDownloadingUbiquitousItem(at:url)
+            }
+        }
+        for attempt in 0...2 {
+            try Task.checkCancellation()
+            do { return try coordinated(url,limit:limit) }
+            catch {
+                let ns = error as NSError
+                let transient = (error as? Failure)?.retryable == true ||
+                    ns.domain == NSURLErrorDomain || ns.domain == "NSFileProviderErrorDomain" ||
+                    (ns.domain == NSCocoaErrorDomain && [NSFileReadNoSuchFileError, NSFileReadUnknownError].contains(ns.code))
+                if ns.domain == NSCocoaErrorDomain && ns.code == NSFileReadNoPermissionError {
+                    throw Failure(problem:"Tệp chưa cấp quyền đọc. Hãy chọn lại trong Tệp hoặc lưu bản sao vào Trên iPhone của tôi.")
+                }
+                guard transient, attempt < 2 else { throw error }
+                Thread.sleep(forTimeInterval:attempt == 0 ? 0.25 : 0.75)
+            }
+        }
+        throw Failure(problem:"Không tải được dữ liệu từ nhà cung cấp tệp.")
+    }
+    private static func coordinated(_ url:URL,limit:Int) throws -> Data {
         var coordinatorError: NSError?
         var result: Result<Data,Error>?
         let coordinator = NSFileCoordinator(filePresenter:nil)
@@ -25,12 +52,13 @@ enum AssetRead {
                 defer { try? handle.close() }
                 var data = Data()
                 while let block = try handle.read(upToCount:262144), !block.isEmpty {
+                    try Task.checkCancellation()
                     guard data.count + block.count <= limit else { throw Failure(problem:"Tệp vượt quá \(limit/1048576) MiB.") }
                     data.append(block)
                 }
-                guard !data.isEmpty else { throw Failure(problem:"Tệp đang trống hoặc chưa tải xong từ iCloud.") }
+                guard !data.isEmpty else { throw Failure(problem:"Tệp đang trống hoặc chưa tải xong từ iCloud.",retryable:true) }
                 if let expected = values.fileSize, expected > 0, expected != data.count {
-                    throw Failure(problem:"Chưa đọc đủ dữ liệu. Hãy đợi Tệp tải xong rồi thử lại.")
+                    throw Failure(problem:"Chưa đọc đủ dữ liệu. Hãy đợi Tệp tải xong rồi thử lại.",retryable:true)
                 }
                 return data
             }
@@ -139,7 +167,7 @@ struct InfinityInput {
     static func avatarCandidates(_ input: Data) throws -> [InfintyFiles.Entry] {
         let all = try codec(InfintyFiles.Archive(archive:input)).entries ?? []
         return all.filter { item in
-            !item.path.hasPrefix("__MACOSX/") && (item.content.starts(with:Data("UnityFS\0".utf8)) || item.content.starts(with:Data("glTF".utf8)) || item.path.lowercased().hasSuffix(".csv"))
+            !item.path.hasPrefix("__MACOSX/") && (item.content.starts(with:Data("UnityFS\0".utf8)) || item.content.starts(with:Data("glTF".utf8)) || AvatarHeadReport.recognizes(item.content,name:item.path))
         }
     }
     private static func codec(_ request:InfintyFiles.Archive) throws -> InfintyFiles.Archive {
@@ -154,25 +182,4 @@ struct InfinityInput {
         return output
     }
 
-}
-
-
-/// iOS grants access to a local copy, including items from iCloud and Files providers.
-struct InfinityPicker: UIViewControllerRepresentable {
-    let audio: Bool
-    let completion: ([URL]) -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(completion) }
-    func makeUIViewController(context:Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes:audio ? [.audio,.data] : [.item,.data],asCopy:true)
-        picker.allowsMultipleSelection = !audio
-        picker.delegate = context.coordinator
-        return picker
-    }
-    func updateUIViewController(_ picker:UIDocumentPickerViewController,context:Context) {}
-    final class Coordinator:NSObject,UIDocumentPickerDelegate {
-        let done:([URL])->Void
-        init(_ completion:@escaping ([URL])->Void) { done = completion; super.init() }
-        func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) { done(urls) }
-        func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) { done([]) }
-    }
 }

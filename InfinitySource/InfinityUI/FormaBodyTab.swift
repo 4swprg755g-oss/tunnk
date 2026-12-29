@@ -19,6 +19,7 @@ struct FormaBodyTab: View {
     let openFile: () -> Void
     let more: () -> Void
     let compare: () -> Void
+    let exportAsset: (Bool) -> Void
     @State private var panel: FormaPanel?
     @State private var options = StageSettings()
     @State private var scope = "changed"
@@ -35,7 +36,7 @@ struct FormaBodyTab: View {
                         viewport(state, frame)
                             .frame(height: expanded ? bounds.size.height : max(226, bounds.size.height * 0.43))
                         if !expanded {
-                            FormaControls(session: session, s: state,
+                            FormaControls(session: session, s: state, exportMesh:{ exportAsset(true) },
                                 sync: { scaleAll = false; panel = .sync },
                                 floatReport: { scope = state.dirty > 0 ? "changed" : "current"; panel = .floatReport })
                         }
@@ -58,8 +59,8 @@ struct FormaBodyTab: View {
                 Label("Nạp",systemImage:"doc.badge.plus").font(.subheadline.bold()).frame(minHeight:40)
             }.accessibilityLabel("Nạp tệp từ iPhone hoặc iCloud")
             Menu {
-                Button("Xuất assetindexer · Giữ thông số xương") { session.exportFile(model:false) }.disabled(session.source == nil)
-                Button("Xuất bản lưới · Chuyển sang ma trận") { session.exportSurface(allowUnchanged:true) }.disabled(session.source == nil)
+                Button("Xuất assetindexer · Giữ thông số xương") { exportAsset(false) }.disabled(session.source == nil)
+                Button("Xuất bản lưới · Chuyển sang ma trận") { exportAsset(true) }.disabled(session.source == nil)
                 Button("Xuất mẫu GLB") { session.exportFile(model: true) }
                 Button("So sánh với bản xuất", action: compare).disabled(session.source == nil)
             } label: {

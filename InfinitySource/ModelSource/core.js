@@ -210,7 +210,7 @@ function verifyHeads(before,after,map,values){
   }
  }
 }
-function checkedCopy(){
+function checkedCopy(follow=true){
  const copy=patched(raw,map,S.edits)
  verifyExport(copy,map,S.edits)
  verifyHeads(raw,copy,map,S.edits)
@@ -231,7 +231,7 @@ function checkedCopy(){
  }
  const bytes=new Uint8Array(copy),previous=new Uint8Array(raw)
  for(let i=0;i<bytes.length;i++)if(bytes[i]!==previous[i]&&!allowed.has(i))throw Error('Có dữ liệu thay đổi ngoài phần đã chọn. Không lưu tệp.')
- return followHeads(raw,copy,0,S.edits)
+ return follow ? followHeads(raw,copy,0,S.edits) : copy
 }
 const pole=(g,s,k,on)=>{
  const id=g+s+k
@@ -353,6 +353,13 @@ function inspectSource(){
  }
  return rows
 }
+function avatarDimensions(request,g){
+ const row=request.headScales?.[g]
+ if(request.headScales&&(!row||Object.keys(row).length!==3||
+    !['head','wide','depth'].every(k=>Number.isFinite(row[k])&&row[k]>=.1&&row[k]<=10)))
+  throw Error('Thiếu tỉ lệ đầu của Nam hoặc Nữ.')
+ return {...row,...request.dimensions}
+}
 function prepareAvatar(request){
  if(!raw)throw Error('Hãy nạp tệp Avatar.')
  const previous=S
@@ -360,8 +367,13 @@ function prepareAvatar(request){
  S=clone(S)
  try{
   for(const g of genders){
+   if(request.headScales){
+    if(headState(g)===2)mode(g,1)
+    S.mesh[g]=false
+    put(g+'headPole',1)
+   }
    const params=head(g)
-   for(const [key,value] of Object.entries(request.dimensions||{})){
+   for(const [key,value] of Object.entries(avatarDimensions(request,g))){
     if(!dimensionKeys.includes(key)||!Number.isFinite(value)||value<0.1||value>10)throw Error('Tỉ lệ cơ thể ngoài giới hạn.')
     if(['head','wide','depth'].includes(key))S.mesh[g]=false
     put(g+key,value)
@@ -397,7 +409,8 @@ function prepareAvatar(request){
     if((read(g+id)>1)!==on)pole(g,id[0],id.slice(1),on)
    }
   }
-  const data=encodeHeads(checkedCopy(),origin,S.mesh)
+  // A renamed attachment is never an AIMHEAD target, even on a previously edited file.
+  const data=encodeHeads(checkedCopy(!request.headScales),origin,S.mesh)
   const reread=parseFile(data)
   if(request.magic||Object.keys(request.groupMove||{}).length)for(const g of genders){
    const p=reread[g+'headMode'].profile,actual=offsets(g,k=>reread[g+k].base)
@@ -406,7 +419,7 @@ function prepareAvatar(request){
       throw Error('Vị trí của đầu và cổ sau khi ghi không khớp. Chưa xuất tệp.')
   }
   for(const g of genders){
-   for(const [key,value] of Object.entries(request.dimensions||{})){
+   for(const [key,value] of Object.entries(avatarDimensions(request,g))){
     if(Math.abs(reread[g+key].base-value)>.000011)throw Error('Sai tỉ lệ sau khi ghi '+g+' · '+key+'.')
    }
    if(request.pitch!=null&&Math.abs(reread[g+'pitch'].base-request.pitch)>.001)throw Error('Góc đầu sau khi ghi không khớp.')

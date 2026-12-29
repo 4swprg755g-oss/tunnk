@@ -23,9 +23,12 @@ struct InfintyHome: View {
     @ObservedObject var weather: WeatherFeed
     @ObservedObject var meter: FrameMeter
     let load: () -> Void
+    let pickExternal: () -> Void
     let historyLoad: (DeviceSpace.File) -> Void
     let navigate: (Destination) -> Void
     let link: () -> Void
+    let hasAvatarDraft: Bool
+    let export: () -> Void
     @State private var library = false
     @State private var historyChoice:DeviceSpace.File?
     @AppStorage("InfinityTab.showFPS") private var showFPS = true
@@ -68,8 +71,8 @@ struct InfintyHome: View {
                         }
                         Spacer()
                         if !music.title.isEmpty {
-                            Button { music.setEnabled(!music.playingLocal) } label: {
-                                Label(music.playingLocal ? "Tắt nhạc" : "Bật nhạc",systemImage:music.playingLocal ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            Button { music.togglePlayback() } label: {
+                                Label(music.playingLocal ? "Tạm dừng" : "Phát nhạc",systemImage:music.playingLocal ? "speaker.wave.2.fill" : "speaker.slash.fill")
                             }.font(.subheadline.bold()).frame(minHeight:40)
                         }
                     }
@@ -79,7 +82,7 @@ struct InfintyHome: View {
                 LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 11) {
                     tool("Nhạc & video","YouTube · Nhạc nền","play.rectangle") { navigate(.settings) }
                     tool("Cơ thể","Mô hình 3D","cube") { navigate(.bodyTab) }
-                    tool("Avatar","4 mẫu · Đầu và cổ","person.crop.square") { navigate(.avatar) }
+                    tool("Avatar","6 mẫu · Đầu và cổ","person.crop.square") { navigate(.avatar) }
                     tool("Thư viện","Tệp gốc và bản xuất","tray.full.fill") { library = true }
                 }
                 DetailLink(symbol: "antenna.radiowaves.left.and.right", title: "Kết nối bằng mã",
@@ -104,7 +107,7 @@ struct InfintyHome: View {
             }
             Text(session.state?.filename.isEmpty == false ? (session.state?.filename ?? "") : "Chọn assetindexer hoặc GLB")
                 .font(.system(.headline, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-            if let bytes = session.source {
+            if let bytes = session.importedOriginal ?? session.source {
                 HStack(spacing: 9) {
                     Text("\(bytes.count) byte").monospacedDigit()
                     Circle().frame(width: 3, height: 3)
@@ -115,14 +118,22 @@ struct InfintyHome: View {
                 Signal(samples: samples(bytes)).stroke(LinearGradient(colors: [.accentColor.opacity(0.22),.accentColor,.accentColor.opacity(0.46)], startPoint: .leading, endPoint: .trailing),
                     style: StrokeStyle(lineWidth: 2.4, lineCap: .round)).frame(height: 41).accessibilityHidden(true)
             }
-            if let bytes = session.source {
+            if let bytes = session.importedOriginal ?? session.source {
                 Text(BundledInfo.isOriginal(bytes) ? "Đang dùng mẫu tích hợp" : "Đang dùng bản nhập • Bản gốc vẫn được giữ riêng")
                     .font(.caption).foregroundColor(.secondary)
             }
+            if hasAvatarDraft {
+                Label("Có chỉnh sửa trong Avatar",systemImage:"pencil.circle")
+                    .font(.caption.bold()).foregroundColor(.accentColor)
+            }
             OriginalSave(size:session.source?.count ?? 46192)
+            Button(action:load) {
+                Label("Thư viện và bản gốc",systemImage:"books.vertical")
+                    .font(.subheadline.weight(.medium)).frame(minHeight:36)
+            }.buttonStyle(.borderless)
             HStack(spacing: 10) {
-                Button(action: load) { Label("Nạp tệp", systemImage: "arrow.down.doc.fill") }.buttonStyle(AccentButton())
-                Button { session.exportFile(model: false) } label: { Label("Xuất tệp",systemImage: "square.and.arrow.up") }
+                Button(action: pickExternal) { Label("Nạp từ Tệp", systemImage: "arrow.down.doc.fill") }.buttonStyle(AccentButton())
+                Button(action:export) { Label("Xuất tệp",systemImage: "square.and.arrow.up") }
                     .buttonStyle(AccentButton(filled: false)).disabled(session.source == nil)
             }
         }.padding(18).background(

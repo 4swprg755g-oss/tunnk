@@ -5,7 +5,7 @@ enum AvatarPreset: Int, CaseIterable, Identifiable {
     // Use a new persisted identifier so that a removed preset never becomes R8.
     case diTat = 1, aimDrag = 2, aimR8 = 11, headGroup = 12, chestPose = 13, aimHead = 14
     var id: Int { rawValue }
-    var isSlot: Bool { self == .aimR8 || self == .aimHead }
+    var isSlot: Bool { self == .aimR8 }
     var title: String {
         switch self {
         case .diTat: return "1 · AIM Dị Tật"
@@ -56,6 +56,9 @@ struct CustomAvatarProfile: Identifiable, Codable {
     var magicNeck: Float? = nil
     var linkR8: Bool? = nil
     var r8Edits: [Int:Float]? = nil
+    // Missing in build 112 share codes, which only resized the existing head.
+    var headAttachment: Bool? = nil
+    var usesHeadAttachment: Bool { preset == .aimHead && headAttachment == true }
     var headRows: [[Float]]? = nil
     var headTemplate: [[Float]] { headRows ?? AvatarNumbers.aimHead }
     func headValues(_ sex:Int) -> [Float] {
@@ -235,7 +238,7 @@ enum AvatarNumbers {
     ]
     static func validHeadRows(_ rows: [[Float]]) -> Bool {
         rows.count == 2 && rows.allSatisfy { row in
-            valid(row,count:10) && row[3...6].contains(where: { $0 != 0 }) && row[7...9].allSatisfy({ $0 != 0 })
+            valid(row,count:10) && row[3...6].contains(where: { $0 != 0 }) && row[7...9].allSatisfy({ (0.1...10).contains($0) })
         }
     }
     struct Slot {
@@ -266,7 +269,6 @@ enum AvatarNumbers {
     }
     static func applyR8(_ profile:CustomAvatarProfile, to source:Data, name:String) throws -> PatchResult {
         guard profile.preset.isSlot, profile.safeToImport else { throw Issue("Kiểm tra thông số điểm gắn.") }
-        let isHead = profile.preset == .aimHead
         let original = try resolveR8(source)
         if profile.linkR8 == true {
             guard original.both.allSatisfy({ $0.bone.name == "bone_Head" && $0.bone.parent == 2753558450 })
@@ -274,16 +276,16 @@ enum AvatarNumbers {
         }
         var edits = profile.r8Edits ?? [:]
         if profile.linkR8 == true {
-            for (i,value) in (isHead ? profile.headValues(0) : r8Linked).enumerated() where edits[i] == nil { edits[i] = value }
+            for (i,value) in r8Linked.enumerated() where edits[i] == nil { edits[i] = value }
         }
         let slots = edits.keys.sorted()
         var output = source
         var rows: [PatchChangeRow] = []
-        for (sex,item) in original.both.enumerated() {
+        for item in original.both {
             var values = item.values
             for i in slots {
                 guard values.indices.contains(i), let common = edits[i] else { throw Issue("Không nhận diện được thông số điểm gắn.") }
-                let value = isHead ? profile.headValues(sex)[i] : common
+                let value = common
                 values[i] = value
                 UnityFSEngine.writeFloat32(value,into:&output,at:item.bone.offset+4*i)
                 rows.append(PatchChangeRow(field:item.title+" · "+BodyLayout.titles[i],
@@ -294,18 +296,18 @@ enum AvatarNumbers {
             }
         }
         let reread = try resolveR8(output)
-        for (sex,pair) in zip(original.both,reread.both).enumerated() {
+        for pair in zip(original.both,reread.both) {
             let (before,after) = pair
             guard before.bone.key == after.bone.key && before.bone.name == after.bone.name &&
                   before.bone.parent == after.bone.parent else { throw Issue("Liên kết xương đã thay đổi.") }
             for i in 0..<10 {
-                let expected = isHead ? profile.headValues(sex)[i] : (edits[i] ?? before.values[i])
+                let expected = edits[i] ?? before.values[i]
                 guard expected.bitPattern == after.values[i].bitPattern else {
                     throw Issue("Không đối chiếu được " + BodyLayout.titles[i] + " của " + before.title)
                 }
             }
         }
-        var lines = [isHead ? "AIMHEAD · Nam và Nữ" : "AIM R8 · Nam và Nữ"]
+        var lines = ["AIM R8 · Nam và Nữ"]
         if profile.linkR8 == true { lines.append("bone_Left_Weapon → bone_Head · Cha bone_Spine1") }
         if slots.isEmpty { lines.append("Giữ nguyên dữ liệu điểm gắn trong tệp.") }
         else {

@@ -8,6 +8,12 @@ final class AvatarDestination: ObservableObject {
         let bytes:Data
         let source:Data?
     }
+    struct SelectedInput:Identifiable {
+        let id = UUID()
+        let name:String
+        let bytes:Data
+    }
+    @Published var selectedInput:SelectedInput?
     @Published private(set) var latest:Generated?
     @Published private(set) var target: AvatarVault.Target?
     @Published private(set) var automatic = false
@@ -91,7 +97,7 @@ final class AvatarDestination: ObservableObject {
         } catch { status = error.localizedDescription }
     }
     func cancelSelection() { selection = nil; status = "Đã hủy chọn tệp mới." }
-    func load(_ session: FormaSession) {
+    func load() {
         guard let item = target, !busy else { return }
         busy = true
         status = "Đang đọc từ đích…"
@@ -102,7 +108,7 @@ final class AvatarDestination: ObservableObject {
                     try AvatarVault.readTarget(item)
                 }.value
                 status = "Đã đọc \(data.count) byte từ đích."
-                session.open(data,name:item.name)
+                selectedInput = SelectedInput(name:item.name,bytes:data)
             } catch { status = error.localizedDescription }
         }
     }
@@ -208,7 +214,7 @@ struct DestinationCard: View {
             .font(.footnote.bold()).foregroundColor(.accentColor)
         Label(item.name,systemImage:"doc.fill").font(.subheadline.bold()).textSelection(.enabled)
         if !fromExport {
-            Button { dest.load(session) } label: {
+            Button { dest.load() } label: {
                 Label("Nạp từ đích",systemImage:"square.and.arrow.down")
             }.buttonStyle(AccentButton(filled:true))
         } else {
