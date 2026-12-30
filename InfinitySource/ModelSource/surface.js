@@ -1,8 +1,12 @@
 import {Matrix4, Quaternion, Vector3} from 'three'
 import {parseFile} from './asset.js'
 import keys from './ids.json'
-// Only bake these transforms. Matrix slot 15 belongs to the pillar editor.
-const animated=new Set(['Bip01','Hips','Spine','Head','Neck'].map(name=>keys[name][0]))
+// Select by stable IDs. An attachment may have been renamed to a body bone.
+// Do not bake props, column markers, or the visibility sentinel into the skin.
+const limbs=['Clav','Arm','ForeArm','Hand','LegUpper','Leg','Ankle']
+const animated=new Set(['Bip01','Hips','Spine','Head','Neck',
+ ...['Left','Right'].flatMap(side=>limbs.map(name=>side+name))].map(name=>keys[name][0]))
+const masked=(pose)=>pose.slice(7).every(n=>Math.abs(n)<=.00101)
 const bad=msg=>{throw new Error(msg||'Không đối chiếu được lưới. Hãy dùng bản Xương hoặc nạp lại bản gốc.')}
 function values(view,offset,n){return Array.from({length:n},(_,i)=>view.getFloat32(offset+4*i,true))}
 function local(v){
@@ -17,7 +21,7 @@ function matrix(d,at){
  return new Matrix4().fromArray(a).transpose()
 }
 function validate(a,b){
- if(!a.elements.every((x,i)=>Number.isFinite(x)&&Math.abs(x-b.elements[i])<=4e-5*(1+Math.abs(b.elements[i]))))bad()
+ if(!a.elements.every((x,i)=>Number.isFinite(x)&&Number.isFinite(b.elements[i])&&Math.abs(x-b.elements[i])<=4e-5*(1+Math.abs(b.elements[i]))))bad()
 }
 export function surface(reference,logical){
  if(!reference||reference.byteLength!==logical.byteLength)bad()
@@ -37,12 +41,17 @@ export function surface(reference,logical){
    if(!base||!!node.bind!==!!base.bind)bad()
    if(node.parent!==base.parent&&![keys.Head[0],3097930275,3941857333].includes(node.hash))bad()
    const pose=values(desired,node.offset,10)
-   const from=animated.has(node.hash)?values(src,base.offset,10):pose
+   const previous=values(src,base.offset,10)
+   const transfer=animated.has(node.hash)&&!masked(pose)&&!masked(previous)
+   const from=transfer?previous:pose
    // A structural change stays on the skeleton, including its name and orientation.
    const structural=node.parent!==base.parent||node.name!==base.name
-   if(structural&&animated.has(node.hash)){
+   if(structural&&transfer){
     if(node.parent!==base.parent)from.splice(0,7,...pose.slice(0,7))
-    if(node.name!==base.name)from.splice(3,7,...pose.slice(3))
+    // Preserve the cut-head sign convention. A pure neck/hips name exchange
+    // must not erase scale deltas on those bones.
+    if(node.name!==base.name&&node.hash===keys.Neck[0]&&before.mode!==after.mode)
+     from.splice(3,7,...pose.slice(3))
    }
    if(pose.some((x,i)=>x!==from[i])){
     changed.add(node.hash)
@@ -51,6 +60,7 @@ export function surface(reference,logical){
    a.set(node.hash,from);b.set(node.hash,pose)
   }
   let count=0
+  const covered=new Set(),written=new Set()
   for(const node of bones){
    if(!node.bind||!changed.size)continue
    let cursor=node
@@ -60,6 +70,7 @@ export function surface(reference,logical){
     seen.add(cursor.hash);chain.unshift(cursor.hash);cursor=byID.get(cursor.parent)
    }
    if(!chain.some(key=>changed.has(key)))continue
+   for(const key of chain)if(changed.has(key))covered.add(key)
    // Ancestors shared by the original and target poses cancel exactly.
    const tail=chain.slice(chain.findIndex(key=>changed.has(key)))
    const product=table=>tail.reduce((m,key)=>m.multiply(local(table.get(key))),new Matrix4())
@@ -75,10 +86,38 @@ export function surface(reference,logical){
    }
    if(out.getUint32(node.bind,true)!==desired.getUint32(node.bind,true))bad()
    validate(base.multiply(matrix(out,at)),expected)
+   written.add(node.hash)
    count++
   }
-  if(changed.size&&!count)bad()
-  counters.push((g==='M'?'Nam':'Nữ')+' · '+count+' ma trận')
+  if(covered.size!==changed.size)bad('Có xương đã chỉnh nhưng thiếu ma trận lưới con. Hãy xuất bản Xương.')
+  // Verify the final serialized world transforms, not just the calculated
+  // target matrix. Use the actual ancestry of the output, including new parents.
+  const world=(d,table)=>{
+   const memo=new Map(),visiting=new Set()
+   function get(id){
+    if(!table.has(id))return new Matrix4()
+    if(memo.has(id))return memo.get(id)
+    if(visiting.has(id))bad()
+    visiting.add(id)
+    const node=table.get(id)
+    const result=get(node.parent).clone().multiply(local(values(d,node.offset,10)))
+    visiting.delete(id);memo.set(id,result)
+    return result
+   }
+   return get
+  }
+  if(count){
+   const targetWorld=world(desired,byID),writtenWorld=world(out,byID)
+   for(const node of bones){
+    if(!node.bind)continue
+    const at=node.bind-60
+    if(out.getUint32(node.bind,true)!==desired.getUint32(node.bind,true))bad()
+    if(!written.has(node.hash))continue
+    validate(writtenWorld(node.hash).clone().multiply(matrix(out,at)),
+             targetWorld(node.hash).clone().multiply(matrix(desired,at)))
+   }
+  }
+  counters.push((g==='M'?'Nam':'Nữ')+' · '+changed.size+' xương · '+count+' ma trận')
  }
  parseFile(output)
  return {output,report:counters.join('\n')}

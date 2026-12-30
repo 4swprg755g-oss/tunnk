@@ -37,6 +37,7 @@ struct InfinityWorkspace: View {
     @State private var queuedProfile: CustomAvatarProfile?
     @State private var includeAvatar = false
     @State private var outputMesh = false
+    @AppStorage("Infinity.avatar.meshExport") private var preferMesh = true
     @State private var toast = ""
     @State private var ticket = UUID()
     @Environment(\.scenePhase) private var phase
@@ -92,7 +93,14 @@ struct InfinityWorkspace: View {
             if number > 1 && !session.externalReady { confirm("Đã nạp \(session.source?.count ?? 0) byte") }
         }
         .onChange(of:destination.selectedInput?.id) { _ in drainInbox() }
-        .onChange(of:session.openModel) { _ in openInfinity(.bodyTab); confirm("Đã nạp mẫu 3D") }
+        .onChange(of:session.editRevision) { _ in
+            if selected == .bodyTab { reconcileSizes() }
+        }
+        .onChange(of:session.openModel) { _ in
+            reconcileSizes()
+            openInfinity(.bodyTab)
+            confirm("Đã nạp mẫu 3D")
+        }
     }
     private var presentingPanels: some View {
         observingSession
@@ -168,6 +176,7 @@ struct InfinityWorkspace: View {
         else { session.exportFile(model:false) }
     }
     private func exportTogether() {
+        if selected == .bodyTab { reconcileSizes() }
         do {
             let writer = AvatarWriter(session:session,draft:draft)
             let rendered = try writer.render(gender:session.state?.g ?? "M",bakeToMesh:outputMesh)
@@ -224,7 +233,7 @@ struct InfinityWorkspace: View {
         switch selected {
         case .home:
             InfintyHome(session:session,weather:weather,meter:meter,load:sources,pickExternal:{ chooseExternal(false,false) },historyLoad:reviewHistory,navigate:switchTo,link:peers,
-                        hasAvatarDraft:draft.hasAvatarDraft,export:{ exportAsset(mesh:false) })
+                        hasAvatarDraft:draft.hasAvatarDraft,export:{ exportAsset(mesh:preferMesh) })
         case .avatar:
             AvatarPage(session:session,store:store,draft:$draft,load:sources,importAvatar:importAvatar,importFolder:{ chooseExternal(false,false,folder:true) },link:peers,
                        goBody:{switchTo(.bodyTab)})
@@ -264,7 +273,17 @@ struct InfinityWorkspace: View {
             if ticket == id { toast = "" }
         }
     }
+    private func reconcileSizes() {
+        guard let rig = session.state?.avatarByRig, let m = rig["M"], let f = rig["F"],
+              !draft.explicitDimensions.isEmpty else { return }
+        draft.reconcileBody(male:m.dimensions,female:f.dimensions)
+    }
     private func switchTo(_ next:Destination) {
+        if selected == .bodyTab && next != .bodyTab { reconcileSizes() }
+        if next == .bodyTab && selected != .bodyTab {
+            do { try session.applyBodyDimensions(draft.explicitDimensions) }
+            catch { session.notice = error.localizedDescription; return }
+        }
         if next == .bodyTab && (session.state?.tab == "aim" || session.state?.tab == "float") {
             session.send("tab","head")
         }
@@ -363,14 +382,13 @@ struct InfinityWorkspace: View {
         importID = id
         importTask = Task { @MainActor in
             let worker: Task<ImportBatch, Never> = Task.detached(priority:.userInitiated) { scan() }
-            var result = await withTaskCancellationHandler(operation:{ await worker.value },onCancel:{ worker.cancel() })
+            let result = await withTaskCancellationHandler(operation:{ await worker.value },onCancel:{ worker.cancel() })
             guard !Task.isCancelled, id == importID else { return }
             importTask = nil
             busy = false
             if pose && !result.items.isEmpty {
                 // Keep paired CSV imports available in the regular Avatar editor.
-                if draft.preset == .externalPose { result.restrictToAssets() }
-                else if !result.items.contains(where:{ !$0.isModel && $0.headRows == nil }) {
+                if !result.items.contains(where:{ !$0.isModel && $0.headRows == nil }) {
                     poseImport = false
                 }
             }
@@ -409,7 +427,7 @@ struct InfinityWorkspace: View {
             draft = .start
             if retainPreset || retainPose { draft.selectPreset(activePreset,keepPosition:false) }
         }
-        if chosen.isModel { confirm("Đã áp dụng cấu hình 3D") }
+        if chosen.isModel { reconcileSizes(); confirm("Đã áp dụng cấu hình 3D") }
         else if chosen.bytes != chosen.working { confirm("Đang chỉnh trên bản giải nén") }
         else { confirm("Đã mở " + chosen.name) }
         if let rows = extra {

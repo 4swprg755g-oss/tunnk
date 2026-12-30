@@ -1,4 +1,4 @@
-# Infinity 10.0 · build 117 · standalone and nested projects
+# Infinity 10.0 · build 118 · standalone and nested projects
 name: Infinity IPA
 run-name: Infinity IPA · ${{ inputs.ticket }}
 on:

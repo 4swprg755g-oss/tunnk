@@ -2,11 +2,11 @@ import Foundation
 import CryptoKit
 
 enum AvatarPreset: Int, CaseIterable, Identifiable {
-    // Use a new persisted identifier so that a removed preset never becomes R8.
+    // IDs 13, 18 and 19 are retired. Never assign a removed ID to another preset.
     case diTat = 1, aimDrag = 2, aimR8 = 11, headGroup = 12, aimHead = 14
-    case neckOne = 15, abdomen = 16, aimLock = 17, externalPose = 19, aimMagic = 20
+    case neckOne = 15, abdomen = 16, aimLock = 17, aimMagic = 20
     var id: Int { rawValue }
-    var needsExternalAsset: Bool { self == .externalPose || self == .headGroup }
+    var needsExternalAsset: Bool { self == .headGroup }
     var attachmentName: String { self == .aimMagic ? "bone_Spine" : "bone_Head" }
     var isSlot: Bool { self == .aimR8 }
     // XYZ, quaternion XYZW, XYZ. nil preserves the same component from
@@ -40,7 +40,6 @@ enum AvatarPreset: Int, CaseIterable, Identifiable {
         case .neckOne: return "5 · AIM NECK"
         case .abdomen: return "6 · AIM Bụng"
         case .aimLock: return "7 · AIMLOCK"
-        case .externalPose: return "8 · Tư thế Dị Tật"
         case .aimMagic: return "9 · AIMMAGIC"
         }
     }
@@ -81,8 +80,6 @@ struct CustomAvatarProfile: Identifiable, Codable {
     var dragY: Float? = nil
     var editedPositionAxes: [Int]? = nil
     var headPose: [String:Float]? = nil
-    var neckFollow: Float? = nil
-    var swapNeckHips: Bool? = nil
     var selectedAttachment: [Float?]? { preset.attachmentTemplate }
     var linkR8: Bool? = nil
     var r8Edits: [Int:Float]? = nil

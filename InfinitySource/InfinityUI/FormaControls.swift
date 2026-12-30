@@ -1,5 +1,38 @@
 import SwiftUI
 
+struct BodySizeBadge: View {
+    let scale: Float
+    var body: some View {
+        Text(String(format:"Toàn thân %.4g%%",Double(scale)*100))
+            .font(.system(.caption,design:.rounded).weight(.semibold))
+            .monospacedDigit().foregroundColor(.white).lineLimit(1).fixedSize()
+            .padding(.horizontal,10).padding(.vertical,6)
+            .background(Ink.canvas.opacity(0.72),in:Capsule())
+            .allowsHitTesting(false)
+    }
+}
+
+struct BodyScaleSteps: View {
+    let scale: Double
+    let apply: (Double) -> Void
+    var body: some View {
+        HStack(spacing:6) {
+            ForEach([0.8,1.0,1.25,1.5,2.0],id:\.self) { factor in
+                let selected = abs(scale-factor) < 0.0001
+                Button { apply(factor) } label: {
+                    Text(String(format:"%.0f%%",factor*100))
+                        .font(.system(.subheadline,design:.rounded).weight(.semibold)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth:.infinity,minHeight:42)
+                        .foregroundColor(selected ? Color.accentColor : Color.primary)
+                        .background(selected ? Color.accentColor.opacity(0.2) : Color.white.opacity(0.075),
+                                    in:RoundedRectangle(cornerRadius:11))
+                }.buttonStyle(.plain).accessibilityLabel("Kích cỡ toàn thân " + String(Int((factor*100).rounded())) + "%")
+            }
+        }
+    }
+}
+
 private struct Region: Identifiable {
     let id: String
     let title: String
@@ -145,11 +178,11 @@ struct FormaControls: View {
                         if !s.toggles.isEmpty { pillarPanel }
                         if s.tab == "gun" || s.tab == "torso" { presets }
                         ForEach(s.rows) { row in FormaControl(session: session, row: row).disabled(s.tab == "head" && s.hidden) }
-                        if s.tab == "head" || s.tab == "torso" {
+                        if s.tab != "gun" {
                             Button { exportMesh() } label: {
-                                Label("Xuất bản lưới đầu, cổ và thân",systemImage:"cube.transparent")
+                                Label("Xuất bản Lưới toàn thân",systemImage:"cube.transparent")
                             }.buttonStyle(AccentButton(filled:false)).disabled(s.filename.isEmpty)
-                            Text("Thử khi hoạt ảnh đặt lại xương. Dùng chế độ Xương, chỉnh tỉ lệ rồi bấm nút này để chuyển thay đổi sang lưới. Giữ bản Xương để chỉnh tiếp.").hint()
+                            Text("Ghi tỉ lệ đầu, cổ, thân, tay, vai và chân vào ma trận lưới. Lưu thêm bản Xương để chỉnh tiếp.").hint()
                         }
                         Text("Chạm vào số để nhập chính xác. Chụm hai ngón để thu phóng. Bấm Vừa khung để căn lại sau khi đổi kích cỡ.")
                             .font(.caption).foregroundColor(.secondary).padding(.bottom, 16)
@@ -262,6 +295,9 @@ struct FormaControls: View {
                 }
             }
         } else {
+            Text("Kích cỡ toàn thân · Nam và Nữ").font(.headline)
+            BodyScaleSteps(scale:Double(s.avatarDimensions["size"] ?? 1)) { session.send("edit","size",$0) }
+            Text("Chọn phần trăm để đổi kích cỡ trong tệp. Kính lúp chỉ thay đổi góc nhìn.").hint()
             HStack {
                 chip("Thấp") { session.send("edit", "stature", 0.7) }
                 chip("Chuẩn") { session.send("edit", "stature", 1) }

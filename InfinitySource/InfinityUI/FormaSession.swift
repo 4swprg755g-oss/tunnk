@@ -219,6 +219,10 @@ final class FormaSession: ObservableObject {
         return result
     }
 
+    func applyBodyDimensions(_ dimensions:[String:Float]) throws {
+        guard !dimensions.isEmpty, source != nil else { return }
+        _ = try call(["op":"bodyDimensions","dimensions":dimensions])
+    }
     func send(_ operation: String, _ key: String = "", _ value: Double = 0, _ side: String = "") {
         do { _ = try call(["op": operation, "k": key, "n": value, "side": side]) }
         catch { notice = error.localizedDescription }
@@ -324,11 +328,11 @@ final class FormaSession: ObservableObject {
             let baked = try surfaceOutput(logical)
             if allowUnchanged && baked.bytes == logical {
                 output = FormaOutput(name:state?.filename ?? "assetindexer",bytes:logical,isModel:false,
-                    headReadback:try audit(logical,preserveHead:false))
+                    headReadback:(logical == source ? "Tệp chưa đổi. Thu phóng khung xem chỉ đổi camera.\n" : "Không có thay đổi cần chuyển sang lưới. Đã giữ bản Xương.\n") + (try audit(logical,preserveHead:false)))
                 return
             }
             guard baked.bytes != logical else {
-                notice = "Chưa có thay đổi mới để chuyển sang lưới. Dùng Xương rồi chỉnh đầu, cổ hoặc thân trước khi tạo bản lưới."
+                notice = "Chưa có thay đổi để chuyển sang lưới. Chỉnh kích cỡ hoặc tư thế trước. Thu phóng khung xem không thay đổi tệp."
                 return
             }
             let report = try audit(logical, preserveHead:false)
@@ -423,6 +427,13 @@ struct FormaExportSheet: View {
                         Button { dismiss(); useAvatar() } label: {
                             Label(file.editable == nil ? "Dùng làm nguồn mới" : "Chỉnh tiếp bằng bản Xương", systemImage: "person.crop.square")
                         }
+                    }
+                }
+                if let logical = file.editable, !file.isModel {
+                    Section("Bản Xương để chỉnh tiếp") {
+                        LibrarySave(label:"Lưu thêm bản Xương",bytes:logical,
+                                    name:chosenName + ".bones",source:source,originalName:sourceName)
+                        Text("Bản Lưới chứa các ma trận đã ghi. Bản Xương giữ các giá trị của thanh chỉnh.").font(.caption)
                     }
                 }
                 if !file.isModel && !file.localOnly { DestinationExport(file:file) }

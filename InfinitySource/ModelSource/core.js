@@ -23,12 +23,17 @@ const lr=()=>dual()?(S.side==='B'?sides:[S.side]):S.tab==='gun'||S.tab==='aim'?[
 const head=g=>offsets(g,k=>read(g+k))
 const profile=g=>map[g+'headMode']?.profile
 const valid=(v,k)=>Number.isFinite(v)&&(positions.includes(k.replace(/^aux_/,''))||neckKeys.includes(k)||shiftKeys.includes(k)?Math.abs(v)<100:Math.abs(v)<=100000)
+function splitAxes(id,fields=map){
+ const f=fields[id]
+ return f?.targets?.length>1&&f.key!==poleKeys[f.tab]&&
+   f.targets.some(t=>Math.abs(t.orig-f.targets[0].orig)>.00001)
+}
 function put(id,v){
  const field=map[id]
  if(!field)return
  const n=Math.fround(v)
  if(!valid(n,field.key))throw Error('Giá trị vượt phạm vi hỗ trợ.')
- if(n===Math.fround(field.base)||(field.key==='pitch'&&Math.abs(n-field.base)<.00002))delete S.edits[id];else S.edits[id]=n
+ if((n===Math.fround(field.base)&&!splitAxes(id))||(field.key==='pitch'&&Math.abs(n-field.base)<.00002))delete S.edits[id];else S.edits[id]=n
 }
 function shown(g,s,on){const a=new Set(S.shown[g]);if(on)a.add(s);else a.delete(s);S.shown[g]=[...a]}
 function normalize(){
@@ -168,7 +173,7 @@ function load(a){
  const old=S
  const state=fresh();state.g=old.g;state.mesh={...item.mesh}
  if(a.keep){
-  for(const [id,n] of Object.entries(old.edits))if(next[id]&&Math.fround(n)!==Math.fround(next[id].base))state.edits[id]=n
+  for(const [id,n] of Object.entries(old.edits))if(next[id]&&(Math.fround(n)!==Math.fround(next[id].base)||splitAxes(id,next)))state.edits[id]=n
   for(const [id,n] of Object.entries(old.saved))if(next[id])state.saved[id]=n
  }
  verifyExport(patched(buf,next,state.edits),next,state.edits)
@@ -276,7 +281,7 @@ function state(){
    const vals=lr().filter(s=>has(g+s+k)).map(s=>read(g+s+k))
    if(!vals.length)continue
    const p=k===poleKeys[tab]
-   add(k,label,vals[0],p?1:.1,p?5000:10,p?1:.01,p?'':'×',new Set(vals).size>1)
+   add(k,label,vals[0],p?1:.1,p?5000:10,p?1:.01,p?'':'×',new Set(vals).size>1||lr().some(s=>!(g+s+k in S.edits)&&splitAxes(g+s+k)))
   }
  }
  const toggles=[]
@@ -386,6 +391,9 @@ function prepareAvatar(request){
     if(['head','wide','depth'].includes(key))S.mesh[g]=false
     put(g+key,value)
    }
+   if(!request.magic&&!Object.keys(request.groupMove||{}).length&&headState(g)===1&&!S.mesh[g]&&
+      ['neck','neckW'].some(key=>request.dimensions?.[key]!=null)&&positions.some(key=>g+key in S.edits))
+      setHead(g,params)
    if(request.magic||Object.keys(request.groupMove||{}).length){
     for(const [key,v] of Object.entries(request.groupMove||{})){
      if(!axes.includes(key)||!Number.isFinite(v)||Math.abs(v)>({drop:.801,front:.451,shift:.551})[key])
@@ -509,8 +517,27 @@ function invoke(a){
   }else if(op==='side')S.side=k
   else if(op==='aux'){S.extra=k==='extra';S.both=k==='both'}
   else if(op==='visible'){ for(const g of gendersIn())if(sites(g).includes(S.side))shown(g,S.side,n===1) }
-  else if(['edit','drag','reset','sync','mode','place','hide','pole','import','restore','aimPole','mesh'].includes(op)){
+  else if(['bodyDimensions','edit','drag','reset','sync','mode','place','hide','pole','import','restore','aimPole','mesh'].includes(op)){
    changed=true
+   if(op==='bodyDimensions'){
+    if(!raw||!a.dimensions||!Object.keys(a.dimensions).length)throw Error('Chưa có tỉ lệ cần áp dụng.')
+    const entries=Object.entries(a.dimensions)
+    if(entries.some(([key,v])=>!dimensionKeys.includes(key)||!Number.isFinite(v)||v<.1||v>10))
+      throw Error('Tỉ lệ cơ thể phải nằm trong khoảng 0,1 đến 10.')
+    // Switching tabs again must not create a second history entry or clear redo.
+    const different=(g,k,v)=>read(g+k)!==Math.fround(v)||(!(g+k in S.edits)&&splitAxes(g+k))
+    if(!genders.some(g=>entries.some(([k,v])=>different(g,k,v))))return {state:state(),frame:frame()}
+    for(const g of genders){
+     const before=head(g)
+     for(const [key,v] of entries){
+      if(!different(g,key,v))continue
+      if(['head','wide','depth'].includes(key))S.mesh[g]=false
+      put(g+key,v)
+     }
+     if(entries.some(([key])=>key==='neck'||key==='neckW')&&headState(g)===1&&!S.mesh[g]&&positions.some(key=>g+key in S.edits))setHead(g,before)
+    }
+    encodeHeads(checkedCopy(),origin,S.mesh)
+   }
    if(op==='edit'||op==='drag'){
     const r=state().rows.find(r=>r.id===k)
     if(!r||r.locked||!Number.isFinite(n))throw Error('Không thể chỉnh thông số này.')

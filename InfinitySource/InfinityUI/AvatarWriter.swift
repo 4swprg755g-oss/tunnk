@@ -67,20 +67,10 @@ struct AvatarWriter {
         }
         let base = try session.prepareAvatar(draft,keep:true)
         switch draft.preset {
-        case .headGroup, .externalPose:
+        case .headGroup:
             guard let original = session.source else { throw AvatarNumbers.Issue("Nạp tệp trước khi chỉnh.") }
-            var bytes = base
-            var details = [PatchChangeRow]()
-            var lines = [String]()
-            if draft.swapNeckHips == true {
-                let swap = NameExchange.exchange(bytes,name:name)
-                guard NameExchange.verified(bytes,swap) else { throw AvatarNumbers.Issue("Không xác minh được tên cổ và hông.") }
-                bytes = swap.outputData
-                details += swap.changes
-                lines.append(swap.summary)
-            }
-            lines.append(try session.audit(bytes,preserveHead:false))
-            return try AvatarNumbers.makeResult(bytes,name:name,original:original,summary:lines.joined(separator:"\n"),changes:details)
+            let report = try session.audit(base,preserveHead:false)
+            return try AvatarNumbers.makeResult(base,name:name,original:original,summary:report,changes:[])
         case .aimDrag:
             let drag = try session.dragPatch(base,name:name,values:draft.sharedDrag,action:"dragLocal")
             return try session.alignHead(drag,key:3941857333)
@@ -128,9 +118,6 @@ struct AvatarWriter {
     func render(gender: String, bakeToMesh: Bool) throws -> (patch: PatchResult, file: FormaOutput) {
         guard let source = session.source else { throw AvatarNumbers.Issue("Nạp tệp trước khi xuất.") }
         let candidate = try makePatch()
-        if draft.preset == .externalPose && candidate.outputData == source {
-            throw AvatarNumbers.Issue("Tư thế chưa thay đổi. Hãy chỉnh vị trí, góc đầu hoặc bật đổi tên cổ và hông trước khi xuất.")
-        }
         let detail = try session.audit(candidate.outputData,preserveHead:false)
         let summary = draft.preset == .headGroup ? detail : candidate.summary + "\n" + detail
         let patch = try AvatarNumbers.makeResult(candidate.outputData,name:candidate.fileName,original:source,

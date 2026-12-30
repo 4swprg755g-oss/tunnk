@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 117
+# Infinity 10.0 · Bản dựng 118
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -10,9 +10,18 @@ Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số b
 
 Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 
-## Điểm mới trong bản 117
+## Chỉnh kích cỡ trong bản 118
 
-- **Avatar → Thêm Atena** là tên mới của mục **Chỉnh cơ thể cho Nam và Nữ**. Các thanh chỉnh, khoảng giá trị và cách ghi dữ liệu giữ nguyên.
+1. Nạp tệp và mở **Avatar → Kích cỡ toàn thân** hoặc **Cơ thể → Thân**. Bấm **125%** để thử hoặc nhập tỉ lệ chính xác. Dòng **Toàn thân** trong khung 3D hiển thị tỉ lệ đang chỉnh. Kính lúp, chụm ngón tay và nút vừa khung chỉ thay đổi góc nhìn.
+2. Khi mở Cơ thể, các kích thước đã chỉnh ở Avatar được đưa vào bộ chỉnh chung. Có thể hoàn tác cả nhóm bằng một lần bấm. Khi chỉnh tiếp trong Cơ thể, ứng dụng cập nhật các giá trị tương ứng ở Avatar. Các trục chưa chỉnh vẫn lấy số riêng của từng bộ khung.
+3. Trong **Avatar**, chọn **Lưới** rồi tạo tệp. Trong **Cơ thể**, chọn **Xuất → Lưới**. Chọn **Cơ thể và Avatar** nếu cần ghép thêm mẫu. Lưới là lựa chọn mặc định mới ở Avatar. Trang chủ dùng chung lựa chọn này. Bản Lưới ghi biến đổi vào các ma trận liên quan của cả Nam và Nữ, gồm cả vai, tay và chân. Màn hình kết quả hiển thị số ma trận đã kiểm tra.
+4. Chọn **Lưu thêm bản Xương** để giữ các giá trị thanh chỉnh. Sau khi mở lại bản Lưới, các số trên thanh có thể vẫn là số gốc vì tỉ lệ đã chuyển vào ma trận. Dùng bản Xương để chỉnh tiếp và tránh nhân tỉ lệ nhiều lần.
+
+Bảng 3D minh họa tư thế. Kết quả kiểm tra tệp không xác nhận cách trò chơi xử lý hoạt ảnh, trang phục, kích thước hoặc sát thương. Kiểm tra trên các mẫu đã cung cấp không nhận diện được thành phần va chạm 3D hay tên trường mô tả vùng trúng đạn.
+
+## Avatar
+
+- Đã bỏ **8 · Tư thế Dị Tật**. Mã cũ 19 được loại khỏi danh sách mẫu và không được gán lại. Mẫu **1 · AIM Dị Tật** và **9 · AIMMAGIC** giữ nguyên số.
 - **AIM TUỲ CHỈNH** là tên mới của **Đầu và cổ**. Chọn tệp riêng để chỉnh. **5 · AIM NECK** giữ nguyên mã mẫu và 10 giá trị của **5 · AIM Neck 1**.
 - **9 · AIMMAGIC** có thể dùng luôn với mẫu tích hợp. Mẫu này ghi 10 thông số của điểm gắn trong ảnh lên cả hai bộ khung. Điểm gắn có tên mới `bone_Spine` và xương cha `bone_Spine1`. Mục **Đối chiếu nguồn với AIMMAGIC** so sánh tệp đang mở với ảnh. Tỉ lệ 8.888 có thể làm to vật đi kèm. Đây là thông số mô hình, không xác định vùng tính sát thương hoặc điều khiển ngắm bắn.
 - Với các chỉnh sửa mới, app áp dụng cùng lựa chọn cho Nam và Nữ. Khi chỉ chuyển nhân vật để xem, các trục chưa chỉnh vẫn lấy từ từng bộ khung. Nhập GLB có cấu hình Forma sẽ áp dụng tư thế cho cả hai.
@@ -69,7 +78,7 @@ App tạm dừng khi xuống nền. Khi quay lại, app tiếp tục nếu đang
 ## Kiểm tra sau khi build
 
 - Chạy `node Checks/intake.cjs` để kiểm tra nạp, đọc bảng kiểu, chỉnh tư thế, xuất và nạp lại. Có thể thêm đường dẫn tới assetindexer UnityFS tương thích chưa nén ở cuối lệnh. Kiểm tra này không ghi đè các tệp đầu vào.
-- Chọn lại tệp riêng, chuyển qua hai mục chỉnh tư thế rồi kiểm tra tên và mã tệp còn đúng. Nạp lại bản tích hợp để kiểm tra trạng thái chờ tệp riêng.
+- Chạy `node Checks/body.cjs` để so sánh hai đường xuất, thử ghi lưới từng nhóm xương và kiểm tra hoàn tác. Chọn lại tệp riêng rồi kiểm tra tên và mã tệp còn đúng. Nạp lại bản tích hợp để kiểm tra trạng thái chờ tệp riêng.
 - Chọn nền Hố đen, chuyển tab rồi đưa app xuống nền và mở lại. Kiểm tra chuyển động, độ tối và nhạc nền.
 
 - Chạy `node Checks/avatar.cjs` với Node.js 18 trở lên nếu muốn kiểm tra bộ xử lý 3D của hai mẫu đi kèm. Lệnh đọc trực tiếp `Resources/FormaCore.js` và không tải thư viện.

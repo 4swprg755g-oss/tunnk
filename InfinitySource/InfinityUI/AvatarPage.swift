@@ -15,7 +15,7 @@ extension CustomAvatarProfile {
         presetID = new.id
         let pos: [Float]
         switch new {
-        case .headGroup, .diTat, .externalPose: pos = [0,0,0]
+        case .headGroup, .diTat: pos = [0,0,0]
         case .aimDrag: pos = AvatarNumbers.drag
         case .aimR8: pos = AvatarNumbers.r8
         case .aimHead: pos = AvatarNumbers.aimHead[0]
@@ -31,8 +31,6 @@ extension CustomAvatarProfile {
         headRows = nil
         headAttachment = new == .aimHead ? true : nil
         headPose = nil
-        neckFollow = nil
-        swapNeckHips = nil
         useAvatarHead = false
     }
     // Older profiles stored [male X, female X, female Z, scale].
@@ -53,7 +51,6 @@ extension CustomAvatarProfile {
         var copy = self
         if preset == .headGroup && name == "Đầu và cổ" { copy.name = preset.title }
         if preset == .neckOne && name == "5 · AIM Neck 1" { copy.name = preset.title }
-        if preset == .externalPose && name == "9 · AIMBOT Dị Tật" { copy.name = preset.title }
         if preset == .aimLock && name == "7 · AIM Neck 2" { copy.name = preset.title }
         if preset == .aimDrag && safeToImport { copy.sharedDrag = sharedDrag }
         return copy
@@ -72,8 +69,6 @@ extension CustomAvatarProfile {
         case .aimDrag:
             let d = sharedDrag
             return [d[0],d[1],d[2],0,0,0,1,d[3],d[3],1]
-        case .externalPose:
-            return [0,0,0,0,0,0,1,1,1,1]
         case .headGroup, .diTat: return [posX,posY,posZ,0,0,0,1,1,1,1]
         }
     }
@@ -107,7 +102,7 @@ extension CustomAvatarProfile {
         switch preset {
         case .aimDrag:
             sharedDrag = [t[0],t[1],t[2],t[7]]
-        case .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .aimMagic, .externalPose:
+        case .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .aimMagic:
             var values = r8Edits ?? [:]
             values[index] = value
             r8Edits = values
@@ -121,7 +116,7 @@ extension CustomAvatarProfile {
         editedPositionAxes = nil
     }
     mutating func selectPreset(_ next:AvatarPreset, keepPosition:Bool) {
-        if next == .externalPose || next == .headGroup {
+        if next == .headGroup {
             // The pose editor starts from the selected file, not previous dimensions or axes.
             self = .start
             choose(next)
@@ -150,11 +145,31 @@ extension CustomAvatarProfile {
                 "depth":dimensions?["depth"] ?? values[8],
                 "wide":dimensions?["wide"] ?? values[9]]
     }
-    var avatarRequest: [String:Any] {
+    var explicitDimensions: [String:Float] {
         var dims = dimensions ?? [:]
         if dims["size"] == nil && bodyMultiplier != 1 { dims["size"] = bodyMultiplier }
         if let old = neckScale, old != 1 && dims["neck"] == nil { dims["neck"] = old }
-        let fraction: Float = preset == .externalPose ? (neckFollow ?? 100) / 100 : (preset == .diTat ? 1 : 0.5)
+        return dims
+    }
+    // Synchronize only explicitly shared dimensions. Other channels keep the
+    // source values for each rig, even when they are different after an undo.
+    mutating func reconcileBody(male:[String:Float],female:[String:Float]) {
+        let old = explicitDimensions
+        guard !old.isEmpty else { return }
+        var shared = old
+        for key in old.keys {
+            if let v = male[key], v == female[key], v.isFinite, (0.1...10).contains(v) {
+                shared[key] = v
+            } else { shared.removeValue(forKey:key) }
+        }
+        guard old != shared else { return }
+        dimensions = shared.isEmpty ? nil : shared
+        bodyMultiplier = 1
+        neckScale = 1
+    }
+    var avatarRequest: [String:Any] {
+        let dims = explicitDimensions
+        let fraction: Float = preset == .diTat ? 1 : 0.5
         var message: [String:Any] = ["op":"prepareAvatar","keep":true,"groupMove":groupMove,
             "dimensions":dims,"columns":resolvedColumns,"magic":false,"neckShare":fraction]
         if preset == .aimHead && !usesHeadAttachment {
@@ -164,8 +179,6 @@ extension CustomAvatarProfile {
         return message
     }
     var safeToImport: Bool {
-        if let fraction = neckFollow, preset != .externalPose || !fraction.isFinite || !(0...100).contains(fraction) { return false }
-        if preset != .externalPose && swapNeckHips == true { return false }
         if let y = dragY, !y.isFinite || abs(y) > 10 { return false }
         if let axes = editedPositionAxes, axes.count > 3 || Set(axes).count != axes.count || !axes.allSatisfy({ (0...2).contains($0) }) { return false }
         if let d = dragValues, !AvatarNumbers.valid(d,count:4) || d[3] <= 0 { return false }
@@ -214,7 +227,7 @@ struct AvatarPage: View {
     @State private var previewError = ""
     @State private var pending = false
     @State private var collapse = false
-    @State private var bakeToMesh = false
+    @AppStorage("Infinity.avatar.meshExport") private var bakeToMesh = true
     private var swap:Bool { draft.preset == .diTat }
     private var needsFile: Bool { draft.preset.needsExternalAsset && !session.externalReady }
     private var displayedRig: FormaValues.RigValues? { session.state?.avatarByRig?[gender] }
@@ -279,6 +292,7 @@ struct AvatarPage: View {
                             .id(gender)
                         VStack {
                             HStack {
+                                if !showSource { BodySizeBadge(scale:dimension("size").wrappedValue) }
                                 Spacer()
                                 if pending { ProgressView().controlSize(.small) }
                             }
@@ -372,6 +386,7 @@ struct AvatarPage: View {
                             }
                         }.padding(.top,10)
                     }.surface()
+                    bodySizeCard
                     advanced
                     outputSettings
                     Button(action:process) {
@@ -398,8 +413,16 @@ struct AvatarPage: View {
                 Text("Lưới").tag(true)
             }.pickerStyle(.segmented)
             Text(bakeToMesh
-                 ? "Ghi biến đổi vào ma trận lưới. Giữ bản Xương để sửa tiếp, vì các thanh có thể hiện số gốc khi nạp lại bản Lưới."
+                 ? "Ghi tỉ lệ vào lưới và kiểm tra lại cả hai bộ khung. Giữ bản Xương để sửa tiếp. Nạp lại bản Lưới có thể hiện tỉ lệ gốc."
                  : "Giữ thông số xương để nạp lại và chỉnh tiếp. Nếu tư thế bị hoạt ảnh ghi đè, thử xuất bản Lưới.").hint()
+        }.surface()
+    }
+    private var bodySizeCard: some View {
+        let size = dimension("size")
+        return VStack(alignment:.leading,spacing:10) {
+            Label("Kích cỡ toàn thân",systemImage:"figure.stand").font(.headline)
+            BodyScaleSteps(scale:Double(size.wrappedValue)) { size.wrappedValue = Float($0) }
+            Text("Đổi tỉ lệ trong tệp cho cả Nam và Nữ. Chụm hai ngón chỉ thu phóng khung xem.").hint()
         }.surface()
     }
     private var advanced: some View {
@@ -455,7 +478,7 @@ struct AvatarPage: View {
             HStack {
                 Text("Cổ và toàn thân").font(.headline)
                 Spacer()
-                Button("Theo tệp") {
+                Button("Theo Cơ thể") {
                     draft.dimensions = draft.dimensions?.filter { ["head","wide","depth"].contains($0.key) }
                     draft.neckScale = 1
                     draft.bodyMultiplier = 1
@@ -474,7 +497,7 @@ struct AvatarPage: View {
                     slider("Dày thân",dimension("thick"),0.2...4,0.05)
                 }.padding(.top,10)
             }
-            Text("Thanh chưa chỉnh hiển thị mẫu đang chọn trong Cơ thể. Kéo để áp dụng cho cả Nam và Nữ. Bấm Theo tệp để bỏ các thay đổi này.").hint()
+            Text("Tỉ lệ được chuyển sang Cơ thể khi mở tab đó. Chọn Đặt lại trong Cơ thể để hoàn tác về tệp nguồn.").hint()
         }.surface()
     }
     private func column(_ label:String,_ key:String) -> some View {
@@ -573,7 +596,6 @@ struct AvatarPage: View {
 extension CustomAvatarProfile {
     var hasAvatarDraft: Bool {
         var baseline = Self.start
-        if preset == .externalPose { baseline.choose(.externalPose) }
         baseline.id = id
         baseline.name = name
         return fingerprint != baseline.fingerprint
@@ -601,7 +623,7 @@ private struct SharedPresetEditor: View {
     private var group: Bool { draft.preset == .headGroup }
     private var chooser: some View {
         Menu {
-            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .externalPose, .aimMagic]) { item in
+            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .aimMagic]) { item in
                 Button {
                     if item != draft.preset {
                         draft.selectPreset(item,keepPosition:keepPosition)
@@ -677,7 +699,6 @@ private struct SharedPresetEditor: View {
             Text("Theo tệp giữ tư thế ban đầu của mỗi nhân vật. Mắt, tóc hoặc phụ kiện ở tệp khác có thể không đi theo. Mô hình không xác nhận vị trí trúng đạn.").hint()
         }
     }
-    private var external: Bool { draft.preset == .externalPose }
     private var drag: Bool { draft.preset == .aimDrag }
     private var aimHead: Bool { draft.preset == .aimHead }
     private var r8: Bool { draft.preset.isSlot }
@@ -724,7 +745,7 @@ private struct SharedPresetEditor: View {
                     draft.headAttachment = attachment
                     for key in ["head","wide","depth"] { draft.dimensions?.removeValue(forKey:key) }
                 }
-                if current != .headGroup && current != .externalPose { draft.headPose = pose }
+                if current != .headGroup { draft.headPose = pose }
             }.font(.caption.bold()).padding(.vertical,7)
         }.foregroundColor(available ? Color.accentColor : Color.orange)
     }
@@ -736,7 +757,7 @@ private struct SharedPresetEditor: View {
             let female = draft.attachmentValues(1,original:pair.female.values)
             let saved = draft.selectedAttachment
             if draft.preset == .aimMagic {
-                Text("10 thông số điểm gắn. Tỉ lệ 8.888 không xác định vùng trúng đạn.").hint()
+                Text("Tỉ lệ 8.888 thuộc điểm gắn. Không có thông số vùng trúng đạn đã xác minh trong mẫu này.").hint()
             } else if draft.preset == .abdomen {
                 Text("Mẫu đặt 7 số. Xoay X, Z và W theo tệp riêng của từng nhân vật, trừ khi bạn tự chỉnh.").hint()
             } else {
@@ -823,11 +844,6 @@ private struct SharedPresetEditor: View {
             } else {
                 Text("Nạp tệp assetindexer UnityFS có đủ bộ xương Nam và Nữ. Infinity sẽ tìm lại điểm gắn khi mở tệp.").hint()
             }
-        } else if external {
-            Text("Chỉnh mô hình trên tệp bạn chọn. Mẫu này không tự ngắm trong trò chơi.").hint()
-            Toggle("Đổi tên cổ và hông",isOn:Binding(get:{ draft.swapNeckHips == true },set:{ draft.swapNeckHips = $0 }))
-            PresetNumber(title:"Cổ đi theo đầu (%)",value:Binding(get:{ draft.neckFollow ?? 100 },set:{ draft.neckFollow = $0 }),range:0...100,step:1,adjustment:5)
-            Text("Chọn vị trí đầu bên dưới để áp dụng tỉ lệ này. 0% giữ vị trí cổ, 100% di chuyển cả đầu và cổ.").hint()
         } else if group {
             Text("Đầu và cổ di chuyển cùng nhau. Chỉnh tư thế sẽ hiện lại đầu nếu tệp đã cắt đầu.").hint()
         } else if drag {
@@ -885,7 +901,7 @@ private struct SharedPresetEditor: View {
                 descriptionPanel
                 Divider()
                 poseFields
-                if !group && !external && !aimHead && !draft.usesHeadAttachment && available {
+                if !group && !aimHead && !draft.usesHeadAttachment && available {
                     Divider()
                     Text(swap ? "VỊ TRÍ CỤC BỘ CỦA ĐẦU" : "VỊ TRÍ ĐIỂM GẮN").smallTitle()
                     field(0,"Vị trí X · Lên / xuống")

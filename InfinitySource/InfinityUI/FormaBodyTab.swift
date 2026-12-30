@@ -59,8 +59,8 @@ struct FormaBodyTab: View {
                 Label("Nạp",systemImage:"doc.badge.plus").font(.subheadline.bold()).frame(minHeight:40)
             }.accessibilityLabel("Nạp tệp từ iPhone hoặc iCloud")
             Menu {
-                Button("Xuất assetindexer · Giữ thông số xương") { exportAsset(false) }.disabled(session.source == nil)
-                Button("Xuất bản lưới · Chuyển sang ma trận") { exportAsset(true) }.disabled(session.source == nil)
+                Button("Lưới · Ghi tỉ lệ vào mô hình") { exportAsset(true) }.disabled(session.source == nil)
+                Button("Xương · Giữ số để chỉnh tiếp") { exportAsset(false) }.disabled(session.source == nil)
                 Button("Xuất mẫu GLB") { session.exportFile(model: true) }
                 Button("So sánh với bản xuất", action: compare).disabled(session.source == nil)
             } label: {
@@ -109,8 +109,8 @@ struct FormaBodyTab: View {
                     }.background(Color.black.opacity(0.32)).cornerRadius(11)
                     Spacer()
                     VStack(spacing: 0) {
-                        icon("plus", "Phóng to") { options.issue("plus") }
-                        icon("minus", "Thu nhỏ") { options.issue("minus") }
+                        icon("plus.magnifyingglass", "Phóng to khung xem") { options.issue("plus") }
+                        icon("minus.magnifyingglass", "Thu nhỏ khung xem") { options.issue("minus") }
                         icon("viewfinder", "Vừa khung") { options.issue("fit") }
                         icon("grid", "Lưới", active: options.grid) { options.grid.toggle() }
                     }.background(Color.black.opacity(0.32)).cornerRadius(11)
@@ -121,7 +121,8 @@ struct FormaBodyTab: View {
                         Label("Nguồn",systemImage:"tray.full").font(.caption.bold()).padding(9)
                             .background(Color.black.opacity(0.45)).cornerRadius(12)
                     }
-                    Spacer()
+                    BodySizeBadge(scale:s.avatarDimensions["size"] ?? 1)
+                    Spacer(minLength:0)
                     Text(session.modelName.isEmpty ? (s.filename.isEmpty ? "Mẫu 3D" : s.filename) : "GLB · " + session.modelName)
                         .font(.caption2).foregroundColor(.white).lineLimit(1).truncationMode(.middle)
                         .padding(.horizontal,9).padding(.vertical,6).background(Ink.canvas.opacity(0.65),in:Capsule())
@@ -155,7 +156,7 @@ struct FormaBodyTab: View {
         List {
             Section(header: Text("Mở và lưu")) {
                 Text("Nạp assetindexer UMA gốc hoặc bản đã chỉnh. Dùng Xuất để lưu bản mới hoặc chuyển sang Avatar.")
-                Text("Lưới tự động chuyển phần đầu, cổ và thân đã chỉnh sang ma trận lưới. Nếu không có thay đổi tương ứng thì xuất trực tiếp. Bản Xương giữ các thông số để mở lại.")
+                Text("Bản Lưới chuyển các thay đổi đầu, cổ, thân, vai, tay và chân sang ma trận lưới. Nếu không có thay đổi tương ứng thì xuất trực tiếp. Bản Xương giữ các thông số để mở lại.")
                 Text("GLB lưu mẫu 3D và thông số của một giới tính. Giữ bản assetindexer để mở lại cả hai giới tính, vị trí điểm gắn tay và dữ liệu phụ.")
             }
             Section(header: Text("Cơ thể")) {
