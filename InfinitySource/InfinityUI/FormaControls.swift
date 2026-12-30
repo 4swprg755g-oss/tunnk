@@ -204,7 +204,6 @@ struct FormaControls: View {
         HStack {
             chip("Trên cổ", s.headMode == 1) { session.send("mode", "base", 1) }
             chip("Cắt đầu", s.headMode == 2) { session.send("mode", "", 2) }
-            chip("Gắn vào thân", s.headMode == 3) { session.send("mode", "chest", 3) }
         }
         HStack {
             chip("Gốc") { session.send("place", "base") }
@@ -220,7 +219,7 @@ struct FormaControls: View {
                 Text("Chỉ lưới đầu").tag(true)
             }.pickerStyle(.segmented).disabled(!s.canMesh && !s.meshEnabled)
             if s.meshEnabled {
-                Text("Ghi dịch chuyển và tỉ lệ vào ma trận lưới. Bật Đầu cột, cắt hoặc gắn thân sẽ chuyển về Xương.").hint()
+                Text("Ghi dịch chuyển và tỉ lệ vào ma trận lưới. Bật Đầu cột hoặc cắt đầu sẽ chuyển về Xương.").hint()
             } else if !s.canMesh {
                 Text("Lưới cần mẫu tương thích với góc đầu chuẩn và Đầu cột đang tắt.").hint()
             } else {

@@ -15,11 +15,11 @@ extension CustomAvatarProfile {
         presetID = new.id
         let pos: [Float]
         switch new {
-        case .headGroup, .diTat, .chestPose: pos = [0,0,0]
+        case .headGroup, .diTat, .externalPose: pos = [0,0,0]
         case .aimDrag: pos = AvatarNumbers.drag
         case .aimR8: pos = AvatarNumbers.r8
         case .aimHead: pos = AvatarNumbers.aimHead[0]
-        case .neckOne, .abdomen, .neckTwo:
+        case .neckOne, .abdomen, .aimLock, .backPoint:
             pos = new.attachmentTemplate?.prefix(3).map { $0 ?? 0 } ?? [0,0,0]
         }
         posX = pos[0]; posY = pos[1]; posZ = pos[2]
@@ -30,8 +30,10 @@ extension CustomAvatarProfile {
         linkR8 = nil
         headRows = nil
         headAttachment = new == .aimHead ? true : nil
-        headPose = new == .chestPose ? ["drop":19,"front":12,"shift":0] : nil
-        magicNeck = nil
+        headPose = nil
+        neckFollow = nil
+        swapNeckHips = nil
+        includeBackPoint = nil
         useAvatarHead = false
     }
     // Older profiles stored [male X, female X, female Z, scale].
@@ -50,6 +52,7 @@ extension CustomAvatarProfile {
     }
     var synchronizedProfile: Self {
         var copy = self
+        if preset == .aimLock && name == "7 · AIM Neck 2" { copy.name = preset.title }
         if preset == .aimDrag && safeToImport { copy.sharedDrag = sharedDrag }
         return copy
     }
@@ -57,7 +60,7 @@ extension CustomAvatarProfile {
     var activeTransform: [Float] {
         switch preset {
         case .aimHead: return headValues(0)
-        case .neckOne, .abdomen, .neckTwo:
+        case .neckOne, .abdomen, .aimLock, .backPoint:
             // Only used to stage edits. UI and export resolve missing values from their own rig.
             return attachmentValues(0,original:AvatarNumbers.r8)
         case .aimR8:
@@ -67,7 +70,10 @@ extension CustomAvatarProfile {
         case .aimDrag:
             let d = sharedDrag
             return [d[0],d[1],d[2],0,0,0,1,d[3],d[3],1]
-        case .headGroup, .diTat, .chestPose: return [posX,posY,posZ,0,0,0,1,1,1,1]
+        case .externalPose:
+            if usesBackPoint { return attachmentValues(0,original:AvatarNumbers.r8) }
+            return [0,0,0,0,0,0,1,1,1,1]
+        case .headGroup, .diTat: return [posX,posY,posZ,0,0,0,1,1,1,1]
         }
     }
     static let groupLimits:[Float] = [80,45,55]
@@ -100,11 +106,11 @@ extension CustomAvatarProfile {
         switch preset {
         case .aimDrag:
             sharedDrag = [t[0],t[1],t[2],t[7]]
-        case .aimR8, .aimHead, .neckOne, .abdomen, .neckTwo:
+        case .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .backPoint, .externalPose:
             var values = r8Edits ?? [:]
             values[index] = value
             r8Edits = values
-        case .diTat, .headGroup, .chestPose: break
+        case .diTat, .headGroup: break
         }
     }
     mutating func useR8Reference() {
@@ -114,6 +120,12 @@ extension CustomAvatarProfile {
         editedPositionAxes = nil
     }
     mutating func selectPreset(_ next:AvatarPreset, keepPosition:Bool) {
+        if next == .externalPose || next == .headGroup {
+            // The pose editor starts from the selected file, not previous dimensions or axes.
+            self = .start
+            choose(next)
+            return
+        }
         let old = activeTransform
         var common = keepPosition ? headPose ?? [:] : [:]
         if keepPosition && preset == .headGroup {
@@ -127,11 +139,6 @@ extension CustomAvatarProfile {
             for key in ["head","wide","depth"] { dimensions?.removeValue(forKey:key) }
         }
         for i in axes where (0...2).contains(i) { edit(i,old[i]) }
-        if next == .headGroup {
-            for (i,k) in ["drop","front","shift"].enumerated() {
-                if let value = common.removeValue(forKey:k) { edit(i,value) }
-            }
-        }
         if !common.isEmpty { headPose = common }
     }
     // Older CSV rows describe an attachment. Its local position and rotation
@@ -146,9 +153,9 @@ extension CustomAvatarProfile {
         var dims = dimensions ?? [:]
         if dims["size"] == nil && bodyMultiplier != 1 { dims["size"] = bodyMultiplier }
         if let old = neckScale, old != 1 && dims["neck"] == nil { dims["neck"] = old }
-        let fraction: Float = preset == .chestPose ? (magicNeck ?? 100) / 100 : (preset == .diTat ? 1 : 0.5)
+        let fraction: Float = preset == .externalPose ? (neckFollow ?? 100) / 100 : (preset == .diTat ? 1 : 0.5)
         var message: [String:Any] = ["op":"prepareAvatar","keep":true,"groupMove":groupMove,
-            "dimensions":dims,"columns":resolvedColumns,"magic":preset == .chestPose,"neckShare":fraction]
+            "dimensions":dims,"columns":resolvedColumns,"magic":false,"neckShare":fraction]
         if preset == .aimHead && !usesHeadAttachment {
             message["headScales"] = ["M":headScales(0), "F":headScales(1)]
         }
@@ -156,7 +163,8 @@ extension CustomAvatarProfile {
         return message
     }
     var safeToImport: Bool {
-        if let fraction = magicNeck, preset != .chestPose || !fraction.isFinite || !(0...100).contains(fraction) { return false }
+        if let fraction = neckFollow, preset != .externalPose || !fraction.isFinite || !(0...100).contains(fraction) { return false }
+        if preset != .externalPose && (includeBackPoint == true || swapNeckHips == true) { return false }
         if let y = dragY, !y.isFinite || abs(y) > 10 { return false }
         if let axes = editedPositionAxes, axes.count > 3 || Set(axes).count != axes.count || !axes.allSatisfy({ (0...2).contains($0) }) { return false }
         if let d = dragValues, !AvatarNumbers.valid(d,count:4) || d[3] <= 0 { return false }
@@ -164,7 +172,7 @@ extension CustomAvatarProfile {
         if headAttachment == true && preset != .aimHead { return false }
         if let rows = headRows, preset != .aimHead || !AvatarNumbers.validHeadRows(rows) { return false }
         if preset == .aimHead && !AvatarNumbers.validHeadRows([headValues(0),headValues(1)]) { return false }
-        if preset.attachmentTemplate != nil && !AvatarNumbers.validHeadRow(activeTransform) { return false }
+        if selectedAttachment != nil && !AvatarNumbers.validHeadRow(activeTransform) { return false }
         let bounds: [String:Float] = ["drop":80,"front":45,"shift":55,"pitch":85]
         for (key,v) in headPose ?? [:] {
             guard let maxValue = bounds[key], v.isFinite, abs(v) <= maxValue else { return false }
@@ -206,16 +214,18 @@ struct AvatarPage: View {
     @State private var collapse = false
     @State private var bakeToMesh = false
     private var swap:Bool { draft.preset == .diTat }
+    private var needsFile: Bool { draft.preset.needsExternalAsset && !session.externalReady }
+    private var selectedPair: AvatarNumbers.Pair? { draft.usesBackPoint ? session.backPair : session.r8Pair }
     private var attachment: Bool { draft.preset.isSlot || draft.usesHeadAttachment || draft.preset == .aimDrag }
 
     @AppStorage("Infinity.avatar.keepPosition") private var keepPosition = true
     private var previewID:String {
-        return "\(session.opened)-\(session.editRevision)-\(gender)-\(showSource)-\(collapse)-" + draft.fingerprint.base64EncodedString()
+        return "\(needsFile)-\(session.opened)-\(session.editRevision)-\(gender)-\(showSource)-\(collapse)-" + draft.fingerprint.base64EncodedString()
     }
     var body:some View {
         GeometryReader { bounds in
             VStack(spacing:0) {
-                if session.source != nil {
+                if !needsFile && session.source != nil {
                     preview
                         .frame(height:collapse ? 44 : min(bounds.size.height * 0.35,300))
                     Divider()
@@ -224,7 +234,7 @@ struct AvatarPage: View {
             }
         }
         .task(id:previewID) {
-            guard session.source != nil, !collapse else { current = nil; pending = false; return }
+            guard !needsFile, session.source != nil, !collapse else { current = nil; pending = false; return }
             pending = true
             try? await Task.sleep(nanoseconds:95_000_000)
             guard !Task.isCancelled else { return }
@@ -297,41 +307,51 @@ struct AvatarPage: View {
                     Button("Nhập mã",action:link)
                     Button("Lưu mẫu") { title = draft.name; saving = true }
                 }.font(.subheadline.bold())
-                FileBadge(name:session.state?.filename ?? "",load:load)
-                HStack(spacing:10) {
-                    Button(action:importAvatar) { Label("Nạp từ Tệp",systemImage:"doc.badge.plus") }
-                    Spacer()
-                    Button { showSource.toggle() } label: { Label(showSource ? "Xem chỉnh sửa" : "So với nguồn",systemImage:"square.on.square") }
-                }.buttonStyle(.bordered).font(.subheadline.weight(.semibold))
-                SharedPresetEditor(draft:$draft,groupPosition:session.state?.avatarGroupPosition,sourcePosition:session.state?.avatarHeadPosition,pair:session.r8Pair,keepPosition:$keepPosition)
-                    .id(draft.preset.id)
-                if let checks = session.state?.fileChecks, !checks.isEmpty {
-                    DisclosureGroup {
-                        VStack(alignment:.leading,spacing:10) {
-                            ForEach(checks,id:\.self) { line in Text(line).font(.subheadline).textSelection(.enabled) }
-                            Text("Đây là dữ liệu lúc nạp. Các dấu hiệu trên chưa xác định được nguyên nhân mất đồng đội. Kiểm tra này chỉ đọc tệp.").hint()
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.top,10)
-                    } label: { Label("Kiểm tra tệp nguồn",systemImage:"doc.text.magnifyingglass") }
-                    .surface()
+                if !needsFile {
+                    FileBadge(name:session.state?.filename ?? "",load:draft.preset.needsExternalAsset ? importAvatar : load)
+                    HStack(spacing:10) {
+                        Button(action:importAvatar) { Label("Nạp từ Tệp",systemImage:"doc.badge.plus") }
+                        Spacer()
+                        Button { showSource.toggle() } label: { Label(showSource ? "Xem chỉnh sửa" : "So với nguồn",systemImage:"square.on.square") }
+                    }.buttonStyle(.bordered).font(.subheadline.weight(.semibold))
                 }
-                DisclosureGroup("Kích thước đầu") {
-                    VStack(spacing:12) {
-                        slider("Dài",dimension("head"),0.2...4,0.05)
-                        slider("Rộng",dimension("wide"),0.2...4,0.05)
-                        slider("Sâu",dimension("depth"),0.2...4,0.05)
-                        Button(draft.preset == .aimHead && !draft.usesHeadAttachment ? "Theo mẫu AIMHEAD" : "Theo tệp") {
-                            draft.dimensions?.removeValue(forKey:"head")
-                            draft.dimensions?.removeValue(forKey:"wide")
-                            draft.dimensions?.removeValue(forKey:"depth")
-                        }
-                    }.padding(.top,10)
-                }.surface()
-                advanced
-                outputSettings
-                Button(action:process) {
-                    Label("Tạo tệp " + (draft.preset.title.components(separatedBy:" · ").last ?? "Avatar"),systemImage:"wand.and.stars")
-                }.buttonStyle(AccentButton()).disabled(session.source == nil || ((draft.preset.isSlot || draft.usesHeadAttachment) && session.r8Pair == nil))
-                if let patch = result { resultPanel(patch) }
+                SharedPresetEditor(draft:$draft,groupPosition:needsFile ? nil : session.state?.avatarGroupPosition,
+                                   sourcePosition:needsFile ? nil : session.state?.avatarHeadPosition,
+                                   pair:needsFile ? nil : selectedPair,keepPosition:$keepPosition,
+                                   needsFile:needsFile,pickFile:importAvatar,beginExternal:{
+                                       session.requireFile()
+                                       importAvatar()
+                                   })
+                    .id(draft.preset.id)
+                if !needsFile {
+                    if let checks = session.state?.fileChecks, !checks.isEmpty {
+                        DisclosureGroup {
+                            VStack(alignment:.leading,spacing:10) {
+                                ForEach(checks,id:\.self) { line in Text(line).font(.subheadline).textSelection(.enabled) }
+                                Text("Đây là dữ liệu lúc nạp. Các dấu hiệu trên chưa xác định được nguyên nhân mất đồng đội. Kiểm tra này chỉ đọc tệp.").hint()
+                            }.frame(maxWidth:.infinity,alignment:.leading).padding(.top,10)
+                        } label: { Label("Kiểm tra tệp nguồn",systemImage:"doc.text.magnifyingglass") }
+                        .surface()
+                    }
+                    DisclosureGroup("Kích thước đầu") {
+                        VStack(spacing:12) {
+                            slider("Dài",dimension("head"),0.2...4,0.05)
+                            slider("Rộng",dimension("wide"),0.2...4,0.05)
+                            slider("Sâu",dimension("depth"),0.2...4,0.05)
+                            Button(draft.preset == .aimHead && !draft.usesHeadAttachment ? "Theo mẫu AIMHEAD" : "Theo tệp") {
+                                draft.dimensions?.removeValue(forKey:"head")
+                                draft.dimensions?.removeValue(forKey:"wide")
+                                draft.dimensions?.removeValue(forKey:"depth")
+                            }
+                        }.padding(.top,10)
+                    }.surface()
+                    advanced
+                    outputSettings
+                    Button(action:process) {
+                        Label("Tạo tệp " + (draft.preset.title.components(separatedBy:" · ").last ?? "Avatar"),systemImage:"wand.and.stars")
+                    }.buttonStyle(AccentButton()).disabled(session.source == nil || ((draft.preset.isSlot || draft.usesHeadAttachment) && selectedPair == nil))
+                    if let patch = result { resultPanel(patch) }
+                }
                 if !store.customProfiles.isEmpty {
                     DisclosureGroup("Mẫu đã lưu") { saved.padding(.top,10) }
                 }
@@ -367,14 +387,19 @@ struct AvatarPage: View {
         }.font(.subheadline).padding(.horizontal,4)
     }
 
+    private func useSaved(_ profile: CustomAvatarProfile) {
+        if profile.preset.needsExternalAsset { session.requireFile() }
+        draft = profile
+        if profile.preset.needsExternalAsset { importAvatar() }
+    }
     private var saved: some View {
         VStack(alignment:.leading,spacing:10) {
             ForEach(store.customProfiles) { profile in
                 HStack {
-                    Button { draft = profile } label: { Text(profile.name).lineLimit(2).foregroundColor(.white) }
+                    Button { useSaved(profile) } label: { Text(profile.name).lineLimit(2).foregroundColor(.white) }
                     Spacer()
                     Menu {
-                        Button("Dùng mẫu") { draft = profile }
+                        Button("Dùng mẫu") { useSaved(profile) }
                         Button("Sao chép mã") { UIPasteboard.general.string = profile.exportShareCode() }
                         Button("Xóa mẫu",role:.destructive) {
                             if let i = store.customProfiles.firstIndex(where: { $0.id == profile.id }) {
@@ -540,13 +565,19 @@ private struct SharedPresetEditor: View {
     let sourcePosition: [Float]?
     let pair: AvatarNumbers.Pair?
     @Binding var keepPosition: Bool
+    let needsFile: Bool
+    let pickFile: () -> Void
+    let beginExternal: () -> Void
 
     private var group: Bool { draft.preset == .headGroup }
     private var chooser: some View {
         Menu {
-            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .neckTwo, .chestPose]) { item in
+            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .backPoint, .externalPose]) { item in
                 Button {
-                    if item != draft.preset { draft.selectPreset(item,keepPosition:keepPosition) }
+                    if item != draft.preset {
+                        draft.selectPreset(item,keepPosition:keepPosition)
+                        if item.needsExternalAsset { beginExternal() }
+                    } else if item.needsExternalAsset { pickFile() }
                 } label: {
                     if item == draft.preset { Label(item.title,systemImage:"checkmark") }
                     else { Text(item.title) }
@@ -611,7 +642,7 @@ private struct SharedPresetEditor: View {
             Text("Theo tệp giữ tư thế ban đầu của mỗi nhân vật. Mắt, tóc hoặc phụ kiện ở tệp khác có thể không đi theo. Mô hình không xác nhận vị trí trúng đạn.").hint()
         }
     }
-    private var magic: Bool { draft.preset == .chestPose }
+    private var external: Bool { draft.preset == .externalPose }
     private var drag: Bool { draft.preset == .aimDrag }
     private var aimHead: Bool { draft.preset == .aimHead }
     private var r8: Bool { draft.preset.isSlot }
@@ -658,18 +689,20 @@ private struct SharedPresetEditor: View {
                     draft.headAttachment = attachment
                     for key in ["head","wide","depth"] { draft.dimensions?.removeValue(forKey:key) }
                 }
-                if current != .headGroup && current != .chestPose { draft.headPose = pose }
+                if current != .headGroup && current != .externalPose { draft.headPose = pose }
             }.font(.caption.bold()).padding(.vertical,7)
         }.foregroundColor(available ? Color.accentColor : Color.orange)
     }
     @ViewBuilder private var attachmentPanel: some View {
-        Text("bone_Left_Weapon → bone_Head").font(.footnote.monospaced()).textSelection(.enabled)
+        Text(draft.usesBackPoint ? "bone_Left_Spine_Weapon → bone_Head" : "bone_Left_Weapon → bone_Head").font(.footnote.monospaced()).textSelection(.enabled)
         Text("Cha mới · bone_Spine1").font(.footnote.monospaced()).foregroundColor(Color.accentColor)
         if let pair {
             let male = draft.attachmentValues(0,original:pair.male.values)
             let female = draft.attachmentValues(1,original:pair.female.values)
-            let saved = draft.preset.attachmentTemplate
-            if draft.preset == .abdomen {
+            let saved = draft.selectedAttachment
+            if draft.usesBackPoint {
+                Text("Mẫu lưng đặt 9 số. Vị trí Z giữ theo từng nhân vật trong tệp.").hint()
+            } else if draft.preset == .abdomen {
                 Text("Mẫu đặt 7 số. Xoay X, Z và W theo tệp riêng của từng nhân vật, trừ khi bạn tự chỉnh.").hint()
             } else {
                 Text("Mẫu đặt 10 số cho mỗi nhân vật. Xương đầu gốc có mã riêng.").hint()
@@ -701,7 +734,7 @@ private struct SharedPresetEditor: View {
                 .textSelection(.enabled).padding(.top,8)
             }.font(.footnote)
         } else {
-            Text("Thiếu điểm gắn tay trái. Chọn tệp có đủ bộ khung Nam và Nữ.").foregroundColor(.orange).font(.footnote)
+            Text("Thiếu điểm gắn. Chọn tệp có đủ bộ khung Nam và Nữ.").foregroundColor(.orange).font(.footnote)
         }
     }
 
@@ -755,10 +788,17 @@ private struct SharedPresetEditor: View {
             } else {
                 Text("Nạp tệp assetindexer UnityFS có đủ bộ xương Nam và Nữ. Infinity sẽ tìm lại điểm gắn khi mở tệp.").hint()
             }
-        } else if magic {
-            Label("Gắn đầu vào thân trên", systemImage:"sparkles").font(.subheadline.bold())
-            Text("Đầu nối trực tiếp với thân trên. Đặt 0% để cổ ở vị trí gốc, 100% để cổ đi theo đầu. Dùng các nút bên dưới để chọn vị trí.").hint()
-            PresetNumber(title:"Cổ đi theo đầu (%)",value:Binding(get:{ draft.magicNeck ?? 100 },set:{ draft.magicNeck = $0 }),range:0...100,step:1,adjustment:5)
+        } else if external {
+            Text("Chỉnh mô hình trên tệp bạn chọn. Mẫu này không tự ngắm trong trò chơi.").hint()
+            Toggle("Đổi tên cổ và hông",isOn:Binding(get:{ draft.swapNeckHips == true },set:{ draft.swapNeckHips = $0 }))
+            Toggle("Áp dụng mẫu lưng · 9 số",isOn:Binding(get:{ draft.usesBackPoint },set:{ on in
+                draft.includeBackPoint = on
+                draft.r8Edits = nil
+                draft.editedPositionAxes = nil
+            }))
+            if draft.usesBackPoint { attachmentPanel }
+            PresetNumber(title:"Cổ đi theo đầu (%)",value:Binding(get:{ draft.neckFollow ?? 100 },set:{ draft.neckFollow = $0 }),range:0...100,step:1,adjustment:5)
+            Text("Chọn vị trí đầu bên dưới để áp dụng tỉ lệ này. 0% giữ vị trí cổ, 100% di chuyển cả đầu và cổ.").hint()
         } else if group {
             Text("Đầu và cổ di chuyển cùng nhau. Chỉnh tư thế sẽ hiện lại đầu nếu tệp đã cắt đầu.").hint()
         } else if drag {
@@ -801,23 +841,34 @@ private struct SharedPresetEditor: View {
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             chooser
-            status
-            descriptionPanel
-            Divider()
-            poseFields
-            if !group && !magic && !aimHead && !draft.usesHeadAttachment && available {
+            if needsFile {
+                VStack(alignment:.leading,spacing:12) {
+                    Label("Chưa chọn tệp",systemImage:"doc.badge.plus").font(.headline)
+                    Text("Chọn assetindexer UnityFS hoặc ZIP từ ứng dụng Tệp. Chế độ này không tự nạp mẫu có sẵn.").hint()
+                    Button(action:pickFile) { Label("Chọn tệp từ bên ngoài",systemImage:"folder") }
+                        .buttonStyle(AccentButton())
+                }.padding(.vertical,8)
+            } else {
+                status
+                descriptionPanel
                 Divider()
-                Text(swap ? "VỊ TRÍ CỤC BỘ CỦA ĐẦU" : "VỊ TRÍ ĐIỂM GẮN").smallTitle()
-                field(0,"Vị trí X · Lên / xuống")
-                field(2,"Vị trí Z · Trái / phải")
-                field(1,"Vị trí Y · Trước / sau")
-                if drag { field(7,"Tỉ lệ chung") }
-                if r8 { r8Fields }
-                Text("Chạm vào số để nhập chính xác. Hướng di chuyển phụ thuộc trục cục bộ của xương.").hint()
+                poseFields
+                if !group && !external && !aimHead && !draft.usesHeadAttachment && available {
+                    Divider()
+                    Text(swap ? "VỊ TRÍ CỤC BỘ CỦA ĐẦU" : "VỊ TRÍ ĐIỂM GẮN").smallTitle()
+                    field(0,"Vị trí X · Lên / xuống")
+                    field(2,"Vị trí Z · Trái / phải")
+                    field(1,"Vị trí Y · Trước / sau")
+                    if drag { field(7,"Tỉ lệ chung") }
+                    if r8 { r8Fields }
+                    Text("Chạm vào số để nhập chính xác. Hướng di chuyển phụ thuộc trục cục bộ của xương.").hint()
+                }
+                Divider()
             }
-            Divider()
-            Toggle("Giữ vị trí khi đổi mẫu",isOn:$keepPosition).font(.subheadline)
-            if keepPosition { Text("Giữ tư thế đầu và cổ khi đổi mẫu. Các trục điểm gắn được lưu riêng với tư thế đầu.").hint() }
+            if !draft.preset.needsExternalAsset {
+                Toggle("Giữ vị trí khi đổi mẫu",isOn:$keepPosition).font(.subheadline)
+                if keepPosition { Text("Giữ tư thế đầu và cổ khi đổi mẫu. Các trục điểm gắn được lưu riêng với tư thế đầu.").hint() }
+            }
         }.surface()
     }
 }

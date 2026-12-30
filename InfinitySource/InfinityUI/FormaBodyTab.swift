@@ -161,7 +161,7 @@ struct FormaBodyTab: View {
             }
             Section(header: Text("Cơ thể")) {
                 Text("Chạm lên mô hình để chọn một phần. Nhấn vào số để nhập trực tiếp. Bấm Nạp để mở tệp từ iPhone hoặc iCloud.")
-                Text("Chọn Trên cổ hoặc Gắn vào thân trước khi chỉnh vị trí đầu. Hai công tắc cột trái và phải hoạt động riêng.")
+                Text("Chọn Trên cổ trước khi chỉnh vị trí đầu. Hai công tắc cột trái và phải hoạt động riêng.")
                 Text("Trong Súng, chọn tay hoặc lưng rồi thay đổi kích thước. Công tắc hiện súng chỉ ảnh hưởng bản xem trước.")
             }
             Section(header: Text("Kiểm tra tệp")) {

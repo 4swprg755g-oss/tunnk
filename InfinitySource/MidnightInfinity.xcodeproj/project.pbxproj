@@ -215,6 +215,13 @@
 			name = UnityFSEngine.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		48496BBD4B65867887B2D5FD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/Wallpaper.swift";
+			name = Wallpaper.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		FF2803ABACF745DBFAD96068 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -312,6 +319,20 @@
 			path = "Resources/avatar_default.bin";
 			name = avatar_default.bin;
 			sourceTree = SOURCE_ROOT;
+		};
+		96F7DA239B2A8E4AE602A1DE = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/PhotosUI.framework";
+			name = PhotosUI.framework;
+			sourceTree = SDKROOT;
+		};
+		A67820EE9A0CC6E4967481CD = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/ImageIO.framework";
+			name = ImageIO.framework;
+			sourceTree = SDKROOT;
 		};
 		61071CA9D1CFAA366CB793EB = {
 			isa = PBXFileReference;
@@ -424,6 +445,7 @@
 				91EC8BD80E9D05B1BF1655BF,
 				DB82259791221B46B891A7B4,
 				58901F5990DC9BFEF88095CD,
+				48496BBD4B65867887B2D5FD,
 				FF2803ABACF745DBFAD96068,
 			);
 			sourceTree = "<group>";
@@ -459,6 +481,8 @@
 		63A1FE638E1D74404EBE9C2C = {
 			isa = PBXGroup;
 			children = (
+				96F7DA239B2A8E4AE602A1DE,
+				A67820EE9A0CC6E4967481CD,
 				61071CA9D1CFAA366CB793EB,
 				DAB2B33A9855E72358F01ABA,
 				DC225B474AD196864E34002B,
@@ -492,7 +516,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 114;
+				CURRENT_PROJECT_VERSION = 115;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -516,7 +540,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 114;
+				CURRENT_PROJECT_VERSION = 115;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -660,6 +684,10 @@
 			isa = PBXBuildFile;
 			fileRef = 58901F5990DC9BFEF88095CD;
 		};
+		4A389A54F79BF3998DB96F7B = {
+			isa = PBXBuildFile;
+			fileRef = 48496BBD4B65867887B2D5FD;
+		};
 		96B15CE3DF11ED63EAD8E207 = {
 			isa = PBXBuildFile;
 			fileRef = FF2803ABACF745DBFAD96068;
@@ -698,9 +726,18 @@
 				8A9956DC4FD04992CCAF6C22,
 				7318702E3FADB76F32124CE1,
 				4C9C1010E0CC39C30DCA78F6,
+				4A389A54F79BF3998DB96F7B,
 				96B15CE3DF11ED63EAD8E207,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FFCED3E89D04AB52F5334235 = {
+			isa = PBXBuildFile;
+			fileRef = 96F7DA239B2A8E4AE602A1DE;
+		};
+		C8331AE458C4DDC8207B1530 = {
+			isa = PBXBuildFile;
+			fileRef = A67820EE9A0CC6E4967481CD;
 		};
 		2EDD6A140FD00F8599DC64EF = {
 			isa = PBXBuildFile;
@@ -742,6 +779,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FFCED3E89D04AB52F5334235,
+				C8331AE458C4DDC8207B1530,
 				2EDD6A140FD00F8599DC64EF,
 				370643B910D34FCF7FCCB992,
 				4CF037C064596125DC4FC147,

@@ -129,6 +129,9 @@ final class FormaSession: ObservableObject {
     private(set) var importedOriginal: Data?
     private(set) var sourceDigest:String?
     private(set) var r8Pair:AvatarNumbers.Pair?
+    private(set) var backPair:AvatarNumbers.Pair?
+    @Published private(set) var externalReady = false
+    func requireFile() { externalReady = false }
     @Published var opened = 0
     private(set) var editRevision = 0
     @Published var openModel = 0
@@ -236,10 +239,11 @@ final class FormaSession: ObservableObject {
         }
         load(data, name: name, keep: false)
     }
-    func importReviewed(_ item:ImportCandidate,keep:Bool) -> Bool {
+    func importReviewed(_ item:ImportCandidate,keep:Bool,fromPicker:Bool = false) -> Bool {
         let assetVersion = opened, modelVersion = openModel
         load(item.working,name:item.name,keep:keep)
         if !item.isModel && opened != assetVersion {
+            externalReady = fromPicker
             importedOriginal = item.bytes
             sourceDigest = item.digest
         }
@@ -262,7 +266,9 @@ final class FormaSession: ObservableObject {
                 modelName = ""
                 source = data
                 importedOriginal = data
+                externalReady = false
                 r8Pair = try? AvatarNumbers.resolveR8(data)
+                backPair = try? AvatarNumbers.resolvePoint(data,back:true)
                 sourceDigest = AvatarVault.hash(data)
                 opened += 1
             }

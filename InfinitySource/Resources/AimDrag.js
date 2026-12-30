@@ -703,7 +703,7 @@ function applyPreset2(orig, b, opt){
 // Shrink only the selected string and its containing object. Leave an unused
 // gap after the object, so other objects, the index and CAB offsets never move.
 function rebind(raw,kind,v){
-  const key=kind==='r8'?-1197037021:-353109963
+  const key=kind==='backPoint'?1121682369:kind==='r8'?-1197037021:-353109963
   const output=raw.slice(),b=parseBundle(raw),node=b.nodes[0]
   check(b.blocks.length===1&&(b.blocks[0].f&63)===0&&node.off===0&&b.dataStart+node.size<=b.declared)
   const sf=parseSF(raw.subarray(b.dataStart,b.dataStart+node.size))
@@ -756,6 +756,10 @@ function rebind(raw,kind,v){
 function apply(json) {
   try {
     const {data,x,y,z,s,action}=JSON.parse(json);
+    if(action==='linkBackPoint'){
+      const raw=new Uint8Array(decode(data))
+      return JSON.stringify({data:encode(rebind(raw,'backPoint').buffer),text:'Đã kiểm tra điểm gắn lưng'})
+    }
     if(action==='linkR8'){
       const raw=new Uint8Array(decode(data))
       return JSON.stringify({data:encode(rebind(raw,'r8').buffer),text:'AIM R8 · Đã kiểm tra tên và xương cha'})

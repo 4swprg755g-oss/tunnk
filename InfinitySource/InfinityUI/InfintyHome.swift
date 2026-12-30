@@ -137,7 +137,7 @@ struct InfintyHome: View {
                     .buttonStyle(AccentButton(filled: false)).disabled(session.source == nil)
             }
         }.padding(18).background(
-            LinearGradient(colors: [Color.accentColor.opacity(0.105),Ink.panel,Ink.panel],startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [Ink.panel.opacity(0.62),Ink.panel.opacity(0.75),Ink.panel.opacity(0.91)],startPoint: .topLeading, endPoint: .bottomTrailing)
         ).cornerRadius(24).overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.accentColor.opacity(0.28)))
     }
     private func samples(_ data: Data) -> [Double] {

@@ -146,6 +146,7 @@ struct PreferencesPage: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 15) {
                 PageTitle("Cài đặt", "slider.horizontal.3")
+                WallpaperCard()
                 MusicCard()
                 VideoSettings()
                 Group {

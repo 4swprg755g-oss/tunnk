@@ -86,6 +86,12 @@ struct ImportBatch: Identifiable {
             add(bytes,name:name,location:name)
         }
     }
+    mutating func restrictToAssets() {
+        items.removeAll { $0.isModel || $0.headRows != nil }
+        if items.isEmpty {
+            problems.insert("Hãy chọn assetindexer UnityFS hoặc ZIP có hai bộ khung Nam và Nữ.",at:0)
+        }
+    }
     static func read(_ urls:[URL]) -> ImportBatch {
         var batch = ImportBatch()
         if urls.count > 12 {

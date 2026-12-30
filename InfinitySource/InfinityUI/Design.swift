@@ -5,7 +5,7 @@ enum Ink {
     static let canvas = Color(red: 0.035, green: 0.047, blue: 0.078)
     static let panel = Color(red: 0.075, green: 0.095, blue: 0.143)
     static let muted = Color(red: 0.665, green: 0.715, blue: 0.79)
-    static let stroke = Color.white.opacity(0.085)
+    static let stroke = Color.white.opacity(0.14)
     static let tones = [0x56E6CE, 0x69BEFF, 0xBCA0FF, 0xFFA4C4, 0xFFCC57, 0xACED71]
     static func rgb(_ code: Int) -> Color {
         Color(red: Double((code >> 16) & 255) / 255, green: Double((code >> 8) & 255) / 255, blue: Double(code & 255) / 255)
@@ -23,7 +23,7 @@ enum Ink {
 extension View {
     func surface(_ padding: CGFloat = 16) -> some View {
         self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Ink.panel).cornerRadius(21)
+            .background(Ink.panel.opacity(0.84)).cornerRadius(21)
             .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(Ink.stroke))
     }
     func smallTitle() -> some View {

@@ -13,6 +13,7 @@ struct InfinityWorkspace: View {
     @EnvironmentObject private var destination: AvatarDestination
     @EnvironmentObject private var store: StorageManager
     @StateObject private var session = FormaSession()
+    @StateObject private var wallpaper = WallpaperStore()
     @StateObject private var meter = FrameMeter()
     @StateObject private var weather = WeatherFeed()
     @State private var selected = Destination.home
@@ -27,6 +28,8 @@ struct InfinityWorkspace: View {
     @AppStorage("Infinity.saveIncoming") private var saveIncoming = true
     @State private var comparing = false
     @State private var importToBody = false
+    @State private var pickedFromFiles = false
+    @State private var poseImport = false
     @State private var busy = false
     @State private var transfer: FormaOutput?
     @State private var queuedProfile: CustomAvatarProfile?
@@ -41,7 +44,7 @@ struct InfinityWorkspace: View {
     @AppStorage("InfinityTab.color") private var tone = Ink.tones[0]
 
     var body: some View {
-        workspace.environmentObject(session).environmentObject(destination).environmentObject(music).environmentObject(store)
+        workspace.environmentObject(wallpaper).environmentObject(session).environmentObject(destination).environmentObject(music).environmentObject(store)
             .onChange(of:session.output?.id) { _ in
                 guard let file = session.output, !file.isModel, !file.localOnly else { return }
                 destination.exported(name:file.name,data:file.bytes,source:session.source)
@@ -49,7 +52,7 @@ struct InfinityWorkspace: View {
     }
     private var canvas: some View {
         ZStack(alignment:.top) {
-            Ink.canvas.ignoresSafeArea()
+            InfinityBackdrop().ignoresSafeArea()
             LinearGradient(colors:[Ink.rgb(tone).opacity(0.055),Color.clear],startPoint:.topLeading,endPoint:.bottom)
                 .ignoresSafeArea().allowsHitTesting(false)
             infinityWorkspace
@@ -293,9 +296,11 @@ struct InfinityWorkspace: View {
         defer { DispatchQueue.main.async { drainInbox() } }
         if let profile = queuedProfile {
             queuedProfile = nil
+            if profile.preset.needsExternalAsset { session.requireFile() }
             draft = profile
             openInfinity(.avatar)
-            confirm("Đã nhận cấu hình")
+            if profile.preset.needsExternalAsset { importAvatar() }
+            else { confirm("Đã nhận cấu hình") }
         }
         guard let action = request else { return }
         request = nil
@@ -338,30 +343,40 @@ struct InfinityWorkspace: View {
         }
     }
     private func read(_ urls:[URL],compare:Bool,body:Bool) {
-        stage(compare:compare,body:body) { ImportBatch.read(urls) }
+        let pose = !compare && !body && selected == .avatar && draft.preset.needsExternalAsset
+        stage(compare:compare,body:body,fromFiles:true,pose:pose) { ImportBatch.read(urls) }
     }
-    private func stage(compare:Bool,body:Bool,scan:@escaping @Sendable () -> ImportBatch) {
+    private func stage(compare:Bool,body:Bool,fromFiles:Bool = false,pose:Bool = false,scan:@escaping @Sendable () -> ImportBatch) {
         guard !busy, !picking, batch == nil else {
             session.notice = "Hãy hoàn tất lượt nhập đang mở trước khi chọn thêm tệp."
             return
         }
         busy = true
+        pickedFromFiles = fromFiles
+        poseImport = pose
         comparing = compare
         importToBody = body
         let id = UUID()
         importID = id
         importTask = Task { @MainActor in
             let worker: Task<ImportBatch, Never> = Task.detached(priority:.userInitiated) { scan() }
-            let result = await withTaskCancellationHandler(operation:{ await worker.value },onCancel:{ worker.cancel() })
+            var result = await withTaskCancellationHandler(operation:{ await worker.value },onCancel:{ worker.cancel() })
             guard !Task.isCancelled, id == importID else { return }
             importTask = nil
             busy = false
+            if pose && !result.items.isEmpty {
+                // Keep paired CSV imports available in the regular Avatar editor.
+                if draft.preset == .externalPose { result.restrictToAssets() }
+                else if !result.items.contains(where:{ !$0.isModel && $0.headRows == nil }) {
+                    poseImport = false
+                }
+            }
             if result.items.isEmpty {
                 session.notice = result.problems.isEmpty ? "Không đọc được tệp đã chọn." : result.problems.prefix(4).joined(separator:"\n")
                 return
             }
             if let only = result.items.first, result.items.count == 1, result.problems.isEmpty,
-               !hasEdits, !compare, !only.isModel {
+               (!hasEdits || (poseImport && !session.externalReady && (session.state?.dirty ?? 0) == 0)), !compare, !only.isModel {
                 commitSelection(only,keepEdits:false,preserveInput:saveIncoming && only.headRows == nil)
             } else { batch = result }
         }
@@ -381,8 +396,14 @@ struct InfinityWorkspace: View {
             confirm("AIMHEAD · Đã nạp 10 Float32 cho mỗi bộ khung")
             return
         }
-        guard session.importReviewed(chosen,keep:keepEdits) else { return }
-        if !keepEdits && !chosen.isModel { draft = .start }
+        let activePreset = draft.preset
+        let retainPose = poseImport && activePreset.needsExternalAsset && !chosen.isModel
+        let firstPoseFile = retainPose && !session.externalReady
+        guard session.importReviewed(chosen,keep:keepEdits && !firstPoseFile,fromPicker:pickedFromFiles) else { return }
+        if !keepEdits && !chosen.isModel && !firstPoseFile {
+            draft = .start
+            if retainPose { draft.choose(activePreset) }
+        }
         if chosen.isModel { confirm("Đã áp dụng cấu hình 3D") }
         else if chosen.bytes != chosen.working { confirm("Đang chỉnh trên bản giải nén") }
         else { confirm("Đã mở " + chosen.name) }

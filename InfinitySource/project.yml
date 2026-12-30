@@ -11,6 +11,8 @@ targets:
     - path: Resources
       buildPhase: resources
     dependencies:
+    - sdk: PhotosUI.framework
+    - sdk: ImageIO.framework
     - sdk: WebKit.framework
     - sdk: QuickLook.framework
     - sdk: AVFoundation.framework
@@ -27,7 +29,7 @@ targets:
         PRODUCT_NAME: MidnightInfinity
         PRODUCT_MODULE_NAME: MidnightInfinity
         MARKETING_VERSION: '10.0'
-        CURRENT_PROJECT_VERSION: '114'
+        CURRENT_PROJECT_VERSION: '115'
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_VERSION: '5.0'
         INFOPLIST_FILE: Info.plist

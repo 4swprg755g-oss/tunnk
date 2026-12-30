@@ -7,7 +7,7 @@ struct AvatarWriter {
     let draft: CustomAvatarProfile
 
     private func verifyAttachment(_ data: Data, original: AvatarNumbers.Pair) throws -> AvatarNumbers.Pair {
-        let pair = try AvatarNumbers.resolveR8(data)
+        let pair = try AvatarNumbers.resolvePoint(data,back:draft.usesBackPoint)
         for (sex,item) in pair.both.enumerated() {
             let expected = draft.attachmentValues(sex,original:original.both[sex].values)
             guard item.bone.name == "bone_Head", item.bone.parent == 0xa41ff7b2,
@@ -25,12 +25,12 @@ struct AvatarWriter {
         guard let source = session.source, source.count == base.count else {
             throw AvatarNumbers.Issue("Thiếu tệp nguồn hoặc sai kích thước.")
         }
-        let original = try AvatarNumbers.resolveR8(source)
+        let original = try AvatarNumbers.resolvePoint(source,back:draft.usesBackPoint)
         // Reuse the validated string/parent rewrite. The name may get shorter,
         // so resolve the offsets again by the stable ID, never by the new name.
-        var bytes = try session.dragPatch(base,name:name,values:AvatarNumbers.drag,action:"linkR8").outputData
+        var bytes = try session.dragPatch(base,name:name,values:AvatarNumbers.drag,action:draft.usesBackPoint ? "linkBackPoint" : "linkR8").outputData
         guard bytes.count == source.count else { throw AvatarNumbers.Issue("Sai dung lượng khi đổi liên kết.") }
-        let pair = try AvatarNumbers.resolveR8(bytes)
+        let pair = try AvatarNumbers.resolvePoint(bytes,back:draft.usesBackPoint)
         for (sex,item) in pair.both.enumerated() {
             let target = draft.attachmentValues(sex,original:original.both[sex].values)
             guard AvatarNumbers.validHeadRow(target) else {
@@ -52,27 +52,45 @@ struct AvatarWriter {
                     beforeVal:String(before.values[i]),afterVal:String(after.values[i])))
             }
         }
-        let count = draft.preset.attachmentTemplate.map { values in
+        let count = draft.selectedAttachment.map { values in
             values.indices.filter { values[$0] != nil || draft.r8Edits?[$0] != nil }.count
         } ?? 10
-        let summary = draft.preset.title + " · " + String(count) + " thông số mỗi bên · Đã kiểm tra 20 Float32\nbone_Head · Cha bone_Spine1 · Điểm gắn tay trái"
+        let summary = draft.preset.title + " · " + String(count) + " thông số mỗi bên · Đã kiểm tra 20 Float32\nbone_Head · Cha bone_Spine1 · Điểm gắn " + (draft.usesBackPoint ? "lưng" : "tay trái")
         return try AvatarNumbers.makeResult(bytes,name:name,original:source,summary:summary,changes:changes)
     }
 
     func makePatch() throws -> PatchResult {
         let name = session.state?.filename ?? "assetindexer"
         guard draft.safeToImport else { throw AvatarNumbers.Issue("Kiểm tra thông số, tỉ lệ và góc xoay của mẫu.") }
+        if draft.preset.needsExternalAsset && !session.externalReady {
+            throw AvatarNumbers.Issue("Chọn tệp UnityFS từ bên ngoài trước khi chỉnh đầu và cổ.")
+        }
         let base = try session.prepareAvatar(draft,keep:true)
         switch draft.preset {
-        case .headGroup, .chestPose:
+        case .headGroup, .externalPose:
             guard let original = session.source else { throw AvatarNumbers.Issue("Nạp tệp trước khi chỉnh.") }
-            let report = try session.audit(base,preserveHead:false)
-            let caption = draft.preset == .chestPose ? "Gắn đầu vào thân trên · Cổ đi theo "+String(draft.magicNeck ?? 100)+"%" : report
-            return try AvatarNumbers.makeResult(base,name:name,original:original,summary:caption)
+            var bytes = base
+            var details = [PatchChangeRow]()
+            var lines = [String]()
+            if draft.usesBackPoint {
+                let attachment = try attachmentPatch(base,name:name)
+                bytes = attachment.outputData
+                details += attachment.changes
+                lines.append(attachment.summary)
+            }
+            if draft.swapNeckHips == true {
+                let swap = NameExchange.exchange(bytes,name:name)
+                guard NameExchange.verified(bytes,swap) else { throw AvatarNumbers.Issue("Không xác minh được tên cổ và hông.") }
+                bytes = swap.outputData
+                details += swap.changes
+                lines.append(swap.summary)
+            }
+            lines.append(try session.audit(bytes,preserveHead:false))
+            return try AvatarNumbers.makeResult(bytes,name:name,original:original,summary:lines.joined(separator:"\n"),changes:details)
         case .aimDrag:
             let drag = try session.dragPatch(base,name:name,values:draft.sharedDrag,action:"dragLocal")
             return try session.alignHead(drag,key:3941857333)
-        case .neckOne, .abdomen, .neckTwo:
+        case .neckOne, .abdomen, .aimLock, .backPoint:
             return try attachmentPatch(base,name:name)
         case .aimHead:
             if draft.usesHeadAttachment { return try attachmentPatch(base,name:name) }
@@ -126,7 +144,7 @@ struct AvatarWriter {
         let translated = bakeToMesh ? try session.surfaceOutput(logical) : nil
         let bytes = translated?.bytes ?? logical
         if draft.usesHeadAttachment && bytes != logical {
-            _ = try verifyAttachment(bytes,original:AvatarNumbers.resolveR8(source))
+            _ = try verifyAttachment(bytes,original:AvatarNumbers.resolvePoint(source,back:draft.usesBackPoint))
         }
         let baked = logical != bytes
         let count = zip(bytes,source).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }

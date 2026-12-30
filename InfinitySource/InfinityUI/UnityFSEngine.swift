@@ -3,9 +3,10 @@ import CryptoKit
 
 enum AvatarPreset: Int, CaseIterable, Identifiable {
     // Use a new persisted identifier so that a removed preset never becomes R8.
-    case diTat = 1, aimDrag = 2, aimR8 = 11, headGroup = 12, chestPose = 13, aimHead = 14
-    case neckOne = 15, abdomen = 16, neckTwo = 17
+    case diTat = 1, aimDrag = 2, aimR8 = 11, headGroup = 12, aimHead = 14
+    case neckOne = 15, abdomen = 16, aimLock = 17, backPoint = 18, externalPose = 19
     var id: Int { rawValue }
+    var needsExternalAsset: Bool { self == .externalPose || self == .headGroup }
     var isSlot: Bool { self == .aimR8 }
     // XYZ, quaternion XYZW, XYZ. nil preserves the same component from
     // the current file, independently for each rig, even on profile import.
@@ -19,10 +20,14 @@ enum AvatarPreset: Int, CaseIterable, Identifiable {
             return [-0.0446, -0.0039, -5.96e-9,
                     nil, 3.0412555, nil, nil,
                     1.5555556, 1.5555556, 1.5555556]
-        case .neckTwo:
+        case .aimLock:
             return [-0.305083, 0.024639, -0.000002,
                     0, 2.686321, -0.000008, -0.000013,
                     1.555556, 1.555556, 1.555556]
+        case .backPoint:
+            return [-0.20967652, 0.013857499, nil,
+                    -0.021036863, 0.7079509, 0.00000321291, 5.4298437e-7,
+                    0.99, 0.100999884, 0.9379998]
         default: return nil
         }
     }
@@ -32,11 +37,12 @@ enum AvatarPreset: Int, CaseIterable, Identifiable {
         case .aimDrag: return "2 · AIM Drag USP"
         case .aimR8: return "3 · AIM R8"
         case .headGroup: return "Đầu và cổ"
-        case .chestPose: return "Gắn đầu vào thân"
         case .aimHead: return "4 · AIMHEAD"
         case .neckOne: return "5 · AIM Neck 1"
         case .abdomen: return "6 · AIM Bụng"
-        case .neckTwo: return "7 · AIM Neck 2"
+        case .aimLock: return "7 · AIMLOCK"
+        case .backPoint: return "8 · AIM Lưng"
+        case .externalPose: return "9 · AIMBOT Dị Tật"
         }
     }
 }
@@ -76,16 +82,20 @@ struct CustomAvatarProfile: Identifiable, Codable {
     var dragY: Float? = nil
     var editedPositionAxes: [Int]? = nil
     var headPose: [String:Float]? = nil
-    var magicNeck: Float? = nil
+    var neckFollow: Float? = nil
+    var swapNeckHips: Bool? = nil
+    var includeBackPoint: Bool? = nil
+    var usesBackPoint: Bool { preset == .backPoint || (preset == .externalPose && includeBackPoint == true) }
+    var selectedAttachment: [Float?]? { usesBackPoint ? AvatarPreset.backPoint.attachmentTemplate : preset.attachmentTemplate }
     var linkR8: Bool? = nil
     var r8Edits: [Int:Float]? = nil
     // Missing in build 112 share codes, which only resized the existing head.
     var headAttachment: Bool? = nil
     var usesHeadAttachment: Bool {
-        preset.attachmentTemplate != nil || (preset == .aimHead && headAttachment == true)
+        selectedAttachment != nil || (preset == .aimHead && headAttachment == true)
     }
     func attachmentValues(_ sex: Int, original: [Float]) -> [Float] {
-        guard let values = preset.attachmentTemplate else { return headValues(sex) }
+        guard let values = selectedAttachment else { return headValues(sex) }
         guard original.count == values.count else { return [] }
         return values.indices.map { i in r8Edits?[i] ?? values[i] ?? original[i] }
     }
@@ -282,15 +292,17 @@ enum AvatarNumbers {
         var renamed: Bool { male.bone.name != "bone_Left_Weapon" || female.bone.name != "bone_Left_Weapon" }
         var both: [Slot] { [male,female] }
     }
-    static func resolveR8(_ data:Data) throws -> Pair {
+    static func resolveR8(_ data:Data) throws -> Pair { try resolvePoint(data,back:false) }
+    static func resolvePoint(_ data:Data,back:Bool) throws -> Pair {
         guard let model = BodyLayout.match(data) else { throw Issue("Không nhận diện được cấu trúc UnityFS của tệp.") }
         func find(_ mesh:String, _ title:String) throws -> Slot {
             let bones = model.bones.filter { $0.rig == mesh }
-            let matches = bones.filter { $0.key == 3097930275 }
+            let matches = bones.filter { $0.key == (back ? 1121682369 : 3097930275) }
             guard matches.count == 1, let bone = matches.first,
-                  bone.parent == 1892485702 || (bone.parent == 2753558450 && bone.name == "bone_Head"),
+                  (back ? (bone.parent == 2753558450 && ["bone_Left_Spine_Weapon","bone_Head"].contains(bone.name))
+                        : (bone.parent == 1892485702 || (bone.parent == 2753558450 && bone.name == "bone_Head"))),
                   bones.contains(where: { $0.key == bone.parent }) else {
-                throw Issue("Không tìm được điểm gắn tay trái hợp lệ cho " + title + ". Đã giữ nguyên tệp.")
+                throw Issue("Không tìm được điểm gắn " + (back ? "lưng" : "tay trái") + " của " + title + ". Đã giữ nguyên tệp.")
             }
             let values = (0..<10).map { UnityFSEngine.readFloat32(data,at:bone.offset + 4*$0) }
             guard values.allSatisfy({ $0.isFinite }) else { throw Issue("Tọa độ điểm gắn không hợp lệ.") }
