@@ -82,11 +82,25 @@
 			name = DocumentIntake.swift;
 			sourceTree = SOURCE_ROOT;
 		};
-		F218E034268987E94F7962AA = {
+		1904F222FEA68E9B5A83B289 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/FakelagIntents.swift";
-			name = FakelagIntents.swift;
+			path = "InfinityUI/FloatingControls.swift";
+			name = FloatingControls.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		B6C649FD137236A8EA10F63B = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/FloatingControlsStore.swift";
+			name = FloatingControlsStore.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		5D3839556A7700E26C9725D8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/FloatingPanel.swift";
+			name = FloatingPanel.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		121DAF5AC552DF87A6A14EE5 = {
@@ -201,6 +215,13 @@
 			name = Nearby.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		73DB8349BDD4438C3A6536FD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/NetBoost.swift";
+			name = NetBoost.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		F13AB11694809F3452EA8316 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -241,13 +262,6 @@
 			lastKnownFileType = sourcecode.swift;
 			path = "InfinityUI/Wallpaper.swift";
 			name = Wallpaper.swift;
-			sourceTree = SOURCE_ROOT;
-		};
-		1F814E87899B12561EBB6739 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/WiFiTools.swift";
-			name = WiFiTools.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		FF2803ABACF745DBFAD96068 = {
@@ -340,13 +354,6 @@
 			path = "Resources/avatar_default.bin";
 			name = avatar_default.bin;
 			sourceTree = SOURCE_ROOT;
-		};
-		CCBE295F2C25C48036EB9E4E = {
-			isa = PBXFileReference;
-			lastKnownFileType = wrapper.framework;
-			path = "System/Library/Frameworks/AppIntents.framework";
-			name = AppIntents.framework;
-			sourceTree = SDKROOT;
 		};
 		A7F30C5926008DB5610F2364 = {
 			isa = PBXFileReference;
@@ -461,7 +468,9 @@
 				98ADC1CC9819032434EC89CC,
 				11E4A341F85087CB0962BFD0,
 				DD84E6009940437D3401291D,
-				F218E034268987E94F7962AA,
+				1904F222FEA68E9B5A83B289,
+				B6C649FD137236A8EA10F63B,
+				5D3839556A7700E26C9725D8,
 				121DAF5AC552DF87A6A14EE5,
 				01459187E1A9B3A3C2A666D1,
 				72C5D09E2D1564CD2D5C00DF,
@@ -478,13 +487,13 @@
 				874C338E24EA1E2AA4B77754,
 				26E24557F344893D7DEC146E,
 				40D8EA9F0A0376F66E0C3F68,
+				73DB8349BDD4438C3A6536FD,
 				F13AB11694809F3452EA8316,
 				76D0BE02D041966BD822575C,
 				91EC8BD80E9D05B1BF1655BF,
 				DB82259791221B46B891A7B4,
 				58901F5990DC9BFEF88095CD,
 				48496BBD4B65867887B2D5FD,
-				1F814E87899B12561EBB6739,
 				FF2803ABACF745DBFAD96068,
 			);
 			sourceTree = "<group>";
@@ -519,7 +528,6 @@
 		63A1FE638E1D74404EBE9C2C = {
 			isa = PBXGroup;
 			children = (
-				CCBE295F2C25C48036EB9E4E,
 				A7F30C5926008DB5610F2364,
 				96F7DA239B2A8E4AE602A1DE,
 				A67820EE9A0CC6E4967481CD,
@@ -556,7 +564,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 119;
+				CURRENT_PROJECT_VERSION = 122;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -580,7 +588,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 119;
+				CURRENT_PROJECT_VERSION = 122;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -648,9 +656,17 @@
 			isa = PBXBuildFile;
 			fileRef = DD84E6009940437D3401291D;
 		};
-		53244018535C8EA80B48E43F = {
+		31FAEE5921C379AE5842CEE9 = {
 			isa = PBXBuildFile;
-			fileRef = F218E034268987E94F7962AA;
+			fileRef = 1904F222FEA68E9B5A83B289;
+		};
+		1C583A513920D8A01FA2E905 = {
+			isa = PBXBuildFile;
+			fileRef = B6C649FD137236A8EA10F63B;
+		};
+		A5341EBB378282789E6E3D77 = {
+			isa = PBXBuildFile;
+			fileRef = 5D3839556A7700E26C9725D8;
 		};
 		4EABE4A0996CE29FCD64B57D = {
 			isa = PBXBuildFile;
@@ -716,6 +732,10 @@
 			isa = PBXBuildFile;
 			fileRef = 40D8EA9F0A0376F66E0C3F68;
 		};
+		C6FA7AF8D2BBBC4518EC28D1 = {
+			isa = PBXBuildFile;
+			fileRef = 73DB8349BDD4438C3A6536FD;
+		};
 		9ABCE2FDAE4FAF14419BD969 = {
 			isa = PBXBuildFile;
 			fileRef = F13AB11694809F3452EA8316;
@@ -740,10 +760,6 @@
 			isa = PBXBuildFile;
 			fileRef = 48496BBD4B65867887B2D5FD;
 		};
-		E8E0BBAE6BA64608C3EB2222 = {
-			isa = PBXBuildFile;
-			fileRef = 1F814E87899B12561EBB6739;
-		};
 		96B15CE3DF11ED63EAD8E207 = {
 			isa = PBXBuildFile;
 			fileRef = FF2803ABACF745DBFAD96068;
@@ -763,7 +779,9 @@
 				3C812F28CCA279755DE9F48A,
 				AADC5422B1ED839A431D8EDC,
 				0C446D190B55F3F969CD969B,
-				53244018535C8EA80B48E43F,
+				31FAEE5921C379AE5842CEE9,
+				1C583A513920D8A01FA2E905,
+				A5341EBB378282789E6E3D77,
 				4EABE4A0996CE29FCD64B57D,
 				7E97FDDF59797309C5892B34,
 				2983FCF4C5EF86DD721B645F,
@@ -780,20 +798,16 @@
 				EB0143E4055B746789938533,
 				6B712DBBE1FFE808A77F1DD2,
 				BD2F22C0A21E047C5BE9F475,
+				C6FA7AF8D2BBBC4518EC28D1,
 				9ABCE2FDAE4FAF14419BD969,
 				8953BDCEA12B87A65FC80115,
 				8A9956DC4FD04992CCAF6C22,
 				7318702E3FADB76F32124CE1,
 				4C9C1010E0CC39C30DCA78F6,
 				4A389A54F79BF3998DB96F7B,
-				E8E0BBAE6BA64608C3EB2222,
 				96B15CE3DF11ED63EAD8E207,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
-		};
-		40E664BAF0F4B35F1B65A6FD = {
-			isa = PBXBuildFile;
-			fileRef = CCBE295F2C25C48036EB9E4E;
 		};
 		3C64625ADF5E5D21CDFABEA0 = {
 			isa = PBXBuildFile;
@@ -847,7 +861,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				40E664BAF0F4B35F1B65A6FD,
 				3C64625ADF5E5D21CDFABEA0,
 				FFCED3E89D04AB52F5334235,
 				C8331AE458C4DDC8207B1530,

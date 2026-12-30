@@ -60,8 +60,10 @@ final class WeatherFeed: ObservableObject {
         request = nil
         loading = false
     }
-    private func read<T: Decodable>(_ url: URL, _ type: T.Type) async throws -> T {
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 13))
+    private func read<T: Decodable>(_ url: URL, _ type: T.Type, manual:Bool) async throws -> T {
+        let request = URLRequest(url:url, timeoutInterval:13)
+        let (data,response) = try await NetBoost.shared.data(for:request,
+            source:manual ? .manualWeather : .automaticWeather)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count < 1_000_000 else {
             throw URLError(.badServerResponse)
         }
@@ -103,7 +105,7 @@ final class WeatherFeed: ObservableObject {
                                         URLQueryItem(name:"longitude",value:String(place.longitude)),
                                         URLQueryItem(name:"current",value:"temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m")]
                 guard let endpoint = forecast?.url else { throw URLError(.badURL) }
-                let data = try await self.read(endpoint, Forecast.self)
+                let data = try await self.read(endpoint, Forecast.self,manual:force)
                 try Task.checkCancellation()
                 let info = self.condition(data.current.weather_code)
                 self.symbol = info.0
@@ -153,7 +155,7 @@ struct PreferencesPage: View {
                     DetailLink(symbol:"doc.badge.plus",title:"Nạp tệp vào Cơ thể",detail:"iPhone · iCloud Drive · assetindexer, CSV, GLB, ZIP",action:importFile).surface()
                     weatherCard
                     performance
-                    WiFiSettingsEntry()
+                    FloatingSettingsEntry()
                     NetworkCard()
                     device
                 }

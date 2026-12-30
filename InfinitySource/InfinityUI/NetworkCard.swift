@@ -88,7 +88,7 @@ struct NetworkCard: View {
             do {
                 let url = URL(string:"https://api64.ipify.org?format=json")!
                 let request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:10)
-                let (data,response) = try await URLSession.shared.data(for:request)
+                let (data,response) = try await NetBoost.shared.data(for:request,source:.publicIP)
                 guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 512 else { throw URLError(.badServerResponse) }
                 let ip = try JSONDecoder().decode(IPResult.self,from:data).ip
                 guard InterfaceAddress.valid(ip) else { throw URLError(.cannotParseResponse) }

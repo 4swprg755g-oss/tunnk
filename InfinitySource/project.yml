@@ -11,7 +11,6 @@ targets:
     - path: Resources
       buildPhase: resources
     dependencies:
-    - sdk: AppIntents.framework
     - sdk: Network.framework
     - sdk: PhotosUI.framework
     - sdk: ImageIO.framework
@@ -31,7 +30,7 @@ targets:
         PRODUCT_NAME: MidnightInfinity
         PRODUCT_MODULE_NAME: MidnightInfinity
         MARKETING_VERSION: '10.0'
-        CURRENT_PROJECT_VERSION: '119'
+        CURRENT_PROJECT_VERSION: '122'
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_VERSION: '5.0'
         INFOPLIST_FILE: Info.plist

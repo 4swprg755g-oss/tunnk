@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 119
+# Infinity 10.0 · Bản dựng 122
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -17,13 +17,33 @@ Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số b
 
 Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 
-## fakelag và nút Wi-Fi
+## fakelag · Nút nổi trong Infinity
 
-Tab **fakelag** nằm giữa **Cơ thể** và **Cài đặt**. Chọn thời gian từ 0,0 đến 5,0 giây theo bước 0,1 giây. Năm nút nổi trong app có vị trí độc lập. Để dùng trên ứng dụng khác, gán phím tắt cho một nút hệ thống AssistiveTouch. Xem [cách tạo Phím tắt, gán nút và kết nối VPN](WiFi/Huong-dan.md).
+Khi mở lần đầu, **NB** nằm bên trái và **FL** nằm bên phải. Cả hai chỉ hiện trong Infinity. Kéo để di chuyển, nhấn giữ để sửa, nhân bản, ẩn hoặc xóa.
 
-Cần thiết lập Phím tắt của Apple trước khi bấm nút. Hai tác vụ **Lấy thời gian fakelag** và **Đọc tùy chọn VPN của fakelag** cung cấp các giá trị đã lưu cho Phím tắt. Thời gian chờ thực tế và thời gian kết nối lại phụ thuộc iOS và mạng. Kết nối VPN sử dụng cấu hình riêng của bạn.
+### NetBoost · NB
 
-## Chỉnh kích cỡ trong bản 119
+1. Chạm **NB** và bật **Ưu tiên phản hồi**. Nút chuyển sang màu xanh dương. Bạn cũng có thể dùng công tắc NetBoost trong tab **fakelag**.
+2. Mở **Cài đặt** trong Infinity, bấm **Xem IP công cộng** hoặc tự làm mới thời tiết. Bật NB không tự gửi yêu cầu mạng.
+3. Mở lại NB để xem thời gian tải của yêu cầu thủ công gần nhất cùng trạng thái NB lúc gửi. Số đo tính từ lúc gọi URLSession tới khi nhận phản hồi, sau khoảng chờ do FL tạo ra. Dữ liệu có thể đến từ bộ nhớ đệm. Số đo này không phải ping game. Infinity chỉ giữ số đo trong bộ nhớ và không ghi địa chỉ IP vào lịch sử NB.
+
+Khi bật NB, Infinity đề nghị iOS ưu tiên yêu cầu tương tác qua [responsiveData của Apple](https://developer.apple.com/documentation/foundation/nsurlrequest/networkservicetype-swift.enum/responsivedata). Tốc độ thực tế tùy thiết bị, đường truyền và dịch vụ. Cập nhật thời tiết tự động giữ mức mặc định. Đổi công tắc có hiệu lực với yêu cầu sắp gửi, kể cả yêu cầu còn chờ FL. Các yêu cầu đã gửi giữ nguyên cấu hình.
+
+Mọi nút NB dùng chung một công tắc. Infinity lưu trạng thái qua các lần mở và tắt NB khi bạn ẩn hoặc xóa nút NB cuối cùng, đổi tác vụ của nút NB duy nhất hay ẩn toàn bộ nút. Nếu đã xóa, chọn **fakelag → Thêm nút → Khi chạm → NetBoost → Lưu**. Khi nâng từ bản 121, các nút cũ vẫn được giữ. Danh sách đã xóa hết vẫn trống.
+
+### Độ trễ · FL
+
+**Chạm FL** để mở bảng cạnh nút. Bật công tắc, chỉnh **Độ trễ** từ 0 đến 1.000 ms và **Dao động** từ 0 đến ±300 ms. Mặc định là 200 ±50 ms. Mỗi yêu cầu mới lấy một giá trị ngẫu nhiên trong khoảng đã chọn, tối thiểu 0 ms. **Thử tại chỗ** đo thời gian chờ bằng đồng hồ của thiết bị mà không gửi dữ liệu. Thời gian đo có thể chênh nhẹ do iOS lập lịch.
+
+Bảng chỉ tác động tới yêu cầu thời tiết và xem IP công cộng của Infinity. Nút chỉ hiện trong Infinity. Wi-Fi hệ thống, VPN và các ứng dụng khác giữ nguyên.
+
+- **fakelag → Thêm nút** tạo thêm nút với tên, màu, biểu tượng, kích thước, độ rõ và thông số riêng. Nếu đã xóa hết, chọn **Thêm nút → Bảng FL → Lưu**.
+- **Tạm dừng yêu cầu** giữ các yêu cầu mới đến cùng một thời điểm, tùy chỉnh 0,0–5,0 giây. Chạm lần nữa để tiếp tục ngay. Nút đặt 0,0 giây dừng hiệu ứng đang chạy.
+- **Độ trễ có hẹn giờ** thêm thời gian chờ cho từng yêu cầu mới trong một khoảng thời gian. Chạm lần nữa để kết thúc sớm.
+- Mỗi lần chỉ một nút điều khiển độ trễ. Đóng bảng bằng dấu × vẫn giữ chế độ đang chạy. Tắt công tắc, chọn **Dừng ngay**, ẩn hay xóa nút đang chạy hoặc đưa Infinity xuống nền để kết thúc. Ứng dụng lưu thông số và bố cục trên máy. Công tắc FL bắt đầu ở trạng thái tắt khi mở lại.
+- Khi nâng từ bản 120, các nút quản lý và độ trễ cũ vẫn được giữ. Nếu trước đây đã dùng nút hệ thống, kiểm tra lại danh sách trong tab **fakelag**. Nút FL thay cho nhóm nút hệ thống đang hiện. Danh sách đã xóa hết vẫn để trống.
+
+## Chỉnh kích cỡ
 
 1. Nạp tệp và mở **Avatar → Kích cỡ toàn thân** hoặc **Cơ thể → Thân**. Bấm **125%** để thử hoặc nhập tỉ lệ chính xác. Dòng **Toàn thân** trong khung 3D hiển thị tỉ lệ đang chỉnh. Kính lúp, chụm ngón tay và nút vừa khung chỉ thay đổi góc nhìn.
 2. Khi mở Cơ thể, các kích thước đã chỉnh ở Avatar được đưa vào bộ chỉnh chung. Có thể hoàn tác cả nhóm bằng một lần bấm. Khi chỉnh tiếp trong Cơ thể, ứng dụng cập nhật các giá trị tương ứng ở Avatar. Các trục chưa chỉnh vẫn lấy số riêng của từng bộ khung.
@@ -93,7 +113,7 @@ App tạm dừng khi xuống nền. Khi quay lại, app tiếp tục nếu đang
 ## Kiểm tra sau khi build
 
 - Chạy `node Checks/reopen.cjs` để kiểm tra nạp lại Lưới, đổi tỉ lệ nhiều lần và khôi phục khung.
-- Dùng `swiftc InfinityUI/WiFiTools.swift Checks/WiFiCommandTests.swift -o wifi-tests && ./wifi-tests` trên Linux để thử vị trí các nút và tham số URL. Trên thiết bị, kiểm tra lại hẹn giờ, bật Wi-Fi và tác vụ VPN sau khi thiết lập.
+- Chạy `swiftc -swift-version 5 InfinityUI/FloatingControls.swift InfinityUI/FloatingControlsStore.swift InfinityUI/NetBoost.swift Checks/FloatingControlsTests.swift -o /tmp/infinity-tests && /tmp/infinity-tests` để kiểm tra các nút, hẹn giờ, lưu cấu hình và yêu cầu mô phỏng. Khi chạy trên Mac, bài kiểm tra còn đối chiếu loại dịch vụ mạng của yêu cầu ưu tiên. Trên iPhone, thử kéo FL sát các cạnh, mở bảng rồi dùng **Thử tại chỗ**.
 
 - Chạy `node Checks/intake.cjs` để kiểm tra nạp, đọc bảng kiểu, chỉnh tư thế, xuất và nạp lại. Có thể thêm đường dẫn tới assetindexer UnityFS tương thích chưa nén ở cuối lệnh. Kiểm tra này không ghi đè các tệp đầu vào.
 - Chạy `node Checks/body.cjs` để so sánh hai đường xuất, thử ghi lưới từng nhóm xương và kiểm tra hoàn tác. Chọn lại tệp riêng rồi kiểm tra tên và mã tệp còn đúng. Nạp lại bản tích hợp để kiểm tra trạng thái chờ tệp riêng.
