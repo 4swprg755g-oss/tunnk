@@ -10,7 +10,7 @@ struct AvatarWriter {
         let pair = try AvatarNumbers.resolveR8(data)
         for (sex,item) in pair.both.enumerated() {
             let expected = draft.attachmentValues(sex,original:original.both[sex].values)
-            guard item.bone.name == "bone_Head", item.bone.parent == 0xa41ff7b2,
+            guard item.bone.name == draft.preset.attachmentName, item.bone.parent == 0xa41ff7b2,
                   item.values.count == 10, expected.count == 10 else {
                 throw AvatarNumbers.Issue(draft.preset.title + " · Sai liên kết điểm gắn của " + item.title)
             }
@@ -28,7 +28,7 @@ struct AvatarWriter {
         let original = try AvatarNumbers.resolveR8(source)
         // Reuse the validated string/parent rewrite. The name may get shorter,
         // so resolve the offsets again by the stable ID, never by the new name.
-        var bytes = try session.dragPatch(base,name:name,values:AvatarNumbers.drag,action:"linkR8").outputData
+        var bytes = try session.dragPatch(base,name:name,values:AvatarNumbers.drag,action:draft.preset == .aimMagic ? "magicAttachment" : "linkR8").outputData
         guard bytes.count == source.count else { throw AvatarNumbers.Issue("Sai dung lượng khi đổi liên kết.") }
         let pair = try AvatarNumbers.resolveR8(bytes)
         for (sex,item) in pair.both.enumerated() {
@@ -55,7 +55,7 @@ struct AvatarWriter {
         let count = draft.selectedAttachment.map { values in
             values.indices.filter { values[$0] != nil || draft.r8Edits?[$0] != nil }.count
         } ?? 10
-        let summary = draft.preset.title + " · " + String(count) + " thông số mỗi bên · Đã kiểm tra 20 Float32\nbone_Head · Cha bone_Spine1 · Điểm gắn tay trái"
+        let summary = draft.preset.title + " · " + String(count) + " thông số mỗi bên · Đã kiểm tra 20 Float32\n" + draft.preset.attachmentName + " · Cha bone_Spine1 · Điểm gắn tay trái"
         return try AvatarNumbers.makeResult(bytes,name:name,original:source,summary:summary,changes:changes)
     }
 
@@ -84,7 +84,7 @@ struct AvatarWriter {
         case .aimDrag:
             let drag = try session.dragPatch(base,name:name,values:draft.sharedDrag,action:"dragLocal")
             return try session.alignHead(drag,key:3941857333)
-        case .neckOne, .abdomen, .aimLock:
+        case .neckOne, .abdomen, .aimLock, .aimMagic:
             return try attachmentPatch(base,name:name)
         case .aimHead:
             if draft.usesHeadAttachment { return try attachmentPatch(base,name:name) }

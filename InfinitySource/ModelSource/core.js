@@ -14,7 +14,8 @@ let origin=null,S=fresh(),map=demo(),raw=null,filename='',past=[],future=[],grou
 const clone=o=>JSON.parse(JSON.stringify(o))
 const read=id=>S.edits[id]??map[id]?.base??1
 const has=id=>!!map[id]
-const gendersIn=()=>S.linked?genders:[S.g]
+// The viewer selects a camera subject only. Body edits always target both rigs.
+const gendersIn=()=>genders
 const sites=g=>Object.keys(slots).filter(k=>has(g+k+'gunX'))
 const hands=g=>sides.filter(k=>has(g+k+shiftKeys[0]))
 const dual=()=>arms.includes(S.tab)
@@ -139,7 +140,7 @@ function initialShown(){
  return out
 }
 function sync(src,n){
- if(src==='off'){S.linked=false;return}
+ if(src==='off'){S.linked=true;return} // older clients may still send this action
  if(genders.includes(src)){
   const dst=other(src)
   for(const f of Object.values(map)){
@@ -180,7 +181,7 @@ function load(a){
 function applyGLB(c){
  if(!c||![1,2,3].includes(c.version)||!genders.includes(c.sex)||!c.values)throw Error('Cần GLB xuất từ Forma.')
  const g=c.sex
- if(typeof c.spread==='boolean')S.spread={...S.spread,[g]:c.spread}
+ if(typeof c.spread==='boolean')S.spread={M:c.spread,F:c.spread}
  let count=0
  for(const [id,n] of Object.entries(c.values)){
   const f=map[id]
@@ -192,6 +193,8 @@ function applyGLB(c){
  if(!count)throw Error('GLB thiếu thông số Forma.')
  S.g=g;S.linked=true;S.shown[g]=(Array.isArray(c.shown)?c.shown:[]).filter(k=>sites(g).includes(k))
  for(const [id,x] of Object.entries(c.saved||{}))if(map[id]?.sex===g&&valid(x,map[id].key))S.saved[id]=x
+ // Import in the source rig's local coordinates, then project the pose to the other rig.
+ sync(g,0)
 }
 const floatKey=(g,aux,k)=>g+(aux?'aux_':'')+k
 const headState=g=>read(g+'headMode')
@@ -286,7 +289,12 @@ function state(){
  const headConflict=genders.some(x=>S.mesh[x]||adjusted(map,S.edits,x))
  const headSpecial=genders.some(x=>S.mesh[x]||read(x+'headMode')!==1||invisible('head',k=>read(x+k),''))
  const meshEnabled=!!S.mesh[g],canMesh=gendersIn().every(x=>allowMesh(raw,map,x)&&S.edits[x+'pitch']==null&&read(x+'headMode')===1&&read(x+'headPole')===1)
- return {g,tab,side,linked,filename,pillars,fileChecks:inspectSource(),avatarGroupPosition:[...axes.map(k=>head('M')[k]),read('Mpitch')],avatarColumns:columnState(),avatarHeadPosition:positions.map(k=>read('M'+k)),avatarDimensions:Object.fromEntries(dimensionKeys.map(k=>[k,read(g+k)])),canMesh,meshEnabled,headConflict,headSpecial,dirty:Object.keys(S.edits).length+changedMesh.length,undo:past.length>0,redo:future.length>0,extra,both,canAux,available,rows,toggles,headMode:headState(g),hidden:!!lr().every(s=>hidden(g,s)),visible:S.shown[g].includes(side),rawOnly,hasHands:hands(g).length>0}
+ const avatarByRig=Object.fromEntries(genders.map(sex=>{
+  const pose=head(sex)
+  return [sex,{group:[...axes.map(k=>pose[k]),read(sex+'pitch')],
+      position:positions.map(k=>read(sex+k)),dimensions:Object.fromEntries(dimensionKeys.map(k=>[k,read(sex+k)]))}]
+ }))
+ return {g,tab,side,linked,filename,pillars,avatarByRig,fileChecks:inspectSource(),avatarGroupPosition:avatarByRig[g].group,avatarColumns:columnState(),avatarHeadPosition:avatarByRig[g].position,avatarDimensions:avatarByRig[g].dimensions,canMesh,meshEnabled,headConflict,headSpecial,dirty:Object.keys(S.edits).length+changedMesh.length,undo:past.length>0,redo:future.length>0,extra,both,canAux,available,rows,toggles,headMode:headState(g),hidden:!!lr().every(s=>hidden(g,s)),visible:S.shown[g].includes(side),rawOnly,hasHands:hands(g).length>0}
 }
 function report(scope){
  if(!raw)throw Error('Nạp assetindexer trước khi xem Float32.')

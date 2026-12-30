@@ -313,20 +313,6 @@
 			name = NTPVinahouse.mp3;
 			sourceTree = SOURCE_ROOT;
 		};
-		A6D23D3713E52D993FFFC11C = {
-			isa = PBXFileReference;
-			lastKnownFileType = audio.mp3;
-			path = "Resources/TelegramTrack.mp3";
-			name = TelegramTrack.mp3;
-			sourceTree = SOURCE_ROOT;
-		};
-		D0B9603C7169F99C58CDD7CA = {
-			isa = PBXFileReference;
-			lastKnownFileType = audio.mp3;
-			path = "Resources/TheSpectre.mp3";
-			name = TheSpectre.mp3;
-			sourceTree = SOURCE_ROOT;
-		};
 		E5091C1BA4579C2E756838FB = {
 			isa = PBXFileReference;
 			lastKnownFileType = file;
@@ -487,8 +473,6 @@
 				593FDDCD44711BF74D2DB640,
 				4CC0FDE889214331D309F84B,
 				3AE2FD4DBE05011D5A694198,
-				A6D23D3713E52D993FFFC11C,
-				D0B9603C7169F99C58CDD7CA,
 				E5091C1BA4579C2E756838FB,
 				C11469FD40C3E5D8927BA8C9,
 			);
@@ -540,7 +524,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 116;
+				CURRENT_PROJECT_VERSION = 117;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -564,7 +548,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 116;
+				CURRENT_PROJECT_VERSION = 117;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -867,14 +851,6 @@
 			isa = PBXBuildFile;
 			fileRef = 3AE2FD4DBE05011D5A694198;
 		};
-		8ABB576F3B3FAD07248B30FA = {
-			isa = PBXBuildFile;
-			fileRef = A6D23D3713E52D993FFFC11C;
-		};
-		AEA0812C2F55657C67DD5F4E = {
-			isa = PBXBuildFile;
-			fileRef = D0B9603C7169F99C58CDD7CA;
-		};
 		84576D6FE51EEF16A59FD2DB = {
 			isa = PBXBuildFile;
 			fileRef = E5091C1BA4579C2E756838FB;
@@ -897,8 +873,6 @@
 				B0BC89555EEB1DBE26DE93AC,
 				CD5A0B95B570096507B747B6,
 				96310D0BAA6D279A91AF8478,
-				8ABB576F3B3FAD07248B30FA,
-				AEA0812C2F55657C67DD5F4E,
 				84576D6FE51EEF16A59FD2DB,
 				808281074BD251A6A188810D,
 			);

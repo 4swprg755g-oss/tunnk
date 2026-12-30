@@ -55,7 +55,9 @@ struct FormaStage: UIViewRepresentable {
         var pick: ((String, String) -> Void)?
 
         func install(_ view: SCNView) {
+            stage.background.contents = UIColor.clear
             view.backgroundColor = .clear
+            view.layer.isOpaque = false
             view.isOpaque = false
             view.antialiasingMode = .multisampling2X
             view.scene = stage
@@ -173,7 +175,8 @@ struct FormaStage: UIViewRepresentable {
                 fittedHeight = frame.height
                 fittedWidth = frame.width
             }
-            scale = max(fittedHeight, fittedWidth / max(0.4, aspect)) * 1.18
+            // SceneKit's orthographic scale is a half-span. Reserve room for controls.
+            scale = max(fittedHeight * 0.72, fittedWidth / max(0.4, aspect) * 0.56)
             camera.position.z = Float(max(100, scale * 2))
             camera.camera?.zFar = max(2000, scale * 5)
             if cfg.serial != revision {

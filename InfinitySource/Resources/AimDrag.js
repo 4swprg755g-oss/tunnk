@@ -703,7 +703,8 @@ function applyPreset2(orig, b, opt){
 // Shrink only the selected string and its containing object. Leave an unused
 // gap after the object, so other objects, the index and CAB offsets never move.
 function rebind(raw,kind,v){
-  const key=kind==='r8'?-1197037021:-353109963
+  const key=kind==='drag'?-353109963:-1197037021
+  const attachmentName=kind==='magic'?'bone_Spine':'bone_Head'
   const output=raw.slice(),b=parseBundle(raw),node=b.nodes[0]
   check(b.blocks.length===1&&(b.blocks[0].f&63)===0&&node.off===0&&b.dataStart+node.size<=b.declared)
   const sf=parseSF(raw.subarray(b.dataStart,b.dataStart+node.size))
@@ -723,8 +724,8 @@ function rebind(raw,kind,v){
     const index=bones.findIndex(x=>x.hash===key),f=fields[index],n=bones[index]
     const parent=-1541408846
     check(n.hash===key&&bones.some(x=>x.hash===parent))
-    check(n.parent===parent||kind==='r8'&&n.parent===1892485702)
-    const newName=wstr('bone_Head'),oldSize=a4(4+f.len)
+    check(n.parent===parent||kind!=='drag'&&n.parent===1892485702)
+    const newName=wstr(attachmentName),oldSize=a4(4+f.len)
     const trim=oldSize-newName.length,tail=f.start+oldSize
     check(trim>=0&&tail+8<=body.length&&f.start>=40&&body.length===obj.size)
     const next=output.subarray(objStart,objStart+obj.size),view=new DataView(next.buffer,next.byteOffset,next.byteLength)
@@ -748,7 +749,7 @@ function rebind(raw,kind,v){
   for(const pid of targets){
     const o=back.objs.find(x=>x.pid===pid)
     const item=readObj(back,o,[]).meshData.umaBones.find(x=>x.hash===key)
-    check(item.name==='bone_Head'&&item.parent===-1541408846)
+    check(item.name===attachmentName&&item.parent===-1541408846)
   }
   return output
 }
@@ -756,6 +757,10 @@ function rebind(raw,kind,v){
 function apply(json) {
   try {
     const {data,x,y,z,s,action}=JSON.parse(json);
+    if(action==='magicAttachment'){
+      const raw=new Uint8Array(decode(data))
+      return JSON.stringify({data:encode(rebind(raw,'magic').buffer),text:'AIMMAGIC · Điểm gắn đã kiểm tra'})
+    }
     if(action==='linkR8'){
       const raw=new Uint8Array(decode(data))
       return JSON.stringify({data:encode(rebind(raw,'r8').buffer),text:'AIM R8 · Đã kiểm tra tên và xương cha'})

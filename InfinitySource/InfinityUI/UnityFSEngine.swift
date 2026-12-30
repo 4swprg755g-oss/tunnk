@@ -4,14 +4,17 @@ import CryptoKit
 enum AvatarPreset: Int, CaseIterable, Identifiable {
     // Use a new persisted identifier so that a removed preset never becomes R8.
     case diTat = 1, aimDrag = 2, aimR8 = 11, headGroup = 12, aimHead = 14
-    case neckOne = 15, abdomen = 16, aimLock = 17, externalPose = 19
+    case neckOne = 15, abdomen = 16, aimLock = 17, externalPose = 19, aimMagic = 20
     var id: Int { rawValue }
     var needsExternalAsset: Bool { self == .externalPose || self == .headGroup }
+    var attachmentName: String { self == .aimMagic ? "bone_Spine" : "bone_Head" }
     var isSlot: Bool { self == .aimR8 }
     // XYZ, quaternion XYZW, XYZ. nil preserves the same component from
     // the current file, independently for each rig, even on profile import.
     var attachmentTemplate: [Float?]? {
         switch self {
+        case .aimMagic:
+            return AvatarNumbers.magic.map { Optional($0) }
         case .neckOne:
             return [-0.14370476, -0.0102021145, -6.0074164e-8,
                     6.180791e-14, 3.9917686e-7, -0.14392011, 0.98958933,
@@ -32,12 +35,13 @@ enum AvatarPreset: Int, CaseIterable, Identifiable {
         case .diTat: return "1 · AIM Dị Tật"
         case .aimDrag: return "2 · AIM Drag USP"
         case .aimR8: return "3 · AIM R8"
-        case .headGroup: return "Đầu và cổ"
+        case .headGroup: return "AIM TUỲ CHỈNH"
         case .aimHead: return "4 · AIMHEAD"
-        case .neckOne: return "5 · AIM Neck 1"
+        case .neckOne: return "5 · AIM NECK"
         case .abdomen: return "6 · AIM Bụng"
         case .aimLock: return "7 · AIMLOCK"
         case .externalPose: return "8 · Tư thế Dị Tật"
+        case .aimMagic: return "9 · AIMMAGIC"
         }
     }
 }
@@ -255,6 +259,12 @@ final class UnityFSEngine {
 }
 
 enum AvatarNumbers {
+    static let magic: [Float] = [
+        0.35400003, -0.0035150382, -0.0007629738,
+        0.0063397544, 0.04125602, -0.03703474, 0.99844205,
+        8.888, 8.888, 8.888
+    ]
+
     static let drag: [Float] = [-0.3133402466773987, -0.07463853806257248, -0.01, 1.5555556]
     // Position XYZ, rotation XYZW and scale XYZ, from the paired source asset.
     static let r8:[Float] = [
@@ -291,7 +301,7 @@ enum AvatarNumbers {
             let bones = model.bones.filter { $0.rig == mesh }
             let matches = bones.filter { $0.key == 3097930275 }
             guard matches.count == 1, let bone = matches.first,
-                  (bone.parent == 1892485702 || (bone.parent == 2753558450 && bone.name == "bone_Head")),
+                  (bone.parent == 1892485702 || (bone.parent == 2753558450 && ["bone_Head","bone_Spine"].contains(bone.name))),
                   bones.contains(where: { $0.key == bone.parent }) else {
                 throw Issue("Không tìm được điểm gắn tay trái của " + title + ". Đã giữ nguyên tệp.")
             }

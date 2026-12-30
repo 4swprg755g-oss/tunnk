@@ -123,8 +123,8 @@ struct FormaControls: View {
         VStack(spacing: 12) {
             HStack {
                 Button(action: sync) {
-                    Label(s.linked ? "Đồng bộ Nam + Nữ" : "Đồng bộ", systemImage: "link")
-                        .foregroundColor(s.linked ? .accentColor : .white)
+                    Label("Nam + Nữ", systemImage: "link")
+                        .foregroundColor(.accentColor).accessibilityLabel("Luôn đồng bộ Nam và Nữ")
                 }
                 Spacer()
                 Button(action: floatReport) { Text("Float32 · \(s.dirty)") }.disabled(s.filename.isEmpty)

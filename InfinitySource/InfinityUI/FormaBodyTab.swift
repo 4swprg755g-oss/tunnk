@@ -67,7 +67,7 @@ struct FormaBodyTab: View {
                 Label("Xuất", systemImage: "square.and.arrow.up").font(.subheadline.bold())
                     .padding(.horizontal, 12).frame(height: 38).background(Color.accentColor.opacity(0.14)).cornerRadius(13)
             }
-        }.padding(.horizontal, 15).frame(height: 54)
+        }.padding(.horizontal, 15).frame(height: 54).background(Ink.canvas.opacity(0.48),in:Capsule()).padding(.horizontal,12)
     }
     private func icon(_ symbol: String, _ label: String, active: Bool = false,
                       action: @escaping () -> Void) -> some View {
@@ -78,8 +78,6 @@ struct FormaBodyTab: View {
     }
     private func viewport(_ s: FormaValues, _ f: FormaFrame) -> some View {
         ZStack {
-            RadialGradient(colors: [Color.accentColor.opacity(0.18), Color(red: 0.048, green: 0.067, blue: 0.093)],
-                           center: .center, startRadius: 10, endRadius: 235)
             FormaStage(gender: s.g, frame: f, options: options) { part, side in
                 session.send("tab", part, 0, side)
                 expanded = false
@@ -125,7 +123,8 @@ struct FormaBodyTab: View {
                     }
                     Spacer()
                     Text(session.modelName.isEmpty ? (s.filename.isEmpty ? "Mẫu 3D" : s.filename) : "GLB · " + session.modelName)
-                        .font(.caption2).foregroundColor(.secondary).lineLimit(1).truncationMode(.middle)
+                        .font(.caption2).foregroundColor(.white).lineLimit(1).truncationMode(.middle)
+                        .padding(.horizontal,9).padding(.vertical,6).background(Ink.canvas.opacity(0.65),in:Capsule())
                 }
             }.padding(.horizontal, 12).padding(.vertical, 7)
         }.clipped()
@@ -185,7 +184,7 @@ struct FormaBodyTab: View {
         }.padding()
     }
     private func sync(_ key: String) {
-        session.send("sync", key, scaleAll && key != "off" ? scale : 0)
+        session.send("sync", key, scaleAll ? scale : 0)
         panel = nil
     }
     private var syncSheet: some View {
@@ -197,13 +196,12 @@ struct FormaBodyTab: View {
                     Slider(value: $scale, in: 0.1...10, step: 0.05)
                 }
             }
-            Section(header: Text("Chọn cách đồng bộ")) {
-                Button("Đồng bộ từ lần chỉnh tiếp theo") { sync("next") }
-                Button("Chép Nam sang Nữ và đồng bộ") { sync("M") }
-                Button("Chép Nữ sang Nam và đồng bộ") { sync("F") }
-                Button("Tắt đồng bộ", role: .destructive) { sync("off") }
+            Section(header: Text("Áp dụng")) {
+                Button("Xong") { sync("next") }
+                Button("Chép thông số Nam sang Nữ") { sync("M") }
+                Button("Chép thông số Nữ sang Nam") { sync("F") }
             }
-            Text("Tệp mới tự đồng bộ các lần chỉnh Nam và Nữ. Dữ liệu có sẵn của từng bên được giữ cho tới khi bạn chỉnh. Chỉ dùng nút chép nếu muốn thay cả giá trị cũ.")
+            Text("Các chỉnh sửa mới áp dụng cho cả hai. Chỉ dùng nút chép nếu muốn thay cả thông số cũ.")
                 .font(.footnote).foregroundColor(.secondary)
         }
     }

@@ -13,11 +13,7 @@ private struct AttachmentAudit {
         let values: [Float]
     }
 
-    static let reference: [Float] = [
-        0.35400003, -0.0035150382, -0.0007629738,
-        0.0063397544, 0.04125602, -0.03703474, 0.99844205,
-        8.888, 8.888, 8.888
-    ]
+    static let reference = AvatarNumbers.magic
     let entries: [Entry]
     let schema: Schema?
 
@@ -57,7 +53,7 @@ struct AttachmentAuditCard: View {
     var body: some View {
         DisclosureGroup(isExpanded:$expanded) {
             VStack(alignment:.leading,spacing:12) {
-                Text("Chỉ đọc tệp đang mở. Cột ảnh là mẫu bạn cung cấp.").hint()
+                Text("Cột Tệp là dữ liệu nguồn. Cột Ảnh là mẫu AIMMAGIC.").hint()
                 if let report {
                     metadata(report.schema)
                     if report.entries.isEmpty {
@@ -72,11 +68,11 @@ struct AttachmentAuditCard: View {
                         }
                         if report.entries.indices.contains(index) { comparison(report.entries[index]) }
                     }
-                    Text("Tỉ lệ 8.888 thuộc điểm gắn. Tăng tỉ lệ có thể làm to vật đi kèm. Không có cơ sở để dùng nó làm bán kính trúng đạn.").hint()
+                    Text("Tỉ lệ 8.888 thuộc điểm gắn, có thể làm to vật đi kèm.").hint()
                 } else { ProgressView("Đang đọc cấu trúc UnityFS…") }
             }.padding(.top,12)
         } label: {
-            Label("Đối chiếu AIM Magic",systemImage:"doc.text.magnifyingglass")
+            Label("Đối chiếu nguồn với AIMMAGIC",systemImage:"doc.text.magnifyingglass")
         }
         .surface()
         .task(id:expanded) {

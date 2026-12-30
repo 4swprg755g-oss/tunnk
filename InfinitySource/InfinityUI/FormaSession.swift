@@ -27,6 +27,11 @@ struct AimPillar: Decodable, Identifiable {
     var name: String { id == "pole" ? "Tay cột" : "Vai cột" }
 }
 struct FormaValues: Decodable {
+    struct RigValues: Decodable {
+        let group, position: [Float]
+        let dimensions: [String:Float]
+    }
+    let avatarByRig: [String:RigValues]?
     let g, tab, side, filename: String
     let linked, undo, redo, extra, both, canAux, hidden, visible, rawOnly, hasHands: Bool
     let dirty, headMode: Int

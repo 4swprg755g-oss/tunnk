@@ -8,10 +8,8 @@ struct InfinityTrack:Identifiable {
     let title:String
     static let list = [
         InfinityTrack(id:"NTPVinahouse",title:"NTP VINAHOUSE · ntpzum"),
-        InfinityTrack(id:"TelegramTrack",title:"Nhạc Telegram"),
         InfinityTrack(id:"KhongBangLuaDoi",title:"Không bằng lừa dối"),
-        InfinityTrack(id:"DauDauCungLaEm",title:"Đâu đâu cũng là em · Ver 3"),
-        InfinityTrack(id:"TheSpectre",title:"The Spectre")
+        InfinityTrack(id:"DauDauCungLaEm",title:"Đâu đâu cũng là em · Ver 3")
     ]
 }
 
@@ -50,11 +48,11 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
     // Thereafter the saved switch, level and manual selection take precedence.
     private static let autoplayKey = "Infinity.autoplay.v113"
     private var startupCheck: Task<Void,Never>?
-    private var wantsPlayback = false
+    private var resumeBlocked = false
     private var retry: Task<Void,Never>?
     private var rejected = Set<String>()
     private var canPlay: Bool {
-        active && wantsPlayback && !interrupted && (videoID == nil || !quietVideo)
+        active && enabled && !resumeBlocked && !interrupted && (videoID == nil || !quietVideo)
     }
     private var active = false
     private var ownsSession = false
@@ -83,9 +81,9 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
             defaults.set(enabled,forKey:Self.autoplayKey)
             defaults.set(volume,forKey:"InfinityTab.music.level")
         }
-        wantsPlayback = enabled
         let saved = defaults.string(forKey:"Infinity.music.selection") ?? (defaults.bool(forKey:"Infinity.music.preferLocal") ? "local" : "")
         current = tracks.first(where: { $0.id == saved })?.id ?? InfinityTrack.list[0].id
+        if current != saved { defaults.set(current,forKey:"Infinity.music.selection") }
         title = tracks.first(where: { $0.id == current })?.title ?? ""
         let center = NotificationCenter.default
         center.addObserver(self,selector:#selector(interruption(_:)),name:AVAudioSession.interruptionNotification,object:nil)
@@ -107,7 +105,8 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
             } else {
                 self.interrupted = false
                 if !AVAudioSession.InterruptionOptions(rawValue:options).contains(.shouldResume) {
-                    self.wantsPlayback = false
+                    self.resumeBlocked = self.enabled
+                    if self.enabled { self.message = "Nhấn Phát để tiếp tục sau khi gián đoạn." }
                 }
                 self.update()
             }
@@ -143,25 +142,24 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         audio.volume = Float(volume)
         return audio
     }
+    // A single persisted switch drives Home, Settings, the player and foreground changes.
+    var waitingForPlay: Bool { enabled && (resumeBlocked || (quietVideo && videoID != nil)) }
+    var switchTitle: String {
+        if waitingForPlay { return "Phát nhạc" }
+        return enabled ? "Tắt nhạc" : "Bật nhạc"
+    }
     func setEnabled(_ on:Bool) {
         defaults.set(on,forKey:Self.autoplayKey)
         enabled = on
-        if on { playNow() }
-        else { wantsPlayback = false; update() }
-    }
-    private func playNow() {
+        resumeBlocked = false
+        message = ""
         rejected.removeAll()
-        wantsPlayback = true
+        guard on else { update(); return }
         if volume == 0 { volume = 0.28 }
-        if interrupted { message = "iOS đang tạm dừng âm thanh. Hãy thử lại sau khi cuộc gọi kết thúc." }
-        if videoID != nil { videoID = nil } else { update() }
+        if interrupted { message = "Âm thanh đang bị iOS tạm dừng." }
+        if videoID != nil && quietVideo { videoID = nil } else { update() }
     }
-    func togglePlayback() {
-        if playingLocal {
-            wantsPlayback = false
-            update()
-        } else { playNow() }
-    }
+    func togglePlayback() { setEnabled(!enabled || waitingForPlay) }
     func scene(_ inForeground:Bool) {
         if active == inForeground {
             // SwiftUI and UIKit can report the same foreground transition.
@@ -171,7 +169,6 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         active = inForeground
         if inForeground {
             rejected.removeAll()
-            wantsPlayback = enabled
         }
         update()
     }
@@ -194,7 +191,12 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         title = song.title
         current = id
         if manual { defaults.set(id,forKey:"Infinity.music.selection") }
-        if manual { playNow() } else { update() }
+        if manual {
+            rejected.removeAll()
+            message = ""
+            if enabled { setEnabled(true); return }
+        }
+        update()
     }
     func step(_ amount:Int,manual:Bool = true) {
         let list = tracks
@@ -243,6 +245,7 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
             player = nil
             let delay:[UInt64] = [300_000_000,900_000_000,2_000_000_000]
             guard attempt < delay.count else {
+                resumeBlocked = true
                 let cause = error as NSError
                 message = error.localizedDescription+" (\(cause.domain) \(cause.code)). Nhấn Phát để thử lại."
                 return
@@ -273,6 +276,7 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
             self.pause()
             self.player = nil
             guard attempt < 3 else {
+                self.resumeBlocked = true
                 self.message = "Nhạc chưa chạy. Kiểm tra thiết bị phát âm thanh và nhấn Phát."
                 return
             }
@@ -287,7 +291,7 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         playingLocal = false
         if rejected.count >= tracks.count {
             pause()
-            wantsPlayback = false
+            resumeBlocked = true
             message = "Không giải mã được danh sách nhạc. Hãy nhập lại tệp."
         } else { update() }
     }
@@ -305,6 +309,7 @@ final class InfintyMusic: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let key = ObjectIdentifier(player)
         Task { @MainActor [weak self] in
             guard let self,let current = self.player,ObjectIdentifier(current) == key else { return }
+            guard self.canPlay else { self.player = nil; return }
             self.skipDamagedTrack()
         }
     }
@@ -339,8 +344,9 @@ struct MusicCard:View {
         HStack(spacing:12) {
             Button { music.step(-1) } label: { Image(systemName:"backward.fill").frame(width:34,height:44) }.accessibilityLabel("Bài trước")
             Button { music.togglePlayback() } label: {
-                Image(systemName:music.playingLocal ? "pause.circle.fill" : "play.circle.fill").font(.system(size:37))
-            }.accessibilityLabel(music.playingLocal ? "Tạm dừng" : "Phát")
+                Image(systemName:music.enabled && !music.waitingForPlay ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size:37)).frame(width:46,height:46)
+            }.accessibilityLabel(music.switchTitle)
             Button { music.step(1) } label: { Image(systemName:"forward.fill").frame(width:34,height:44) }.accessibilityLabel("Bài tiếp")
             Spacer()
             Text(music.timeLabel).font(.caption.monospacedDigit()).foregroundColor(.secondary)
@@ -365,7 +371,7 @@ struct MusicCard:View {
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             Toggle(isOn:Binding(get:{music.enabled},set:{music.setEnabled($0)})) {
-                Label("Nhạc khi mở ứng dụng",systemImage:"music.note").font(.headline)
+                Label("Nhạc nền",systemImage:"music.note").font(.headline)
             }
             songList
             player
@@ -381,7 +387,7 @@ struct MusicCard:View {
             Button { picker = true } label: {
                 Label(music.hasLocalTrack ? "Đổi tệp nhạc riêng" : "Nhập nhạc từ Tệp",systemImage:"plus.circle")
             }.buttonStyle(AccentButton(filled:false)).disabled(music.importing)
-            Text("Nếu bật tự phát, nhạc chạy khi mở app hoặc trở lại từ nền. Chọn bài trong danh sách để đặt bài mở đầu. Tắt công tắc để giữ im lặng lần sau.").hint()
+            Text("Ứng dụng ghi nhớ lựa chọn bật hoặc tắt nhạc.").hint()
             if music.videoID != nil && music.quietVideo { Text("Nhạc tạm dừng khi xem video. Nhấn Phát để quay lại nghe nhạc.").hint() }
             if !music.message.isEmpty { Text(music.message).font(.footnote).foregroundColor(.orange) }
         }.surface()

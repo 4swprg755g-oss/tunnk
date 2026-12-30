@@ -400,12 +400,14 @@ struct InfinityWorkspace: View {
             return
         }
         let activePreset = draft.preset
+        // Opening an asset from Avatar must not silently switch the selected preset.
+        let retainPreset = selected == .avatar && !chosen.isModel && !importToBody
         let retainPose = poseImport && activePreset.needsExternalAsset && !chosen.isModel
         let firstPoseFile = retainPose && !session.externalReady
         guard session.importReviewed(chosen,keep:keepEdits,fromPicker:pickedFromFiles) else { return }
         if !keepEdits && !chosen.isModel && !firstPoseFile {
             draft = .start
-            if retainPose { draft.choose(activePreset) }
+            if retainPreset || retainPose { draft.selectPreset(activePreset,keepPosition:false) }
         }
         if chosen.isModel { confirm("Đã áp dụng cấu hình 3D") }
         else if chosen.bytes != chosen.working { confirm("Đang chỉnh trên bản giải nén") }

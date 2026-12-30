@@ -19,7 +19,7 @@ extension CustomAvatarProfile {
         case .aimDrag: pos = AvatarNumbers.drag
         case .aimR8: pos = AvatarNumbers.r8
         case .aimHead: pos = AvatarNumbers.aimHead[0]
-        case .neckOne, .abdomen, .aimLock:
+        case .neckOne, .abdomen, .aimLock, .aimMagic:
             pos = new.attachmentTemplate?.prefix(3).map { $0 ?? 0 } ?? [0,0,0]
         }
         posX = pos[0]; posY = pos[1]; posZ = pos[2]
@@ -51,6 +51,8 @@ extension CustomAvatarProfile {
     }
     var synchronizedProfile: Self {
         var copy = self
+        if preset == .headGroup && name == "Đầu và cổ" { copy.name = preset.title }
+        if preset == .neckOne && name == "5 · AIM Neck 1" { copy.name = preset.title }
         if preset == .externalPose && name == "9 · AIMBOT Dị Tật" { copy.name = preset.title }
         if preset == .aimLock && name == "7 · AIM Neck 2" { copy.name = preset.title }
         if preset == .aimDrag && safeToImport { copy.sharedDrag = sharedDrag }
@@ -60,7 +62,7 @@ extension CustomAvatarProfile {
     var activeTransform: [Float] {
         switch preset {
         case .aimHead: return headValues(0)
-        case .neckOne, .abdomen, .aimLock:
+        case .neckOne, .abdomen, .aimLock, .aimMagic:
             // Only used to stage edits. UI and export resolve missing values from their own rig.
             return attachmentValues(0,original:AvatarNumbers.r8)
         case .aimR8:
@@ -105,7 +107,7 @@ extension CustomAvatarProfile {
         switch preset {
         case .aimDrag:
             sharedDrag = [t[0],t[1],t[2],t[7]]
-        case .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .externalPose:
+        case .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .aimMagic, .externalPose:
             var values = r8Edits ?? [:]
             values[index] = value
             r8Edits = values
@@ -215,6 +217,7 @@ struct AvatarPage: View {
     @State private var bakeToMesh = false
     private var swap:Bool { draft.preset == .diTat }
     private var needsFile: Bool { draft.preset.needsExternalAsset && !session.externalReady }
+    private var displayedRig: FormaValues.RigValues? { session.state?.avatarByRig?[gender] }
     private var selectedPair: AvatarNumbers.Pair? { session.r8Pair }
     private var attachment: Bool { draft.preset.isSlot || draft.usesHeadAttachment || draft.preset == .aimDrag }
 
@@ -228,7 +231,6 @@ struct AvatarPage: View {
                 if !needsFile && session.source != nil {
                     preview
                         .frame(height:collapse ? 44 : min(bounds.size.height * 0.35,300))
-                    Divider()
                 }
                 controls
             }
@@ -262,23 +264,21 @@ struct AvatarPage: View {
                 }.pickerStyle(.segmented).frame(maxWidth:136)
                 Spacer(minLength:2)
                 Button { showSource.toggle() } label: {
-                    Label(showSource ? "Theo tệp" : "Xem trước",systemImage:showSource ? "doc" : "eye")
+                    Label(showSource ? "Xem bản sửa" : "Xem gốc",systemImage:showSource ? "eye" : "doc")
                         .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
                 }.buttonStyle(.bordered)
                 Button { collapse.toggle() } label: {
                     Image(systemName:collapse ? "chevron.down" : "chevron.up").frame(width:30,height:38)
                 }.accessibilityLabel(collapse ? "Mở mô hình" : "Thu gọn")
-            }.padding(.horizontal,14).frame(height:44)
+            }.padding(.horizontal,10).frame(height:44)
+                .background(Ink.canvas.opacity(0.65),in:Capsule()).padding(.horizontal,12)
             if !collapse {
                 ZStack {
-                    RadialGradient(colors:[Color(red:0.1,green:0.2,blue:0.26),Ink.canvas],center:.center,startRadius:5,endRadius:223)
                     if let frame = current {
                         FormaStage(gender:gender,frame:frame,options:options) { _,_ in }
                             .id(gender)
                         VStack {
                             HStack {
-                                Text(frame.spread ? "DANG TAY" : "TƯ THẾ ĐỨNG")
-                                    .font(.caption2.monospaced().bold()).foregroundColor(.mint)
                                 Spacer()
                                 if pending { ProgressView().controlSize(.small) }
                             }
@@ -289,42 +289,59 @@ struct AvatarPage: View {
                                 }
                                 Spacer()
                                 Button { options.rotate.toggle() } label: { Image(systemName:options.rotate ? "pause.fill" : "rotate.3d") }
+                                    .accessibilityLabel(options.rotate ? "Dừng xoay" : "Xoay mô hình")
                                 Button { options.issue("fit") } label: { Image(systemName:"viewfinder") }
-                            }.font(.caption.bold()).buttonStyle(.bordered)
+                                    .accessibilityLabel("Căn vừa khung")
+                            }.font(.system(.caption,design:.rounded).bold()).buttonStyle(.bordered)
+                                .padding(4).background(Ink.canvas.opacity(0.65),in:Capsule())
                         }.padding(.horizontal,13).padding(.vertical,7)
                     } else if previewError.isEmpty { ProgressView() }
                     else { Text(previewError).font(.caption).foregroundColor(.orange).padding() }
                 }
             }
-        }.background(Ink.canvas)
+        }.clipped()
+    }
+    private var sourceCard: some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack(spacing:12) {
+                PageTitle("Avatar","person.crop.square")
+                Spacer(minLength:2)
+                Button("Nhập mã",action:link)
+                Button("Lưu mẫu") { title = draft.name; saving = true }
+            }.font(.system(.subheadline,design:.rounded).bold())
+                .lineLimit(1).minimumScaleFactor(0.75)
+            if !needsFile {
+                HStack(spacing:10) {
+                    Image(systemName:session.externalReady ? "checkmark.circle.fill" : "doc.fill")
+                        .foregroundColor(.accentColor)
+                    VStack(alignment:.leading,spacing:3) {
+                        Text(session.state?.filename ?? "Chưa nạp tệp")
+                            .lineLimit(1).truncationMode(.middle).font(.system(.caption,design:.monospaced))
+                        if session.externalReady, let source = session.importedOriginal {
+                            Text("\(source.count) byte · " + String((session.sourceDigest ?? "").prefix(8)))
+                                .font(.caption2.monospacedDigit()).foregroundColor(Ink.muted).textSelection(.enabled)
+                        }
+                    }
+                    Spacer(minLength:0)
+                    Button(action:importAvatar) { Label("Nạp tệp",systemImage:"doc.badge.plus") }
+                        .buttonStyle(.bordered).lineLimit(1).fixedSize()
+                    Menu {
+                        Button(action:importFolder) { Label("Chọn thư mục",systemImage:"folder") }
+                        Button(action:load) { Label("Nguồn tệp",systemImage:"square.stack") }
+                    } label: {
+                        Image(systemName:"ellipsis.circle").font(.title3).frame(width:32,height:40)
+                    }.accessibilityLabel("Nguồn tệp khác")
+                }.font(.system(.subheadline,design:.rounded).weight(.semibold))
+            }
+        }.surface(12)
     }
     private var controls: some View {
         ScrollView(showsIndicators:false) {
             VStack(alignment:.leading,spacing:16) {
-                HStack {
-                    PageTitle("Avatar","person.crop.square")
-                    Spacer()
-                    Button("Nhập mã",action:link)
-                    Button("Lưu mẫu") { title = draft.name; saving = true }
-                }.font(.subheadline.bold())
-                if !needsFile {
-                    FileBadge(name:session.state?.filename ?? "",load:load)
-                    if session.externalReady, let source = session.importedOriginal {
-                        HStack {
-                            Label("Tệp đã chọn",systemImage:"checkmark.circle.fill").foregroundColor(Color.accentColor)
-                            Spacer()
-                            Text("\(source.count) byte · " + String((session.sourceDigest ?? "").prefix(8)))
-                                .monospacedDigit().textSelection(.enabled)
-                        }.font(.caption.bold())
-                    }
-                    HStack(spacing:10) {
-                        Button(action:importAvatar) { Label("Nạp từ Tệp",systemImage:"doc.badge.plus") }
-                        Spacer()
-                        Button { showSource.toggle() } label: { Label(showSource ? "Xem chỉnh sửa" : "So với nguồn",systemImage:"square.on.square") }
-                    }.buttonStyle(.bordered).font(.subheadline.weight(.semibold))
-                }
-                SharedPresetEditor(draft:$draft,groupPosition:needsFile ? nil : session.state?.avatarGroupPosition,
-                                   sourcePosition:needsFile ? nil : session.state?.avatarHeadPosition,
+                sourceCard
+                SharedPresetEditor(draft:$draft,previewSex:gender == "F" ? 1 : 0,
+                                   groupPosition:needsFile ? nil : (displayedRig?.group ?? session.state?.avatarGroupPosition),
+                                   sourcePosition:needsFile ? nil : (displayedRig?.position ?? session.state?.avatarHeadPosition),
                                    pair:needsFile ? nil : selectedPair,keepPosition:$keepPosition,
                                    needsFile:needsFile,pickFile:importAvatar,pickFolder:importFolder,beginExternal:{
                                        if !session.externalReady { importAvatar() }
@@ -340,7 +357,7 @@ struct AvatarPage: View {
                         } label: { Label("Kiểm tra tệp nguồn",systemImage:"doc.text.magnifyingglass") }
                         .surface()
                     }
-                    if let bytes = session.source {
+                    if draft.preset == .aimMagic, let bytes = session.source {
                         AttachmentAuditCard(source:bytes).id(session.opened)
                     }
                     DisclosureGroup("Kích thước đầu") {
@@ -369,7 +386,7 @@ struct AvatarPage: View {
         }
         .onChange(of:draft.fingerprint) { _ in result = nil; showSource = false }
         .onChange(of:session.editRevision) { _ in result = nil; showSource = false }
-        .onChange(of:session.opened) { _ in result = nil; showSource = false }
+        .onChange(of:session.opened) { _ in result = nil; showSource = false; options.issue("fit") }
         .sheet(isPresented:$saving) { saveForm }
     }
 
@@ -386,7 +403,7 @@ struct AvatarPage: View {
         }.surface()
     }
     private var advanced: some View {
-        DisclosureGroup("Chỉnh cơ thể cho Nam và Nữ") {
+        DisclosureGroup("Thêm Atena") {
             VStack(alignment:.leading,spacing:14) {
                 columns
                 proportions
@@ -394,7 +411,7 @@ struct AvatarPage: View {
                     Text("Mô hình chỉ minh họa cơ thể. Các giá trị điểm gắn được kiểm tra trực tiếp trên tệp xuất.").hint()
                 }
             }.padding(.top,12)
-        }.font(.subheadline).padding(.horizontal,4)
+        }.font(.system(.headline,design:.rounded)).surface()
     }
 
     private func useSaved(_ profile: CustomAvatarProfile) {
@@ -426,7 +443,7 @@ struct AvatarPage: View {
             if draft.preset == .aimHead, !draft.usesHeadAttachment, let scale = draft.headScales(gender == "F" ? 1 : 0)[key] { return scale }
             if key == "neck", let old = draft.neckScale, old != 1 { return old }
             if key == "size" && draft.bodyMultiplier != 1 { return draft.bodyMultiplier }
-            return session.state?.avatarDimensions[key] ?? 1
+            return displayedRig?.dimensions[key] ?? session.state?.avatarDimensions[key] ?? 1
         }, set:{ value in
             var fields = draft.dimensions ?? [:]
             fields[key] = value
@@ -571,6 +588,7 @@ extension CustomAvatarProfile {
 @MainActor
 private struct SharedPresetEditor: View {
     @Binding var draft: CustomAvatarProfile
+    let previewSex: Int
     let groupPosition: [Float]?
     let sourcePosition: [Float]?
     let pair: AvatarNumbers.Pair?
@@ -583,7 +601,7 @@ private struct SharedPresetEditor: View {
     private var group: Bool { draft.preset == .headGroup }
     private var chooser: some View {
         Menu {
-            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .externalPose]) { item in
+            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .externalPose, .aimMagic]) { item in
                 Button {
                     if item != draft.preset {
                         draft.selectPreset(item,keepPosition:keepPosition)
@@ -599,7 +617,8 @@ private struct SharedPresetEditor: View {
                 Image(systemName:"slider.horizontal.3").foregroundColor(Color.accentColor)
                 VStack(alignment:.leading,spacing:3) {
                     Text("CHỌN MẪU").font(.caption2.bold()).foregroundColor(Ink.muted)
-                    Text(draft.preset.title).font(.headline).foregroundColor(.primary)
+                    Text(draft.preset.title).font(.system(.headline,design:.rounded)).foregroundColor(.primary)
+                        .lineLimit(1).minimumScaleFactor(0.76)
                 }
                 Spacer()
                 Image(systemName:"chevron.up.chevron.down").font(.subheadline.bold())
@@ -627,13 +646,18 @@ private struct SharedPresetEditor: View {
             poseBinding(1).wrappedValue = front
             poseBinding(2).wrappedValue = 0
             if drop == 0 { poseBinding(3).wrappedValue = 0 }
-        } label: { Text(label).font(.caption.bold()).frame(maxWidth:.infinity).padding(.vertical,4) }
-        .buttonStyle(.bordered)
+        } label: {
+            Text(label).font(.system(.subheadline,design:.rounded).weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth:.infinity,minHeight:42)
+                .foregroundColor(.accentColor)
+                .background(Color.accentColor.opacity(0.15),in:RoundedRectangle(cornerRadius:12))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
     private var poseFields:some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Text("Đầu và cổ").font(.headline)
+                Text(group ? "Tư thế" : "AIM TUỲ CHỈNH").font(.system(.headline,design:.rounded)).lineLimit(1).minimumScaleFactor(0.76)
                 Spacer()
                 Button("Theo tệp") {
                     draft.headPose = nil
@@ -663,10 +687,10 @@ private struct SharedPresetEditor: View {
     private func binding(_ index:Int) -> Binding<Float> {
         Binding(get: {
             if draft.usesHeadAttachment, let current = pair {
-                return draft.attachmentValues(0,original:current.male.values)[index]
+                return draft.attachmentValues(previewSex,original:current.both[previewSex].values)[index]
             }
             if r8 {
-                return draft.r8Edits?[index] ?? pair?.male.values[index] ?? AvatarNumbers.r8[index]
+                return draft.r8Edits?[index] ?? pair?.both[previewSex].values[index] ?? AvatarNumbers.r8[index]
             }
             if group && !(draft.editedPositionAxes ?? []).contains(index),
                let source = groupPosition, source.indices.contains(index) { return source[index] }
@@ -705,20 +729,22 @@ private struct SharedPresetEditor: View {
         }.foregroundColor(available ? Color.accentColor : Color.orange)
     }
     @ViewBuilder private var attachmentPanel: some View {
-        Text("bone_Left_Weapon → bone_Head").font(.footnote.monospaced()).textSelection(.enabled)
+        Text("bone_Left_Weapon → " + draft.preset.attachmentName).font(.footnote.monospaced()).textSelection(.enabled)
         Text("Cha mới · bone_Spine1").font(.footnote.monospaced()).foregroundColor(Color.accentColor)
         if let pair {
             let male = draft.attachmentValues(0,original:pair.male.values)
             let female = draft.attachmentValues(1,original:pair.female.values)
             let saved = draft.selectedAttachment
-            if draft.preset == .abdomen {
+            if draft.preset == .aimMagic {
+                Text("10 thông số điểm gắn. Tỉ lệ 8.888 không xác định vùng trúng đạn.").hint()
+            } else if draft.preset == .abdomen {
                 Text("Mẫu đặt 7 số. Xoay X, Z và W theo tệp riêng của từng nhân vật, trừ khi bạn tự chỉnh.").hint()
             } else {
-                Text("Mẫu đặt 10 số cho mỗi nhân vật. Xương đầu gốc có mã riêng.").hint()
+                Text("Áp dụng 10 thông số cho mỗi nhân vật.").hint()
             }
             DisclosureGroup("Chỉnh thông số điểm gắn") {
                 VStack(alignment:.leading,spacing:10) {
-                    Text("Ô nhập hiển thị giá trị Nam. Chạm vào số để chỉnh cùng trục cho cả Nam và Nữ. Xoay XYZW là quaternion.").hint()
+                    Text("Chạm vào số để chỉnh cùng trục cho cả Nam và Nữ.").hint()
                     ForEach(0..<10,id:\.self) { i in
                         attachmentField(i,fromFile:saved != nil && saved?[i] == nil)
                     }
@@ -768,7 +794,7 @@ private struct SharedPresetEditor: View {
         if draft.usesHeadAttachment {
             attachmentPanel
         } else {
-            Text("Chế độ bản 112 dùng ba tỉ lệ trên xương đầu gốc. Đổi vị trí trong Đầu và cổ.").hint()
+            Text("Chỉnh ba tỉ lệ trên xương đầu gốc. Đổi vị trí trong AIM TUỲ CHỈNH.").hint()
             Text("Dài × rộng × sâu").smallTitle()
             ForEach(0..<2,id:\.self) { sex in
                 let values = draft.headScales(sex)
@@ -793,7 +819,7 @@ private struct SharedPresetEditor: View {
                     Button("Mẫu R8") { let pose = draft.headPose; draft.useR8Reference(); draft.headPose = pose }.font(.caption.bold()).buttonStyle(.bordered)
                 }
                 Text(draft.linkR8 == true ? "CSV · bone_Head → bone_Spine1 · Nam và Nữ" : "Theo tệp · Giữ liên kết").hint()
-                Text("Đã chỉnh \(draft.r8Edits?.count ?? 0)/10 thông số. Mỗi thanh áp dụng cho cả hai. Thanh chưa chỉnh hiển thị số của Nam và giữ nguyên số riêng của Nữ.").hint()
+                Text("Đã chỉnh \(draft.r8Edits?.count ?? 0)/10 thông số. Thanh chưa chỉnh hiển thị số của nhân vật đang xem.").hint()
             } else {
                 Text("Nạp tệp assetindexer UnityFS có đủ bộ xương Nam và Nữ. Infinity sẽ tìm lại điểm gắn khi mở tệp.").hint()
             }
@@ -899,15 +925,16 @@ private struct PresetNumber: View {
     var body: some View {
         VStack(spacing:3) {
             HStack {
-                Text(title).font(.subheadline)
-                Spacer()
+                Text(title).font(.system(.subheadline,design:.rounded).weight(.medium))
+                Spacer(minLength:6)
                 Button {
                     entry = exact
                     problem = ""
                     editing = true
                 } label: {
-                    Text(exact).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.horizontal,8).frame(minHeight:34)
+                    Text(exact).font(.system(.subheadline,design:.rounded).weight(.semibold)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .padding(.horizontal,6).frame(width:98,height:38)
                         .background(Color.accentColor.opacity(0.1),in:RoundedRectangle(cornerRadius:9))
                 }.buttonStyle(.borderless).accessibilityLabel("Nhập " + title)
             }

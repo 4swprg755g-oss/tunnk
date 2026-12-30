@@ -41,12 +41,15 @@ struct InfintyHome: View {
                         .foregroundColor(.accentColor).frame(width: 54,height: 54)
                         .background(Color.accentColor.opacity(0.13)).cornerRadius(18)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Công Cụ Phân Tích").font(.subheadline.weight(.semibold)).foregroundColor(Ink.muted)
-                        Text("Fload Infinity").font(.system(size: 27, weight: .bold, design: .rounded))
+                        Text("Fload Infinity").font(.system(.title2,design:.rounded).bold())
+                        Text(verbatim:"Tác giả · Sandbox @tuan2319v")
+                            .font(.system(.caption,design:.rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.78)
+                            .foregroundColor(.accentColor).textSelection(.enabled)
+                            .accessibilityLabel("Tác giả Sandbox @tuan2319v")
                     }.accessibilityElement(children: .combine)
                     Spacer(minLength: 1)
                     Button(action: link) { RoundIcon(name: "link", size: 43, selected: false) }.accessibilityLabel("Kết nối bằng mã")
-                }.padding(.top, 6)
+                }.surface(14)
                 if showWeather || showFPS {
                     Button { navigate(.settings) } label: {
                         HStack(spacing: 9) {
@@ -62,27 +65,31 @@ struct InfintyHome: View {
                         }.font(.caption.weight(.semibold)).foregroundColor(Ink.muted)
                     }
                 }
-                if dest.automatic || !music.title.isEmpty {
-                    HStack(spacing:10) {
-                        if dest.automatic {
-                            Button { navigate(.settings) } label: {
-                                Label(dest.busy ? "Đang xử lý" : "Tự ghi Avatar",systemImage:"folder.fill")
-                            }.font(.caption.bold())
-                        }
-                        Spacer()
-                        if !music.title.isEmpty {
-                            Button { music.togglePlayback() } label: {
-                                Label(music.playingLocal ? "Tạm dừng" : "Phát nhạc",systemImage:music.playingLocal ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                            }.font(.subheadline.bold()).frame(minHeight:40)
-                        }
-                    }
+                HStack(spacing:12) {
+                    Image(systemName:music.playingLocal ? "waveform" : "music.note")
+                        .font(.title3).foregroundColor(.accentColor).frame(width:26)
+                    Button { navigate(.settings) } label: {
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(music.title).font(.subheadline.bold()).foregroundColor(.primary).lineLimit(1)
+                            Text(music.playingLocal ? "Đang phát" : (music.enabled ? "Tạm dừng" : "Đã tắt"))
+                                .font(.caption).foregroundColor(Ink.muted)
+                        }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    Button { music.togglePlayback() } label: {
+                        Text(music.switchTitle).font(.subheadline.weight(.semibold)).frame(minHeight:36)
+                    }.buttonStyle(.bordered)
+                }.surface(12)
+                if dest.automatic {
+                    Button { navigate(.settings) } label: {
+                        Label(dest.busy ? "Đang xử lý" : "Tự ghi Avatar",systemImage:"folder.fill")
+                    }.font(.subheadline.bold())
                 }
                 filePanel
-                SectionLabel(name: "Công cụ", trailing: "INFINITY 10.0")
+                SectionLabel(name:"Công cụ")
                 LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 11) {
                     tool("Nhạc & video","YouTube · Nhạc nền","play.rectangle") { navigate(.settings) }
                     tool("Cơ thể","Mô hình 3D","cube") { navigate(.bodyTab) }
-                    tool("Avatar","8 mẫu · Đầu và cổ","person.crop.square") { navigate(.avatar) }
+                    tool("Avatar","AIM TUỲ CHỈNH","person.crop.square") { navigate(.avatar) }
                     tool("Thư viện","Tệp gốc và bản xuất","tray.full.fill") { library = true }
                 }
                 DetailLink(symbol: "antenna.radiowaves.left.and.right", title: "Kết nối bằng mã",
