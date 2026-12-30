@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 115
+# Infinity 10.0 · Bản dựng 116
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -10,21 +10,17 @@ Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số b
 
 Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 
-## Thay đổi trong bản 115
+## Điểm mới trong bản 116
 
-- **Avatar → 7 · AIMLOCK** giữ thông số và mã định danh 17 của mẫu Neck 2. Mục Gắn đầu vào thân đã được bỏ khỏi cả Avatar lẫn Cơ thể. Mã cũ 13 không được chuyển thành chức năng khác.
-- **Avatar → 8 · AIM Lưng** sử dụng chín số từ ảnh. App nhận diện `bone_Left_Spine_Weapon` theo mã 1121682369, đổi tên thành `bone_Head` và giữ cha `bone_Spine1`. Vị trí Z lấy từ mỗi bộ khung. Tệp gốc vẫn được giữ riêng.
-- **Avatar → 9 · AIMBOT Dị Tật** và **Đầu và cổ** mở trình chọn tệp khi chọn chế độ mới. Nếu hủy, dùng nút **Chọn tệp từ bên ngoài**. Chọn một assetindexer UnityFS hoặc một ZIP có chứa asset tương thích. Hệ thống không tự dùng tệp tích hợp trong hai chế độ này.
-- Trong **AIMBOT Dị Tật**, chỉnh độ hạ, độ lệch, góc cúi và tỉ lệ cổ đi theo chuyển động của đầu. Có hai công tắc độc lập **Đổi tên cổ và hông** và **Áp dụng mẫu lưng · 9 số**. Cả hai đều tắt khi bắt đầu. Đây là bộ chỉnh tư thế trên tệp, không điều khiển ngắm bắn hay sát thương trong trò chơi.
-- **Cài đặt → Nền trong ứng dụng** cho chọn nền Ngân Hà, nền tối hoặc ảnh cá nhân. Nền mặc định được tạo theo ảnh tham chiếu. Chọn ảnh riêng để dùng đúng bản gốc từ thư viện Ảnh. Khi chọn ảnh, ứng dụng lưu một bản thu nhỏ trong vùng dữ liệu của nó. Xóa bản sao này sẽ giữ nguyên ảnh trong thư viện.
+**Nạp dữ liệu ngoài.** Mở **Trang chủ → Nạp từ Tệp**. Infinity yêu cầu iOS tạo bản sao để đọc và giữ quyền truy cập trong lúc xử lý nguồn được chia sẻ. Trong Avatar, dòng **Tệp đã chọn** hiển thị dung lượng và 8 ký tự đầu của SHA-256. Bạn có thể nạp cả bản đã chỉnh. Tệp bạn chọn vẫn được đánh dấu là tệp riêng nếu nội dung trùng với mẫu tích hợp.
 
-### Mẫu lưng trên Nam và Nữ
+Nếu tên tệp bị mờ, hãy lưu một bản sao vào một thư mục riêng trong Tệp. Vào **Trang chủ → Thư viện và bản gốc → Chọn thư mục chứa tệp** hoặc chọn thư mục trực tiếp trong Avatar khi chưa có nguồn. Ứng dụng chỉ đọc cấp trên cùng của thư mục đã chọn, tối đa 12 tệp, bỏ qua liên kết tượng trưng, mục ẩn và thư mục con. Khi dùng iCloud, chờ iOS tải xong trước khi chọn.
 
-| Nhóm | Giá trị theo thứ tự |
-| --- | --- |
-| Vị trí X, Y, Z | −0.20967652, 0.013857499, theo tệp |
-| Xoay X, Y, Z, W | −0.021036863, 0.7079509, 0.00000321291, 5.4298437e−7 |
-| Tỉ lệ X, Y, Z | 0.99, 0.100999884, 0.9379998 |
+**Tư thế.** Mục **8 · Tư thế Dị Tật** là trình chỉnh đầu và cổ trên tệp tự chọn. Chọn **Đầu và cổ** hoặc **Tư thế Dị Tật** dùng lại tệp riêng đã nạp trong phiên. Chỉnh một trục hoặc đổi tên cổ và hông để tạo thay đổi. Tỉ lệ cổ chỉ tác động khi có dịch chuyển. Nếu bản xuất tư thế giống hệt tệp nhập, ứng dụng thông báo để bạn kiểm tra lại. Đã gỡ mẫu AIM Lưng cùng tùy chọn áp dụng mẫu này. Mã cũ 18 không dùng lại cho chức năng khác.
+
+**Avatar → Đối chiếu AIM Magic.** Công cụ chỉ đọc, so sánh điểm gắn tay trái trên mỗi nhân vật với 10 số Float32 trong ảnh. Ứng dụng kiểm tra mã định danh, tên, tên cha và số trường trùng. Số thành phần va chạm chỉ tính các lớp 3D Unity nhận diện được trong bảng đối tượng của tệp đang mở. Danh sách tên trường là kết quả tìm theo từ khóa. Không thể suy ra cách tính sát thương từ các số này. Tỉ lệ 8.888 của điểm gắn không xác định bán kính trúng đạn. Infinity không ghi tỉ lệ đó, mở rộng vùng trúng đạn hay tự ngắm và bắn.
+
+**Cài đặt → Nền trong ứng dụng → Hố đen.** Bản cài mới dùng video dọc 15 giây bạn cung cấp. Video lặp khi app ở tiền cảnh. Đã bỏ phần âm thanh của video để giữ nhạc riêng. Tắt **Phát nền động** hoặc dùng **Giảm chuyển động** của iOS để hiển thị khung hình tĩnh. Ô xem trước trong Cài đặt luôn là ảnh tĩnh. Nếu nâng cấp và đã chọn nền khác, bạn có thể chuyển sang **Hố đen** tại đây.
 
 ## Nạp tệp
 
@@ -75,6 +71,10 @@ Khi tự phát đang bật, nhạc phát khi mở ứng dụng và tiếp tục 
 Có năm bài tích hợp và một vị trí để nhập tệp nhạc cá nhân tối đa 64 MiB. Nếu bài đang chọn không đọc được, app thử bài khác. Tự phát áp dụng cho nhạc cục bộ. Video YouTube có thể cần chạm Phát.
 
 ## Kiểm tra sau khi build
+
+- Chạy `node Checks/intake.cjs` để kiểm tra nạp, đọc bảng kiểu, chỉnh tư thế, xuất và nạp lại. Có thể thêm đường dẫn tới assetindexer UnityFS tương thích chưa nén ở cuối lệnh. Kiểm tra này không ghi đè các tệp đầu vào.
+- Chọn lại tệp riêng, chuyển qua hai mục chỉnh tư thế rồi kiểm tra tên và mã tệp còn đúng. Nạp lại bản tích hợp để kiểm tra trạng thái chờ tệp riêng.
+- Chọn nền Hố đen, chuyển tab rồi đưa app xuống nền và mở lại. Kiểm tra chuyển động, độ tối và nhạc nền.
 
 - Chạy `node Checks/avatar.cjs` với Node.js 18 trở lên nếu muốn kiểm tra bộ xử lý 3D của hai mẫu đi kèm. Lệnh đọc trực tiếp `Resources/FormaCore.js` và không tải thư viện.
 - Trên iPhone, thử chọn tệp từ iCloud, hủy, mở lại và chọn tệp khác. Kiểm tra tên nguồn, lưu bản xuất dưới tên mới rồi nạp lại bản Xương.

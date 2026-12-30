@@ -19,7 +19,7 @@ extension CustomAvatarProfile {
         case .aimDrag: pos = AvatarNumbers.drag
         case .aimR8: pos = AvatarNumbers.r8
         case .aimHead: pos = AvatarNumbers.aimHead[0]
-        case .neckOne, .abdomen, .aimLock, .backPoint:
+        case .neckOne, .abdomen, .aimLock:
             pos = new.attachmentTemplate?.prefix(3).map { $0 ?? 0 } ?? [0,0,0]
         }
         posX = pos[0]; posY = pos[1]; posZ = pos[2]
@@ -33,7 +33,6 @@ extension CustomAvatarProfile {
         headPose = nil
         neckFollow = nil
         swapNeckHips = nil
-        includeBackPoint = nil
         useAvatarHead = false
     }
     // Older profiles stored [male X, female X, female Z, scale].
@@ -52,6 +51,7 @@ extension CustomAvatarProfile {
     }
     var synchronizedProfile: Self {
         var copy = self
+        if preset == .externalPose && name == "9 · AIMBOT Dị Tật" { copy.name = preset.title }
         if preset == .aimLock && name == "7 · AIM Neck 2" { copy.name = preset.title }
         if preset == .aimDrag && safeToImport { copy.sharedDrag = sharedDrag }
         return copy
@@ -60,7 +60,7 @@ extension CustomAvatarProfile {
     var activeTransform: [Float] {
         switch preset {
         case .aimHead: return headValues(0)
-        case .neckOne, .abdomen, .aimLock, .backPoint:
+        case .neckOne, .abdomen, .aimLock:
             // Only used to stage edits. UI and export resolve missing values from their own rig.
             return attachmentValues(0,original:AvatarNumbers.r8)
         case .aimR8:
@@ -71,7 +71,6 @@ extension CustomAvatarProfile {
             let d = sharedDrag
             return [d[0],d[1],d[2],0,0,0,1,d[3],d[3],1]
         case .externalPose:
-            if usesBackPoint { return attachmentValues(0,original:AvatarNumbers.r8) }
             return [0,0,0,0,0,0,1,1,1,1]
         case .headGroup, .diTat: return [posX,posY,posZ,0,0,0,1,1,1,1]
         }
@@ -106,7 +105,7 @@ extension CustomAvatarProfile {
         switch preset {
         case .aimDrag:
             sharedDrag = [t[0],t[1],t[2],t[7]]
-        case .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .backPoint, .externalPose:
+        case .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .externalPose:
             var values = r8Edits ?? [:]
             values[index] = value
             r8Edits = values
@@ -164,7 +163,7 @@ extension CustomAvatarProfile {
     }
     var safeToImport: Bool {
         if let fraction = neckFollow, preset != .externalPose || !fraction.isFinite || !(0...100).contains(fraction) { return false }
-        if preset != .externalPose && (includeBackPoint == true || swapNeckHips == true) { return false }
+        if preset != .externalPose && swapNeckHips == true { return false }
         if let y = dragY, !y.isFinite || abs(y) > 10 { return false }
         if let axes = editedPositionAxes, axes.count > 3 || Set(axes).count != axes.count || !axes.allSatisfy({ (0...2).contains($0) }) { return false }
         if let d = dragValues, !AvatarNumbers.valid(d,count:4) || d[3] <= 0 { return false }
@@ -200,6 +199,7 @@ struct AvatarPage: View {
     @Binding var draft: CustomAvatarProfile
     let load: () -> Void
     let importAvatar: () -> Void
+    let importFolder: () -> Void
     let link: () -> Void
     let goBody: () -> Void
     @State private var saving = false
@@ -215,7 +215,7 @@ struct AvatarPage: View {
     @State private var bakeToMesh = false
     private var swap:Bool { draft.preset == .diTat }
     private var needsFile: Bool { draft.preset.needsExternalAsset && !session.externalReady }
-    private var selectedPair: AvatarNumbers.Pair? { draft.usesBackPoint ? session.backPair : session.r8Pair }
+    private var selectedPair: AvatarNumbers.Pair? { session.r8Pair }
     private var attachment: Bool { draft.preset.isSlot || draft.usesHeadAttachment || draft.preset == .aimDrag }
 
     @AppStorage("Infinity.avatar.keepPosition") private var keepPosition = true
@@ -308,7 +308,15 @@ struct AvatarPage: View {
                     Button("Lưu mẫu") { title = draft.name; saving = true }
                 }.font(.subheadline.bold())
                 if !needsFile {
-                    FileBadge(name:session.state?.filename ?? "",load:draft.preset.needsExternalAsset ? importAvatar : load)
+                    FileBadge(name:session.state?.filename ?? "",load:load)
+                    if session.externalReady, let source = session.importedOriginal {
+                        HStack {
+                            Label("Tệp đã chọn",systemImage:"checkmark.circle.fill").foregroundColor(Color.accentColor)
+                            Spacer()
+                            Text("\(source.count) byte · " + String((session.sourceDigest ?? "").prefix(8)))
+                                .monospacedDigit().textSelection(.enabled)
+                        }.font(.caption.bold())
+                    }
                     HStack(spacing:10) {
                         Button(action:importAvatar) { Label("Nạp từ Tệp",systemImage:"doc.badge.plus") }
                         Spacer()
@@ -318,9 +326,8 @@ struct AvatarPage: View {
                 SharedPresetEditor(draft:$draft,groupPosition:needsFile ? nil : session.state?.avatarGroupPosition,
                                    sourcePosition:needsFile ? nil : session.state?.avatarHeadPosition,
                                    pair:needsFile ? nil : selectedPair,keepPosition:$keepPosition,
-                                   needsFile:needsFile,pickFile:importAvatar,beginExternal:{
-                                       session.requireFile()
-                                       importAvatar()
+                                   needsFile:needsFile,pickFile:importAvatar,pickFolder:importFolder,beginExternal:{
+                                       if !session.externalReady { importAvatar() }
                                    })
                     .id(draft.preset.id)
                 if !needsFile {
@@ -332,6 +339,9 @@ struct AvatarPage: View {
                             }.frame(maxWidth:.infinity,alignment:.leading).padding(.top,10)
                         } label: { Label("Kiểm tra tệp nguồn",systemImage:"doc.text.magnifyingglass") }
                         .surface()
+                    }
+                    if let bytes = session.source {
+                        AttachmentAuditCard(source:bytes).id(session.opened)
                     }
                     DisclosureGroup("Kích thước đầu") {
                         VStack(spacing:12) {
@@ -388,9 +398,8 @@ struct AvatarPage: View {
     }
 
     private func useSaved(_ profile: CustomAvatarProfile) {
-        if profile.preset.needsExternalAsset { session.requireFile() }
         draft = profile
-        if profile.preset.needsExternalAsset { importAvatar() }
+        if profile.preset.needsExternalAsset && !session.externalReady { importAvatar() }
     }
     private var saved: some View {
         VStack(alignment:.leading,spacing:10) {
@@ -547,6 +556,7 @@ struct AvatarPage: View {
 extension CustomAvatarProfile {
     var hasAvatarDraft: Bool {
         var baseline = Self.start
+        if preset == .externalPose { baseline.choose(.externalPose) }
         baseline.id = id
         baseline.name = name
         return fingerprint != baseline.fingerprint
@@ -567,12 +577,13 @@ private struct SharedPresetEditor: View {
     @Binding var keepPosition: Bool
     let needsFile: Bool
     let pickFile: () -> Void
+    let pickFolder: () -> Void
     let beginExternal: () -> Void
 
     private var group: Bool { draft.preset == .headGroup }
     private var chooser: some View {
         Menu {
-            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .backPoint, .externalPose]) { item in
+            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .externalPose]) { item in
                 Button {
                     if item != draft.preset {
                         draft.selectPreset(item,keepPosition:keepPosition)
@@ -694,15 +705,13 @@ private struct SharedPresetEditor: View {
         }.foregroundColor(available ? Color.accentColor : Color.orange)
     }
     @ViewBuilder private var attachmentPanel: some View {
-        Text(draft.usesBackPoint ? "bone_Left_Spine_Weapon → bone_Head" : "bone_Left_Weapon → bone_Head").font(.footnote.monospaced()).textSelection(.enabled)
+        Text("bone_Left_Weapon → bone_Head").font(.footnote.monospaced()).textSelection(.enabled)
         Text("Cha mới · bone_Spine1").font(.footnote.monospaced()).foregroundColor(Color.accentColor)
         if let pair {
             let male = draft.attachmentValues(0,original:pair.male.values)
             let female = draft.attachmentValues(1,original:pair.female.values)
             let saved = draft.selectedAttachment
-            if draft.usesBackPoint {
-                Text("Mẫu lưng đặt 9 số. Vị trí Z giữ theo từng nhân vật trong tệp.").hint()
-            } else if draft.preset == .abdomen {
+            if draft.preset == .abdomen {
                 Text("Mẫu đặt 7 số. Xoay X, Z và W theo tệp riêng của từng nhân vật, trừ khi bạn tự chỉnh.").hint()
             } else {
                 Text("Mẫu đặt 10 số cho mỗi nhân vật. Xương đầu gốc có mã riêng.").hint()
@@ -791,12 +800,6 @@ private struct SharedPresetEditor: View {
         } else if external {
             Text("Chỉnh mô hình trên tệp bạn chọn. Mẫu này không tự ngắm trong trò chơi.").hint()
             Toggle("Đổi tên cổ và hông",isOn:Binding(get:{ draft.swapNeckHips == true },set:{ draft.swapNeckHips = $0 }))
-            Toggle("Áp dụng mẫu lưng · 9 số",isOn:Binding(get:{ draft.usesBackPoint },set:{ on in
-                draft.includeBackPoint = on
-                draft.r8Edits = nil
-                draft.editedPositionAxes = nil
-            }))
-            if draft.usesBackPoint { attachmentPanel }
             PresetNumber(title:"Cổ đi theo đầu (%)",value:Binding(get:{ draft.neckFollow ?? 100 },set:{ draft.neckFollow = $0 }),range:0...100,step:1,adjustment:5)
             Text("Chọn vị trí đầu bên dưới để áp dụng tỉ lệ này. 0% giữ vị trí cổ, 100% di chuyển cả đầu và cổ.").hint()
         } else if group {
@@ -847,6 +850,9 @@ private struct SharedPresetEditor: View {
                     Text("Chọn assetindexer UnityFS hoặc ZIP từ ứng dụng Tệp. Chế độ này không tự nạp mẫu có sẵn.").hint()
                     Button(action:pickFile) { Label("Chọn tệp từ bên ngoài",systemImage:"folder") }
                         .buttonStyle(AccentButton())
+                    Button(action:pickFolder) { Label("Chọn thư mục chứa tệp",systemImage:"folder.badge.plus") }
+                        .buttonStyle(.bordered)
+                    Text("Nếu tệp bị mờ, chọn thư mục riêng chứa tối đa 12 tệp. Infinity chỉ đọc các tệp ở cấp đầu tiên.").hint()
                 }.padding(.vertical,8)
             } else {
                 status

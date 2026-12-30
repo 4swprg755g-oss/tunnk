@@ -1,4 +1,4 @@
-# Infinity 10.0 · build 110 · standalone and nested projects
+# Infinity 10.0 · build 116 · standalone and nested projects
 name: Infinity IPA
 run-name: Infinity IPA · ${{ inputs.ticket }}
 on:
@@ -275,7 +275,7 @@ jobs:
           exe="$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")"
           xcrun lipo "$app/$exe" -verify_arch arm64
           if [[ -f "$source_root/Resources/FormaCore.js" ]]; then
-            for asset in "$source_root"/Resources/*.{bin,mp3,js}; do
+            for asset in "$source_root"/Resources/*.{bin,mp3,mp4,js}; do
               cmp "$asset" "$app/$(basename "$asset")"
             done
           fi

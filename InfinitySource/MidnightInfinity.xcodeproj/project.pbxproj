@@ -5,6 +5,13 @@
 	};
 	objectVersion = 56;
 	objects = {
+		FD2AC191CAFA89DFB3E6AB8E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/AttachmentAudit.swift";
+			name = AttachmentAudit.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		C383A8B15FF701B1B04C74CD = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -66,6 +73,13 @@
 			lastKnownFileType = sourcecode.swift;
 			path = "InfinityUI/DeviceSpace.swift";
 			name = DeviceSpace.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		DD84E6009940437D3401291D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/DocumentIntake.swift";
+			name = DocumentIntake.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		121DAF5AC552DF87A6A14EE5 = {
@@ -271,6 +285,13 @@
 			name = FormaM.bin;
 			sourceTree = SOURCE_ROOT;
 		};
+		B3620769DF390318090F2AFE = {
+			isa = PBXFileReference;
+			lastKnownFileType = file.m4v;
+			path = "Resources/Horizon.mp4";
+			name = Horizon.mp4;
+			sourceTree = SOURCE_ROOT;
+		};
 		593FDDCD44711BF74D2DB640 = {
 			isa = PBXFileReference;
 			lastKnownFileType = audio.mp3;
@@ -415,6 +436,7 @@
 		88D41815E08B813B0D239CAB = {
 			isa = PBXGroup;
 			children = (
+				FD2AC191CAFA89DFB3E6AB8E,
 				C383A8B15FF701B1B04C74CD,
 				5D7201AF55187547CB7E13B7,
 				12E16F3531B621D7C50F1D48,
@@ -424,6 +446,7 @@
 				1AB5A53A27EDA62697AE1FE7,
 				98ADC1CC9819032434EC89CC,
 				11E4A341F85087CB0962BFD0,
+				DD84E6009940437D3401291D,
 				121DAF5AC552DF87A6A14EE5,
 				01459187E1A9B3A3C2A666D1,
 				72C5D09E2D1564CD2D5C00DF,
@@ -460,6 +483,7 @@
 				32C2A460D45832BE8B96FBF5,
 				D16004EB2CFDD101E1693EBC,
 				3C512447D28562735C28C44E,
+				B3620769DF390318090F2AFE,
 				593FDDCD44711BF74D2DB640,
 				4CC0FDE889214331D309F84B,
 				3AE2FD4DBE05011D5A694198,
@@ -516,7 +540,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 115;
+				CURRENT_PROJECT_VERSION = 116;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -540,7 +564,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 115;
+				CURRENT_PROJECT_VERSION = 116;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -563,6 +587,10 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
+		};
+		F36F4DE56CD773DB9A398EC5 = {
+			isa = PBXBuildFile;
+			fileRef = FD2AC191CAFA89DFB3E6AB8E;
 		};
 		93C18757565E66719D09A2ED = {
 			isa = PBXBuildFile;
@@ -599,6 +627,10 @@
 		AADC5422B1ED839A431D8EDC = {
 			isa = PBXBuildFile;
 			fileRef = 11E4A341F85087CB0962BFD0;
+		};
+		0C446D190B55F3F969CD969B = {
+			isa = PBXBuildFile;
+			fileRef = DD84E6009940437D3401291D;
 		};
 		4EABE4A0996CE29FCD64B57D = {
 			isa = PBXBuildFile;
@@ -696,6 +728,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F36F4DE56CD773DB9A398EC5,
 				93C18757565E66719D09A2ED,
 				CC90165FB35E0F38B7CAA72B,
 				234A6495F4FF3645EBBBA195,
@@ -705,6 +738,7 @@
 				824BD5770B3456F957CF57EC,
 				3C812F28CCA279755DE9F48A,
 				AADC5422B1ED839A431D8EDC,
+				0C446D190B55F3F969CD969B,
 				4EABE4A0996CE29FCD64B57D,
 				7E97FDDF59797309C5892B34,
 				2983FCF4C5EF86DD721B645F,
@@ -817,6 +851,10 @@
 			isa = PBXBuildFile;
 			fileRef = 3C512447D28562735C28C44E;
 		};
+		2E5555637803147F36B870E4 = {
+			isa = PBXBuildFile;
+			fileRef = B3620769DF390318090F2AFE;
+		};
 		B0BC89555EEB1DBE26DE93AC = {
 			isa = PBXBuildFile;
 			fileRef = 593FDDCD44711BF74D2DB640;
@@ -855,6 +893,7 @@
 				3A72DF872CA5ADDF48E9361B,
 				8DFDDADE45893DCBB35E4F16,
 				BEBE77D257B9095BEFE65389,
+				2E5555637803147F36B870E4,
 				B0BC89555EEB1DBE26DE93AC,
 				CD5A0B95B570096507B747B6,
 				96310D0BAA6D279A91AF8478,

@@ -3,16 +3,32 @@ import SwiftUI
 import PhotosUI
 import ImageIO
 import UIKit
+import AVFoundation
 
 @MainActor
 final class WallpaperStore: ObservableObject {
-    enum Mode: String { case galaxy, photo, dark }
+    enum Mode: String { case horizon, galaxy, photo, dark }
     @Published var mode: Mode {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey:"Infinity.wallpaper.mode") }
     }
     @Published private(set) var photo: UIImage?
     @Published private(set) var loading = false
     @Published var problem: String?
+    let movie = Bundle.main.url(forResource:"Horizon",withExtension:"mp4")
+    @Published private(set) var poster: UIImage?
+    private var preparing = false
+
+    // The preview in Settings uses a still, so the app needs one video decoder.
+    func preparePoster() async {
+        guard let movie, poster == nil, !preparing else { return }
+        preparing = true
+        defer { preparing = false }
+        let generator = AVAssetImageGenerator(asset:AVURLAsset(url:movie))
+        generator.appliesPreferredTrackTransform = true
+        if let frame = try? await generator.image(at:.zero) {
+            poster = UIImage(cgImage:frame.image)
+        }
+    }
     private static func destination() throws -> URL {
         let root = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
         return root.appendingPathComponent("Infinity-Wallpaper.jpg")
@@ -22,8 +38,8 @@ final class WallpaperStore: ObservableObject {
         let url = try? Self.destination()
         let image = url.flatMap { UIImage(contentsOfFile:$0.path) }
         photo = image
-        let preferred = Mode(rawValue:saved) ?? .galaxy
-        mode = preferred == .photo && image == nil ? .galaxy : preferred
+        let preferred = Mode(rawValue:saved) ?? .horizon
+        mode = preferred == .photo && image == nil ? .horizon : preferred
     }
     private nonisolated static func thumbnail(_ bytes: Data) throws -> Data {
         guard bytes.count <= 48*1024*1024,
@@ -61,14 +77,60 @@ final class WallpaperStore: ObservableObject {
         do {
             let file = try Self.destination()
             if FileManager.default.fileExists(atPath:file.path) { try FileManager.default.removeItem(at:file) }
-            if mode == .photo { mode = .galaxy }
+            if mode == .photo { mode = .horizon }
             photo = nil
             problem = nil
         } catch { problem = "Chưa xóa được bản sao trong ứng dụng." }
     }
 }
 
+@MainActor
+private final class HorizonSurface: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    private var queue: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+
+    func show(_ url: URL) {
+        guard let layer = layer as? AVPlayerLayer else { return }
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        player.allowsExternalPlayback = false
+        layer.videoGravity = .resizeAspectFill
+        layer.player = player
+        queue = player
+        looper = AVPlayerLooper(player:player,templateItem:AVPlayerItem(url:url))
+        player.play()
+    }
+    func releaseMovie() {
+        queue?.pause()
+        looper?.disableLooping()
+        (layer as? AVPlayerLayer)?.player = nil
+        queue?.removeAllItems()
+        looper = nil
+        queue = nil
+    }
+}
+
+@MainActor
+private struct HorizonVideo: UIViewRepresentable {
+    let url: URL
+    func makeUIView(context: Context) -> HorizonSurface {
+        let view = HorizonSurface(frame:.zero)
+        view.isUserInteractionEnabled = false
+        view.isOpaque = false
+        view.show(url)
+        return view
+    }
+    func updateUIView(_ view:HorizonSurface,context:Context) {}
+    static func dismantleUIView(_ view:HorizonSurface,coordinator:()) { view.releaseMovie() }
+}
+
+@MainActor
 struct InfinityBackdrop: View {
+    var preview = false
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("Infinity.wallpaper.play") private var play = true
     @EnvironmentObject private var store: WallpaperStore
     @AppStorage("Infinity.wallpaper.dimming") private var dim = 0.37
     var body: some View {
@@ -77,7 +139,9 @@ struct InfinityBackdrop: View {
                 Ink.canvas
                 if store.mode != .dark {
                     Group {
-                        if store.mode == .photo, let image = store.photo {
+                        if store.mode == .horizon, let image = store.poster {
+                            Image(uiImage:image).resizable()
+                        } else if store.mode == .photo, let image = store.photo {
                             Image(uiImage:image).resizable()
                         } else {
                             Image("MilkyWay").resizable()
@@ -86,12 +150,19 @@ struct InfinityBackdrop: View {
                     .scaledToFill()
                     .frame(width:frame.size.width,height:frame.size.height)
                     .clipped()
+                    if store.mode == .horizon, !preview, play, !reduceMotion, phase == .active,
+                       let url = store.movie {
+                        HorizonVideo(url:url).frame(width:frame.size.width,height:frame.size.height)
+                    }
                     Color.black.opacity(dim)
                     LinearGradient(colors:[Ink.canvas.opacity(0.46),.clear,Ink.canvas.opacity(0.62)],
                                    startPoint:.top,endPoint:.bottom)
                 }
             }.frame(width:frame.size.width,height:frame.size.height).clipped()
         }.allowsHitTesting(false).accessibilityHidden(true)
+        .task(id:store.mode) {
+            if !preview && store.mode == .horizon { await store.preparePoster() }
+        }
     }
 }
 
@@ -100,16 +171,29 @@ struct WallpaperCard: View {
     @EnvironmentObject private var store: WallpaperStore
     @AppStorage("Infinity.wallpaper.dimming") private var dim = 0.37
     @State private var selection: PhotosPickerItem?
+    @AppStorage("Infinity.wallpaper.play") private var play = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             Label("Nền trong ứng dụng",systemImage:"photo.on.rectangle").font(.headline)
-            InfinityBackdrop().frame(height:98).clipShape(RoundedRectangle(cornerRadius:14))
+            InfinityBackdrop(preview:true).frame(height:110).clipShape(RoundedRectangle(cornerRadius:14))
                 .overlay(RoundedRectangle(cornerRadius:14).stroke(Ink.stroke))
             Picker("Chọn nền",selection:$store.mode) {
+                Text("Hố đen").tag(WallpaperStore.Mode.horizon)
                 Text("Ngân Hà").tag(WallpaperStore.Mode.galaxy)
                 if store.photo != nil { Text("Ảnh riêng").tag(WallpaperStore.Mode.photo) }
                 Text("Tối").tag(WallpaperStore.Mode.dark)
             }.pickerStyle(.segmented)
+            if store.mode == .horizon {
+                Toggle("Phát nền động",isOn:$play).disabled(reduceMotion || store.movie == nil)
+                if store.movie == nil {
+                    Text("Thiếu Horizon.mp4 trong ứng dụng. Đang dùng nền Ngân Hà.").hint()
+                } else if reduceMotion {
+                    Text("iOS đang bật Giảm chuyển động. Nền sẽ hiển thị ảnh tĩnh.").hint()
+                } else {
+                    Text("Video 15 giây phát lặp, không có tiếng. Ô trên hiển thị ảnh tĩnh.").hint()
+                }
+            }
             if store.mode != .dark {
                 HStack {
                     Text("Độ tối").font(.subheadline)

@@ -92,6 +92,32 @@ struct ImportBatch: Identifiable {
             problems.insert("Hãy chọn assetindexer UnityFS hoặc ZIP có hai bộ khung Nam và Nữ.",at:0)
         }
     }
+    // Called with the directory's security scope alive. Never recurse or follow
+    // a symlink from the chosen folder. Files are identified by their contents.
+    static func readFolder(_ folder: URL) -> ImportBatch {
+        var result = ImportBatch()
+        do {
+            let keys: Set<URLResourceKey> = [.isRegularFileKey,.isSymbolicLinkKey,.isDirectoryKey]
+            let entries = try FileManager.default.contentsOfDirectory(at:folder,
+                includingPropertiesForKeys:Array(keys),options:[.skipsHiddenFiles])
+            var candidates: [URL] = []
+            for entry in entries {
+                try Task.checkCancellation()
+                let info = try entry.resourceValues(forKeys:keys)
+                guard info.isSymbolicLink == false, info.isDirectory != true,
+                      info.isRegularFile == true else { continue }
+                candidates.append(entry)
+                if candidates.count > 12 {
+                    throw AssetRead.Failure(problem:"Thư mục có hơn 12 tệp. Chọn một thư mục nhỏ hơn hoặc nạp từng tệp.")
+                }
+            }
+            guard !candidates.isEmpty else {
+                throw AssetRead.Failure(problem:"Không có tệp ở cấp này. Hãy chọn thư mục trực tiếp chứa assetindexer.")
+            }
+            return read(candidates.sorted { $0.lastPathComponent < $1.lastPathComponent })
+        } catch { result.problems.append(error.localizedDescription) }
+        return result
+    }
     static func read(_ urls:[URL]) -> ImportBatch {
         var batch = ImportBatch()
         if urls.count > 12 {

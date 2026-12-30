@@ -129,9 +129,7 @@ final class FormaSession: ObservableObject {
     private(set) var importedOriginal: Data?
     private(set) var sourceDigest:String?
     private(set) var r8Pair:AvatarNumbers.Pair?
-    private(set) var backPair:AvatarNumbers.Pair?
     @Published private(set) var externalReady = false
-    func requireFile() { externalReady = false }
     @Published var opened = 0
     private(set) var editRevision = 0
     @Published var openModel = 0
@@ -249,7 +247,11 @@ final class FormaSession: ObservableObject {
         }
         return item.isModel ? modelVersion != openModel : assetVersion != opened
     }
-    func adopt(_ data: Data, name: String) { load(data, name: name, keep: false) }
+    func adopt(_ data: Data, name: String, userSelected: Bool = false) {
+        let previous = opened
+        load(data,name:name,keep:false)
+        if previous != opened { externalReady = userSelected }
+    }
     func resolve(_ file: FormaOutput, keep: Bool) {
         pending = nil
         load(file.bytes, name: file.name, keep: keep)
@@ -268,7 +270,6 @@ final class FormaSession: ObservableObject {
                 importedOriginal = data
                 externalReady = false
                 r8Pair = try? AvatarNumbers.resolveR8(data)
-                backPair = try? AvatarNumbers.resolvePoint(data,back:true)
                 sourceDigest = AvatarVault.hash(data)
                 opened += 1
             }

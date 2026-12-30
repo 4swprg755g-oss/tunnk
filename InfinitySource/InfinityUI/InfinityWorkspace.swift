@@ -20,11 +20,13 @@ struct InfinityWorkspace: View {
     @State private var draft = CustomAvatarProfile.start
     @State private var page: Overlay?
     @State private var batch:ImportBatch?
-    @State private var incoming:[URL] = []
+    @State private var incoming:[DocumentIntake] = []
     @State private var importTask: Task<Void,Never>?
     @State private var importID = UUID()
     @State private var request: ImportAction?
-    @State private var picking = false
+    @State private var picker: ImportRequest?
+    @State private var pickerVisible = false
+    private var picking: Bool { picker != nil || pickerVisible }
     @AppStorage("Infinity.saveIncoming") private var saveIncoming = true
     @State private var comparing = false
     @State private var importToBody = false
@@ -87,7 +89,7 @@ struct InfinityWorkspace: View {
     private var observingSession: some View {
         observingScene
         .onChange(of:session.opened) { number in
-            if number > 1 { confirm("Đã nạp \(session.source?.count ?? 0) byte") }
+            if number > 1 && !session.externalReady { confirm("Đã nạp \(session.source?.count ?? 0) byte") }
         }
         .onChange(of:destination.selectedInput?.id) { _ in drainInbox() }
         .onChange(of:session.openModel) { _ in openInfinity(.bodyTab); confirm("Đã nạp mẫu 3D") }
@@ -101,22 +103,17 @@ struct InfinityWorkspace: View {
     }
     private var presentingImports: some View {
         presentingPanels
-        .fileImporter(isPresented:$picking,allowedContentTypes:[.item,.data],allowsMultipleSelection:true) { result in
-            // The provider's result is authoritative. SwiftUI may dismiss first.
-            picking = false
-            switch result {
-            case .success(let urls):
-                if urls.isEmpty { session.notice = "Không nhận được tệp. Hãy chọn lại trong Tệp." }
-                else if !comparing && urls.count == 1 && isMusic(urls[0]) {
-                    switchTo(.settings)
-                    music.choose(urls[0])
-                } else { read(urls,compare:comparing,body:importToBody) }
-            case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { session.notice = error.localizedDescription }
-            }
-        }
-        .onChange(of:picking) { shown in
-            if !shown { DispatchQueue.main.async { drainInbox() } }
+        .sheet(item:$picker,onDismiss:{
+            pickerVisible = false
+            drainInbox()
+        }) { request in
+            AssetDocumentPicker(request:request) { intake in
+                if let intake { incoming.append(intake) }
+                picker = nil
+                // Wait for dismissal before presenting the review or any error.
+                // Some providers send the result after dismissal instead.
+                if !pickerVisible { DispatchQueue.main.async { drainInbox() } }
+            }.ignoresSafeArea().onAppear { pickerVisible = true }
         }
         .onChange(of:session.notice) { message in
             if message == nil { DispatchQueue.main.async { drainInbox() } }
@@ -183,7 +180,7 @@ struct InfinityWorkspace: View {
     }
     private func receive(_ url:URL) {
         guard url.isFileURL else { return }
-        incoming.append(url)
+        incoming.append(DocumentIntake([url],request:ImportRequest(compare:false,body:selected == .bodyTab,folder:false)))
         drainInbox()
     }
     private func drainInbox() {
@@ -191,7 +188,7 @@ struct InfinityWorkspace: View {
               page == nil, session.output == nil, session.notice == nil, !includeAvatar else { return }
         if let source = destination.selectedInput {
             destination.selectedInput = nil
-            stage(compare:false,body:selected == .bodyTab) {
+            stage(compare:false,body:selected == .bodyTab,fromFiles:true,pose:editingPose) {
                 var batch = ImportBatch()
                 batch.include(source.bytes,name:source.name)
                 return batch
@@ -199,13 +196,17 @@ struct InfinityWorkspace: View {
             return
         }
         guard !incoming.isEmpty else { return }
-        let url = incoming.removeFirst()
-        if isMusic(url) {
+        let next = incoming.removeFirst()
+        guard let url = next.urls.first else {
+            session.notice = "Chưa nhận được tệp nào. Bạn có thể thử chọn thư mục chứa tệp."
+            return
+        }
+        if !next.request.folder && !next.request.compare && next.urls.count == 1 && isMusic(url) {
             switchTo(.settings)
             music.choose(url)
             return
         }
-        read([url],compare:false,body:selected == .bodyTab)
+        read(next)
     }
     private func openInfinity(_ next:Destination) {
         switchTo(next)
@@ -225,7 +226,7 @@ struct InfinityWorkspace: View {
             InfintyHome(session:session,weather:weather,meter:meter,load:sources,pickExternal:{ chooseExternal(false,false) },historyLoad:reviewHistory,navigate:switchTo,link:peers,
                         hasAvatarDraft:draft.hasAvatarDraft,export:{ exportAsset(mesh:false) })
         case .avatar:
-            AvatarPage(session:session,store:store,draft:$draft,load:sources,importAvatar:importAvatar,link:peers,
+            AvatarPage(session:session,store:store,draft:$draft,load:sources,importAvatar:importAvatar,importFolder:{ chooseExternal(false,false,folder:true) },link:peers,
                        goBody:{switchTo(.bodyTab)})
         case .bodyTab:
             FormaBodyTab(session:session,openFile:bodyImport,more:sources,
@@ -287,7 +288,7 @@ struct InfinityWorkspace: View {
         if let next = transfer {
             transfer = nil
             let revision = session.opened
-            session.adopt(next.editable ?? next.bytes,name:next.name)
+            session.adopt(next.editable ?? next.bytes,name:next.name,userSelected:true)
             if revision != session.opened { draft = .start }
         }
     }
@@ -296,16 +297,16 @@ struct InfinityWorkspace: View {
         defer { DispatchQueue.main.async { drainInbox() } }
         if let profile = queuedProfile {
             queuedProfile = nil
-            if profile.preset.needsExternalAsset { session.requireFile() }
             draft = profile
             openInfinity(.avatar)
-            if profile.preset.needsExternalAsset { importAvatar() }
+            if profile.preset.needsExternalAsset && !session.externalReady { importAvatar() }
             else { confirm("Đã nhận cấu hình") }
         }
         guard let action = request else { return }
         request = nil
         switch action {
         case .choose: DispatchQueue.main.async { chooseExternal(false,selected == .bodyTab) }
+        case .folder: DispatchQueue.main.async { chooseExternal(false,selected == .bodyTab,folder:true) }
         case .compare: DispatchQueue.main.async { chooseExternal(true,false) }
         case .original(let size):
             guard let sample = BundledInfo.reference(size:size) else {
@@ -315,10 +316,10 @@ struct InfinityWorkspace: View {
             let previous = session.opened
             session.adopt(sample,name:BundledInfo.fileName(size))
             if session.opened != previous { draft = .start }
-        case .stored(let item): read([item.url],compare:false,body:selected == .bodyTab)
+        case .stored(let item): receive(item.url)
         case .previousPin:
             guard let url = BundledInfo.previousPin else { session.notice = "Không tìm thấy bản ghim cũ."; return }
-            read([url],compare:false,body:selected == .bodyTab)
+            receive(url)
         }
     }
     private func cancelRead() {
@@ -328,23 +329,25 @@ struct InfinityWorkspace: View {
         busy = false
         drainInbox()
     }
-    private func chooseExternal(_ compare: Bool, _ body: Bool) {
+    private func chooseExternal(_ compare: Bool, _ body: Bool, folder: Bool = false) {
         guard !busy && !picking && batch == nil else { return }
-        comparing = compare
-        importToBody = body
-        picking = true
+        picker = ImportRequest(compare:compare,body:body,folder:folder)
     }
     private func bodyImport() { chooseExternal(false,true) }
     private func reviewHistory(_ file:DeviceSpace.File) {
-        stage(compare:false,body:true) {
+        stage(compare:false,body:true,fromFiles:true) {
             var result = ImportBatch()
             result.include(file.bytes,name:file.name)
             return result
         }
     }
-    private func read(_ urls:[URL],compare:Bool,body:Bool) {
-        let pose = !compare && !body && selected == .avatar && draft.preset.needsExternalAsset
-        stage(compare:compare,body:body,fromFiles:true,pose:pose) { ImportBatch.read(urls) }
+    private var editingPose: Bool { selected == .avatar && draft.preset.needsExternalAsset }
+    private func read(_ intake:DocumentIntake) {
+        let request = intake.request
+        let pose = !request.compare && !request.body && editingPose
+        stage(compare:request.compare,body:request.body,fromFiles:true,pose:pose) {
+            intake.load()
+        }
     }
     private func stage(compare:Bool,body:Bool,fromFiles:Bool = false,pose:Bool = false,scan:@escaping @Sendable () -> ImportBatch) {
         guard !busy, !picking, batch == nil else {
@@ -399,7 +402,7 @@ struct InfinityWorkspace: View {
         let activePreset = draft.preset
         let retainPose = poseImport && activePreset.needsExternalAsset && !chosen.isModel
         let firstPoseFile = retainPose && !session.externalReady
-        guard session.importReviewed(chosen,keep:keepEdits && !firstPoseFile,fromPicker:pickedFromFiles) else { return }
+        guard session.importReviewed(chosen,keep:keepEdits,fromPicker:pickedFromFiles) else { return }
         if !keepEdits && !chosen.isModel && !firstPoseFile {
             draft = .start
             if retainPose { draft.choose(activePreset) }

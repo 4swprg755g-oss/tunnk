@@ -82,7 +82,7 @@ struct InfintyHome: View {
                 LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 11) {
                     tool("Nhạc & video","YouTube · Nhạc nền","play.rectangle") { navigate(.settings) }
                     tool("Cơ thể","Mô hình 3D","cube") { navigate(.bodyTab) }
-                    tool("Avatar","6 mẫu · Đầu và cổ","person.crop.square") { navigate(.avatar) }
+                    tool("Avatar","8 mẫu · Đầu và cổ","person.crop.square") { navigate(.avatar) }
                     tool("Thư viện","Tệp gốc và bản xuất","tray.full.fill") { library = true }
                 }
                 DetailLink(symbol: "antenna.radiowaves.left.and.right", title: "Kết nối bằng mã",
@@ -119,7 +119,7 @@ struct InfintyHome: View {
                     style: StrokeStyle(lineWidth: 2.4, lineCap: .round)).frame(height: 41).accessibilityHidden(true)
             }
             if let bytes = session.importedOriginal ?? session.source {
-                Text(BundledInfo.isOriginal(bytes) ? "Đang dùng mẫu tích hợp" : "Đang dùng bản nhập • Bản gốc vẫn được giữ riêng")
+                Text(session.externalReady ? "Đã nạp tệp riêng • Giữ nguyên bản gốc" : (BundledInfo.isOriginal(bytes) ? "Đang dùng mẫu tích hợp" : "Đang dùng bản đã tạo"))
                     .font(.caption).foregroundColor(.secondary)
             }
             if hasAvatarDraft {

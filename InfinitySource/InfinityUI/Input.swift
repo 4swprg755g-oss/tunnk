@@ -20,7 +20,8 @@ enum AssetRead {
                 try? manager.startDownloadingUbiquitousItem(at:url)
             }
         }
-        for attempt in 0...2 {
+        let waits: [TimeInterval] = [0.25, 0.75, 1, 2, 4, 6]
+        for attempt in 0...waits.count {
             try Task.checkCancellation()
             do { return try coordinated(url,limit:limit) }
             catch {
@@ -31,8 +32,14 @@ enum AssetRead {
                 if ns.domain == NSCocoaErrorDomain && ns.code == NSFileReadNoPermissionError {
                     throw Failure(problem:"Tệp chưa cấp quyền đọc. Hãy chọn lại trong Tệp hoặc lưu bản sao vào Trên iPhone của tôi.")
                 }
-                guard transient, attempt < 2 else { throw error }
-                Thread.sleep(forTimeInterval:attempt == 0 ? 0.25 : 0.75)
+                guard transient, attempt < waits.count else { throw error }
+                // The provider can return a placeholder while iCloud is still
+                // materializing the file. Keep cancellation responsive.
+                let until = ProcessInfo.processInfo.systemUptime + waits[attempt]
+                while until - ProcessInfo.processInfo.systemUptime > 0 {
+                    try Task.checkCancellation()
+                    Thread.sleep(forTimeInterval:max(0,min(0.1,until - ProcessInfo.processInfo.systemUptime)))
+                }
             }
         }
         throw Failure(problem:"Không tải được dữ liệu từ nhà cung cấp tệp.")
@@ -69,7 +76,7 @@ enum AssetRead {
     }
 }
 enum ImportAction {
-    case choose, compare, previousPin
+    case choose, folder, compare, previousPin
     case original(Int)
     case stored(StoredFileItem)
 }
@@ -97,6 +104,10 @@ struct ImportPanel: View {
                             .background(Color.accentColor.opacity(0.075)).cornerRadius(22)
                             .overlay(RoundedRectangle(cornerRadius:22).stroke(Color.accentColor.opacity(0.6),style:StrokeStyle(lineWidth:1.3,dash:[6,5])))
                     }.buttonStyle(.plain)
+                    DetailLink(symbol:"folder.badge.plus",title:"Chọn thư mục chứa tệp",
+                               detail:"Nếu tên tệp bị mờ, chọn thư mục riêng chứa tối đa 12 tệp. Không đọc thư mục con.") {
+                        perform(.folder)
+                    }.surface(13)
                     sources
                     SectionLabel(name:"Bản sao trong app")
                     Picker("Loại bản sao",selection:$backups) {

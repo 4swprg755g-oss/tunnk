@@ -19,7 +19,7 @@ set -o pipefail
   app="$work/Output/MidnightInfinity.app"
   test -s "$app/Info.plist"
   xcrun lipo "$app/MidnightInfinity" -verify_arch arm64
-  for f in Resources/*.bin Resources/FormaCore.js Resources/AimDrag.js Resources/*.mp3; do cmp "$f" "$app/$(basename "$f")"; done
+  for f in Resources/*.bin Resources/FormaCore.js Resources/AimDrag.js Resources/*.mp3 Resources/Horizon.mp4; do cmp "$f" "$app/$(basename "$f")"; done
   mkdir -p "$work/Pack/Payload"
   ditto "$app" "$work/Pack/Payload/MidnightInfinity.app"
   cd "$work/Pack"
