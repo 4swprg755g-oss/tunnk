@@ -234,7 +234,8 @@ struct AvatarPage: View {
     private var selectedPair: AvatarNumbers.Pair? { session.r8Pair }
     private var attachment: Bool { draft.preset.isSlot || draft.usesHeadAttachment || draft.preset == .aimDrag }
 
-    @AppStorage("Infinity.avatar.keepPosition") private var keepPosition = true
+    @AppStorage("Infinity.avatar.keepPosition") private var keepPosition = false
+    @State private var restoreBody = false
     private var previewID:String {
         return "\(needsFile)-\(session.opened)-\(session.editRevision)-\(gender)-\(showSource)-\(collapse)-" + draft.fingerprint.base64EncodedString()
     }
@@ -332,7 +333,7 @@ struct AvatarPage: View {
                         Text(session.state?.filename ?? "Chưa nạp tệp")
                             .lineLimit(1).truncationMode(.middle).font(.system(.caption,design:.monospaced))
                         if session.externalReady, let source = session.importedOriginal {
-                            Text("\(source.count) byte · " + String((session.sourceDigest ?? "").prefix(8)))
+                            Text("\(source.count) byte · " + String((session.sourceDigest ?? "").prefix(12)))
                                 .font(.caption2.monospacedDigit()).foregroundColor(Ink.muted).textSelection(.enabled)
                         }
                     }
@@ -340,6 +341,7 @@ struct AvatarPage: View {
                     Button(action:importAvatar) { Label("Nạp tệp",systemImage:"doc.badge.plus") }
                         .buttonStyle(.bordered).lineLimit(1).fixedSize()
                     Menu {
+                        Button("Khôi phục khung Nam và Nữ") { restoreBody = true }.disabled(session.source == nil)
                         Button(action:importFolder) { Label("Chọn thư mục",systemImage:"folder") }
                         Button(action:load) { Label("Nguồn tệp",systemImage:"square.stack") }
                     } label: {
@@ -362,6 +364,9 @@ struct AvatarPage: View {
                                    })
                     .id(draft.preset.id)
                 if !needsFile {
+                    if let kinds = session.state?.skin, kinds.values.contains(where:{ $0 == "mixed" || $0 == "unknown" }) {
+                        Label("Lưới đã chỉnh nhiều phần. Dùng bản Xương để chỉnh tiếp hoặc khôi phục khung trước khi đổi tỉ lệ.",systemImage:"exclamationmark.triangle").font(.footnote).surface()
+                    }
                     if let checks = session.state?.fileChecks, !checks.isEmpty {
                         DisclosureGroup {
                             VStack(alignment:.leading,spacing:10) {
@@ -402,6 +407,7 @@ struct AvatarPage: View {
         .onChange(of:draft.fingerprint) { _ in result = nil; showSource = false }
         .onChange(of:session.editRevision) { _ in result = nil; showSource = false }
         .onChange(of:session.opened) { _ in result = nil; showSource = false; options.issue("fit") }
+        .modifier(RestoreBodyPrompt(session:session,presented:$restoreBody))
         .sheet(isPresented:$saving) { saveForm }
     }
 
@@ -413,8 +419,18 @@ struct AvatarPage: View {
                 Text("Lưới").tag(true)
             }.pickerStyle(.segmented)
             Text(bakeToMesh
-                 ? "Ghi tỉ lệ vào lưới và kiểm tra lại cả hai bộ khung. Giữ bản Xương để sửa tiếp. Nạp lại bản Lưới có thể hiện tỉ lệ gốc."
+                 ? "Ghi tỉ lệ vào lưới và kiểm tra lại cả hai bộ khung. Giữ bản Xương để sửa tiếp. Có thể đọc lại tỉ lệ toàn thân khi khớp cả bộ khung."
                  : "Giữ thông số xương để nạp lại và chỉnh tiếp. Nếu tư thế bị hoạt ảnh ghi đè, thử xuất bản Lưới.").hint()
+            if swap {
+                Text("Mẫu này đổi tên cổ và hông, có thể làm lệch đầu. Để chỉ chỉnh kích cỡ, dùng nút bên dưới.").font(.footnote).foregroundColor(.orange)
+            }
+            Button {
+                result = nil
+                session.exportBodyOnly(draft,mesh:bakeToMesh)
+            } label: {
+                Label("Xuất riêng cơ thể",systemImage:"figure.stand").frame(maxWidth:.infinity,minHeight:36)
+            }.buttonStyle(.bordered).disabled(session.source == nil)
+            Text("Giữ chỉnh sửa từ tab Cơ thể và áp dụng kích thước, cột đã chọn. Bỏ qua mẫu và tư thế của Avatar.").hint()
         }.surface()
     }
     private var bodySizeCard: some View {

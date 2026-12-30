@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 118
+# Infinity 10.0 · Bản dựng 119
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -10,12 +10,20 @@ Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số b
 
 Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 
-## Chỉnh kích cỡ trong bản 118
+## fakelag và nút Wi-Fi
+
+Tab **fakelag** nằm giữa **Cơ thể** và **Cài đặt**. Chọn thời gian từ 0,0 đến 5,0 giây theo bước 0,1 giây. Năm nút nổi trong app có vị trí độc lập. Để dùng trên ứng dụng khác, gán phím tắt cho một nút hệ thống AssistiveTouch. Xem [cách tạo Phím tắt, gán nút và kết nối VPN](WiFi/Huong-dan.md).
+
+Cần thiết lập Phím tắt của Apple trước khi bấm nút. Hai tác vụ **Lấy thời gian fakelag** và **Đọc tùy chọn VPN của fakelag** cung cấp các giá trị đã lưu cho Phím tắt. Thời gian chờ thực tế và thời gian kết nối lại phụ thuộc iOS và mạng. Kết nối VPN sử dụng cấu hình riêng của bạn.
+
+## Chỉnh kích cỡ trong bản 119
 
 1. Nạp tệp và mở **Avatar → Kích cỡ toàn thân** hoặc **Cơ thể → Thân**. Bấm **125%** để thử hoặc nhập tỉ lệ chính xác. Dòng **Toàn thân** trong khung 3D hiển thị tỉ lệ đang chỉnh. Kính lúp, chụm ngón tay và nút vừa khung chỉ thay đổi góc nhìn.
 2. Khi mở Cơ thể, các kích thước đã chỉnh ở Avatar được đưa vào bộ chỉnh chung. Có thể hoàn tác cả nhóm bằng một lần bấm. Khi chỉnh tiếp trong Cơ thể, ứng dụng cập nhật các giá trị tương ứng ở Avatar. Các trục chưa chỉnh vẫn lấy số riêng của từng bộ khung.
 3. Trong **Avatar**, chọn **Lưới** rồi tạo tệp. Trong **Cơ thể**, chọn **Xuất → Lưới**. Chọn **Cơ thể và Avatar** nếu cần ghép thêm mẫu. Lưới là lựa chọn mặc định mới ở Avatar. Trang chủ dùng chung lựa chọn này. Bản Lưới ghi biến đổi vào các ma trận liên quan của cả Nam và Nữ, gồm cả vai, tay và chân. Màn hình kết quả hiển thị số ma trận đã kiểm tra.
-4. Chọn **Lưu thêm bản Xương** để giữ các giá trị thanh chỉnh. Sau khi mở lại bản Lưới, các số trên thanh có thể vẫn là số gốc vì tỉ lệ đã chuyển vào ma trận. Dùng bản Xương để chỉnh tiếp và tránh nhân tỉ lệ nhiều lần.
+4. Chọn **Lưu thêm bản Xương** để giữ các giá trị thanh chỉnh. Với tỉ lệ toàn thân đồng đều, Infinity thử ghi lại và so khớp từng byte trước khi khôi phục thanh kích thước. Lưới biến đổi nhiều vùng có thể không suy ra được các số ban đầu. Hãy giữ bản Xương khi chỉnh nhiều vùng.
+5. **Avatar → Xuất riêng cơ thể** áp dụng kích thước và các cột đã chọn trên nền chỉnh sửa của tab Cơ thể. Nút này bỏ qua mẫu Avatar và tư thế trong mẫu. Khi chỉ muốn đổi tỉ lệ, tránh dùng mẫu đổi tên cổ và hông.
+6. **Cơ thể → Xuất → Khôi phục khung Nam và Nữ** hoặc **Avatar → … → Khôi phục khung Nam và Nữ** kiểm tra mã và thứ tự của xương, khôi phục khung, điểm gắn và ma trận trên bản sao. Lệnh không áp dụng bản nháp. Chọn **Dùng làm nguồn mới** để sửa từ bản đó. Khi nguồn đã khớp mẫu, ứng dụng báo kết quả và giữ nguyên tệp. Kiểm tra mã rút gọn của bản xuất để phân biệt các tệp trùng tên.
 
 Bảng 3D minh họa tư thế. Kết quả kiểm tra tệp không xác nhận cách trò chơi xử lý hoạt ảnh, trang phục, kích thước hoặc sát thương. Kiểm tra trên các mẫu đã cung cấp không nhận diện được thành phần va chạm 3D hay tên trường mô tả vùng trúng đạn.
 
@@ -76,6 +84,9 @@ Lần đầu mở app, Infinity bật nhạc nền và chọn **NTP VINAHOUSE ·
 App tạm dừng khi xuống nền. Khi quay lại, app tiếp tục nếu đang bật nhạc và iOS cho phép phát. Có ba bài tích hợp và một vị trí để nhập nhạc cá nhân tối đa 64 MiB. Nếu đã chọn bài không còn trong bản cài, ứng dụng chọn bài đầu danh sách. Video YouTube có thể cần chạm Phát.
 
 ## Kiểm tra sau khi build
+
+- Chạy `node Checks/reopen.cjs` để kiểm tra nạp lại Lưới, đổi tỉ lệ nhiều lần và khôi phục khung.
+- Dùng `swiftc InfinityUI/WiFiTools.swift Checks/WiFiCommandTests.swift -o wifi-tests && ./wifi-tests` trên Linux để thử vị trí các nút và tham số URL. Trên thiết bị, kiểm tra lại hẹn giờ, bật Wi-Fi và tác vụ VPN sau khi thiết lập.
 
 - Chạy `node Checks/intake.cjs` để kiểm tra nạp, đọc bảng kiểu, chỉnh tư thế, xuất và nạp lại. Có thể thêm đường dẫn tới assetindexer UnityFS tương thích chưa nén ở cuối lệnh. Kiểm tra này không ghi đè các tệp đầu vào.
 - Chạy `node Checks/body.cjs` để so sánh hai đường xuất, thử ghi lưới từng nhóm xương và kiểm tra hoàn tác. Chọn lại tệp riêng rồi kiểm tra tên và mã tệp còn đúng. Nạp lại bản tích hợp để kiểm tra trạng thái chờ tệp riêng.

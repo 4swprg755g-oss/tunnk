@@ -1,0 +1,27 @@
+name: Infinity WiFi Shortcuts
+on:
+  workflow_dispatch:
+    inputs:
+      apple_validation:
+        description: Gửi riêng ba mẫu Phím tắt đến Apple để xác thực và ký
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  sign:
+    if: inputs.apple_validation
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Sign three generic shortcuts on macOS
+        run: bash WiFi/sign.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Infinity-WiFi
+          path: WiFi/Signed-*/*.shortcut
+          if-no-files-found: error

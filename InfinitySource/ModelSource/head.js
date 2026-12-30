@@ -2,6 +2,7 @@
 // transforms here were checked in both supplied avatar fixtures. No file offsets.
 import {Matrix4, Quaternion, Vector3} from 'three'
 import refs from './rest.json'
+import {inspectSkin} from './skin.js'
 import {parseFile,offsets,neckKeys} from './asset.js'
 const sexes=['M','F']
 const bone=(fields,g)=>fields[g+'headMode'].profile.head
@@ -35,9 +36,14 @@ function candidate(v,g){
  return result.map((n,i)=>Math.abs(n-r.local[i])<.0000003?r.local[i]:n)
 }
 export function decodeHeads(source){
- let buffer=source,fields=parseFile(source)
+ let fields=parseFile(source)
+ const skin=inspectSkin(source,fields)
+ let buffer=skin.logical
  const mesh={M:false,F:false}
  for(const g of sexes){
+  // A parent may have moved the head in skin space. Its displacement is
+  // not a second local head edit.
+  if(skin.kind[g]!=='head')continue
   const v=data(source,fields,g),t=candidate(v,g)
   if(!t)continue
   if(buffer===source)buffer=source.slice(0)
@@ -46,7 +52,7 @@ export function decodeHeads(source){
   mesh[g]=true
  }
  if(buffer!==source)fields=parseFile(buffer)
- return {source,buffer,fields,mesh}
+ return {source,buffer,fields,mesh,skin}
 }
 export function allowMesh(buffer,fields,g){
  if(!buffer)return false

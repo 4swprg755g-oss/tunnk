@@ -1,4 +1,5 @@
 import {surface} from './surface.js'
+import {equalBuffers} from './skin.js'
 import {decodeHeads,encodeHeads,allowMesh,adjusted,summary} from './head.js'
 import {bake,pose,gltf} from './scene.js'
 import {followHeads,groups,tabs,slots,offsets,toLocal,positions,neckKeys,groupPosition,maskKeys,poleKeys,rawKeys,shiftKeys,shiftWorld,shiftLocal,parseFile,patched,verifyExport,demo,invisible} from './asset.js'
@@ -293,13 +294,13 @@ function state(){
  const changedMesh=genders.filter(x=>!!S.mesh[x]!==!!origin?.mesh[x])
  const headConflict=genders.some(x=>S.mesh[x]||adjusted(map,S.edits,x))
  const headSpecial=genders.some(x=>S.mesh[x]||read(x+'headMode')!==1||invisible('head',k=>read(x+k),''))
- const meshEnabled=!!S.mesh[g],canMesh=gendersIn().every(x=>allowMesh(raw,map,x)&&S.edits[x+'pitch']==null&&read(x+'headMode')===1&&read(x+'headPole')===1)
+ const meshEnabled=!!S.mesh[g],canMesh=gendersIn().every(x=>!['mixed','unknown'].includes(origin?.skin.kind[x])&&allowMesh(raw,map,x)&&S.edits[x+'pitch']==null&&read(x+'headMode')===1&&read(x+'headPole')===1)
  const avatarByRig=Object.fromEntries(genders.map(sex=>{
   const pose=head(sex)
   return [sex,{group:[...axes.map(k=>pose[k]),read(sex+'pitch')],
       position:positions.map(k=>read(sex+k)),dimensions:Object.fromEntries(dimensionKeys.map(k=>[k,read(sex+k)]))}]
  }))
- return {g,tab,side,linked,filename,pillars,avatarByRig,fileChecks:inspectSource(),avatarGroupPosition:avatarByRig[g].group,avatarColumns:columnState(),avatarHeadPosition:avatarByRig[g].position,avatarDimensions:avatarByRig[g].dimensions,canMesh,meshEnabled,headConflict,headSpecial,dirty:Object.keys(S.edits).length+changedMesh.length,undo:past.length>0,redo:future.length>0,extra,both,canAux,available,rows,toggles,headMode:headState(g),hidden:!!lr().every(s=>hidden(g,s)),visible:S.shown[g].includes(side),rawOnly,hasHands:hands(g).length>0}
+ return {g,tab,side,linked,filename,pillars,avatarByRig,skin:origin?.skin.kind,fileChecks:inspectSource(),avatarGroupPosition:avatarByRig[g].group,avatarColumns:columnState(),avatarHeadPosition:avatarByRig[g].position,avatarDimensions:avatarByRig[g].dimensions,canMesh,meshEnabled,headConflict,headSpecial,dirty:Object.keys(S.edits).length+changedMesh.length,undo:past.length>0,redo:future.length>0,extra,both,canAux,available,rows,toggles,headMode:headState(g),hidden:!!lr().every(s=>hidden(g,s)),visible:S.shown[g].includes(side),rawOnly,hasHands:hands(g).length>0}
 }
 function report(scope){
  if(!raw)throw Error('Nạp assetindexer trước khi xem Float32.')
@@ -355,6 +356,8 @@ function inspectSource(){
   if(p.swapped)detected.push('Tên cổ và hông bị đổi.')
   if(p.mode===2)detected.push('Cổ mang tên đầu, xương ngực bị đổi tên.')
   if(p.mode===3)detected.push('Đầu gắn trực tiếp vào thân.')
+  if(origin.skin.kind[g]==='uniform')detected.push('Tỉ lệ toàn thân được đọc lại từ lưới.')
+  if(['mixed','unknown'].includes(origin.skin.kind[g]))detected.push('Lưới có biến đổi riêng. Dùng bản Xương để giữ chính xác tỉ lệ.')
   if(origin.mesh[g])detected.push('Tệp dùng ma trận lưới đầu.')
   const bad=rig.filter(b=>b.bind&&(!Number.isFinite(src.getFloat32(b.bind,true))||Math.abs(src.getFloat32(b.bind,true)-1)>.001))
   if(bad.length)detected.push('Ma trận khác chuẩn · '+bad.map(b=>b.name+' = '+src.getFloat32(b.bind,true).toPrecision(5)).join(', ')+'.')
@@ -486,7 +489,9 @@ function invoke(a){
  }
  if(op==='surface'){
   if(!origin)throw Error('Hãy nạp tệp gốc.')
-  const input=decode(a.data),result=surface(origin.source,input)
+  const input=decode(a.data)
+  if(equalBuffers(input,origin.source))return {data:a.data,text:'Không có thay đổi.'}
+  const result=surface(origin.skin.reference,input)
   return {data:encode(result.output),text:result.report}
  }
  if(op==='audit'){
@@ -495,7 +500,9 @@ function invoke(a){
  }
  if(op==='export'){
   if(!raw)throw Error('Cần nạp assetindexer.')
-  const bytes=encodeHeads(checkedCopy(),origin,S.mesh);return {data:encode(bytes),text:summary(bytes)}
+  const untouched=Object.keys(S.edits).length===0&&genders.every(g=>S.mesh[g]===origin.mesh[g])
+  const bytes=untouched&&!a.logical?origin.source:encodeHeads(checkedCopy(),origin,S.mesh)
+  return {data:encode(bytes),text:summary(bytes)}
  }
  if(op==='floatReport')return {text:report(k)}
  if(op==='glb'){

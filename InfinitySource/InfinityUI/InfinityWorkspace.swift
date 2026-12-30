@@ -224,6 +224,7 @@ struct InfinityWorkspace: View {
         VStack(spacing:0) {
             screen.frame(maxWidth:.infinity,maxHeight:.infinity)
                 .overlay {
+                    WiFiBubble()
                     if let video = music.videoID { VideoWindow(videoID:video).id(video) }
                 }
             Dock(active:selected,select:switchTo)
@@ -240,6 +241,8 @@ struct InfinityWorkspace: View {
         case .bodyTab:
             FormaBodyTab(session:session,openFile:bodyImport,more:sources,
                          compare:{chooseExternal(true,false)},exportAsset:exportAsset)
+        case .fakelag:
+            WiFiPanel(inTab:true)
         case .settings:
             PreferencesPage(meter:meter,weather:weather,store:store,connect:peers,copies:sources,importFile:bodyImport,
                             notify:{session.notice = $0})

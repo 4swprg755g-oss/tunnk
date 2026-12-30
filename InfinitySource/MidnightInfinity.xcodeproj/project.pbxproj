@@ -82,6 +82,13 @@
 			name = DocumentIntake.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		F218E034268987E94F7962AA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/FakelagIntents.swift";
+			name = FakelagIntents.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		121DAF5AC552DF87A6A14EE5 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -236,6 +243,13 @@
 			name = Wallpaper.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		1F814E87899B12561EBB6739 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/WiFiTools.swift";
+			name = WiFiTools.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		FF2803ABACF745DBFAD96068 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -326,6 +340,20 @@
 			path = "Resources/avatar_default.bin";
 			name = avatar_default.bin;
 			sourceTree = SOURCE_ROOT;
+		};
+		CCBE295F2C25C48036EB9E4E = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/AppIntents.framework";
+			name = AppIntents.framework;
+			sourceTree = SDKROOT;
+		};
+		A7F30C5926008DB5610F2364 = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/Network.framework";
+			name = Network.framework;
+			sourceTree = SDKROOT;
 		};
 		96F7DA239B2A8E4AE602A1DE = {
 			isa = PBXFileReference;
@@ -433,6 +461,7 @@
 				98ADC1CC9819032434EC89CC,
 				11E4A341F85087CB0962BFD0,
 				DD84E6009940437D3401291D,
+				F218E034268987E94F7962AA,
 				121DAF5AC552DF87A6A14EE5,
 				01459187E1A9B3A3C2A666D1,
 				72C5D09E2D1564CD2D5C00DF,
@@ -455,6 +484,7 @@
 				DB82259791221B46B891A7B4,
 				58901F5990DC9BFEF88095CD,
 				48496BBD4B65867887B2D5FD,
+				1F814E87899B12561EBB6739,
 				FF2803ABACF745DBFAD96068,
 			);
 			sourceTree = "<group>";
@@ -489,6 +519,8 @@
 		63A1FE638E1D74404EBE9C2C = {
 			isa = PBXGroup;
 			children = (
+				CCBE295F2C25C48036EB9E4E,
+				A7F30C5926008DB5610F2364,
 				96F7DA239B2A8E4AE602A1DE,
 				A67820EE9A0CC6E4967481CD,
 				61071CA9D1CFAA366CB793EB,
@@ -524,7 +556,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 118;
+				CURRENT_PROJECT_VERSION = 119;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -548,7 +580,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 118;
+				CURRENT_PROJECT_VERSION = 119;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -615,6 +647,10 @@
 		0C446D190B55F3F969CD969B = {
 			isa = PBXBuildFile;
 			fileRef = DD84E6009940437D3401291D;
+		};
+		53244018535C8EA80B48E43F = {
+			isa = PBXBuildFile;
+			fileRef = F218E034268987E94F7962AA;
 		};
 		4EABE4A0996CE29FCD64B57D = {
 			isa = PBXBuildFile;
@@ -704,6 +740,10 @@
 			isa = PBXBuildFile;
 			fileRef = 48496BBD4B65867887B2D5FD;
 		};
+		E8E0BBAE6BA64608C3EB2222 = {
+			isa = PBXBuildFile;
+			fileRef = 1F814E87899B12561EBB6739;
+		};
 		96B15CE3DF11ED63EAD8E207 = {
 			isa = PBXBuildFile;
 			fileRef = FF2803ABACF745DBFAD96068;
@@ -723,6 +763,7 @@
 				3C812F28CCA279755DE9F48A,
 				AADC5422B1ED839A431D8EDC,
 				0C446D190B55F3F969CD969B,
+				53244018535C8EA80B48E43F,
 				4EABE4A0996CE29FCD64B57D,
 				7E97FDDF59797309C5892B34,
 				2983FCF4C5EF86DD721B645F,
@@ -745,9 +786,18 @@
 				7318702E3FADB76F32124CE1,
 				4C9C1010E0CC39C30DCA78F6,
 				4A389A54F79BF3998DB96F7B,
+				E8E0BBAE6BA64608C3EB2222,
 				96B15CE3DF11ED63EAD8E207,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
+		};
+		40E664BAF0F4B35F1B65A6FD = {
+			isa = PBXBuildFile;
+			fileRef = CCBE295F2C25C48036EB9E4E;
+		};
+		3C64625ADF5E5D21CDFABEA0 = {
+			isa = PBXBuildFile;
+			fileRef = A7F30C5926008DB5610F2364;
 		};
 		FFCED3E89D04AB52F5334235 = {
 			isa = PBXBuildFile;
@@ -797,6 +847,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				40E664BAF0F4B35F1B65A6FD,
+				3C64625ADF5E5D21CDFABEA0,
 				FFCED3E89D04AB52F5334235,
 				C8331AE458C4DDC8207B1530,
 				2EDD6A140FD00F8599DC64EF,

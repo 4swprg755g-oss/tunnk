@@ -26,6 +26,7 @@ struct FormaBodyTab: View {
     @State private var scaleAll = false
     @State private var scale = 1.0
     @State private var expanded = false
+    @State private var restoreBody = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +49,7 @@ struct FormaBodyTab: View {
                 Spacer()
             }
         }
+        .modifier(RestoreBodyPrompt(session:session,presented:$restoreBody))
         .sheet(item: $panel) { value in sheet(value) }
     }
     private var header: some View {
@@ -63,6 +65,7 @@ struct FormaBodyTab: View {
                 Button("Xương · Giữ số để chỉnh tiếp") { exportAsset(false) }.disabled(session.source == nil)
                 Button("Xuất mẫu GLB") { session.exportFile(model: true) }
                 Button("So sánh với bản xuất", action: compare).disabled(session.source == nil)
+                Button("Khôi phục khung Nam và Nữ") { restoreBody = true }.disabled(session.source == nil)
             } label: {
                 Label("Xuất", systemImage: "square.and.arrow.up").font(.subheadline.bold())
                     .padding(.horizontal, 12).frame(height: 38).background(Color.accentColor.opacity(0.14)).cornerRadius(13)

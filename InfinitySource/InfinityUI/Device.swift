@@ -153,6 +153,7 @@ struct PreferencesPage: View {
                     DetailLink(symbol:"doc.badge.plus",title:"Nạp tệp vào Cơ thể",detail:"iPhone · iCloud Drive · assetindexer, CSV, GLB, ZIP",action:importFile).surface()
                     weatherCard
                     performance
+                    WiFiSettingsEntry()
                     NetworkCard()
                     device
                 }

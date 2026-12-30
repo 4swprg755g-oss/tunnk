@@ -314,8 +314,13 @@ function readVal(nodes, i, r, trace){
         }
         const size = r.dv.getInt32(r.p,true); r.p += 4;
         check(size>=0 && size<=32768 && ak.length>=2);
+        const arrayStart = r.p;
         v = [];
         for (let m = 0; m < size; m++) v.push(readVal(nodes, ak[1], r, trace));
+        if (trace && trace.ranges && (n.name==='bindPoses'||n.name==='umaBones')) {
+          check(!trace.ranges[n.name])
+          trace.ranges[n.name]={start:arrayStart,end:r.p}
+        }
         if (nodes[ai].meta & 0x4000) r.align();
       } else {
         v = Object.create(null);
@@ -754,9 +759,74 @@ function rebind(raw,kind,v){
   return output
 }
 
+// Read and replace only the two typed arrays per rig. An attachment can have
+// a shorter name after a previous export, so validate the space before growing.
+function repairBody(raw,reference){
+  const requireRig=ok=>{if(!ok)throw Error('Khung hoặc khoảng trống không khớp mẫu. Tệp nguồn vẫn nguyên vẹn.')}
+  const equal=(a,b)=>a.length===b.length&&a.every((value,i)=>value===b[i])
+  function locate(input){
+    const b=parseBundle(input),node=b.nodes[0]
+    requireRig(b.blocks.length===1&&(b.blocks[0].f&63)===0&&node.off===0&&
+               b.dataStart+node.size<=b.declared&&b.declared<=input.length)
+    const sf=parseSF(input.subarray(b.dataStart,b.dataStart+node.size)),rigs=new Map()
+    const objects=[...sf.objs].sort((a,b)=>a.off-b.off)
+    for(let i=0;i<objects.length;i++){
+      const o=objects[i],start=b.dataStart+sf.dataOffset+o.off
+      const end=i+1<objects.length?b.dataStart+sf.dataOffset+objects[i+1].off:b.dataStart+node.size
+      requireRig(o.off>=0&&o.size>=0&&start+o.size<=end&&end<=b.dataStart+node.size)
+      if(o.size<32||sf.types[o.tid].cid!==114||
+         !buildNodes(sf.types[o.tid]).some(n=>n.level===1&&n.name==='meshData'))continue
+      const trace=[]
+      trace.ranges=Object.create(null)
+      const m=readObj(sf,o,trace),name=m.m_Name
+      if(name!=='BaseBoneMale_Mesh'&&name!=='BaseBoneFemale_Mesh')continue
+      const {bindPoses:bind,umaBones:bones}=trace.ranges
+      const {umaBones,bindPoses,boneNameHashes:matrixIDs}=m.meshData
+      const boneIDs=umaBones.map(x=>x.hash),body=objBody(sf,o)
+      requireRig(!rigs.has(name)&&body.length===o.size&&bones&&bind&&
+                 bind.end-bind.start===64*matrixIDs.length&&bindPoses.length===matrixIDs.length&&
+                 bind.end<=bones.start&&bones.end<=o.size&&
+                 new Set(boneIDs).size===boneIDs.length&&new Set(matrixIDs).size===matrixIDs.length)
+      const sizeAt=b.dataStart+o.ent+(sf.version===17?12:16)
+      requireRig(sizeAt+4<=b.dataStart+sf.dataOffset&&new DataView(input.buffer,input.byteOffset).getUint32(sizeAt,true)===body.length)
+      rigs.set(name,{start,end,sizeAt,boneIDs,matrixIDs,body,bind,bones})
+    }
+    requireRig(rigs.size===2)
+    return rigs
+  }
+  const src=locate(raw),ref=locate(reference),out=raw.slice()
+  const section=(rig,key)=>rig.body.subarray(rig[key].start,rig[key].end)
+  let boneCount=0,matrixCount=0
+  for(const [name,rig] of src){
+    const rest=ref.get(name)
+    requireRig(equal(rig.boneIDs,rest.boneIDs)&&equal(rig.matrixIDs,rest.matrixIDs))
+    const base=rig.start,tail=rig.body.subarray(rig.bones.end),records=section(rest,'bones')
+    const newSize=rig.bones.start+records.length+tail.length
+    requireRig(base+newSize<=rig.end&&raw.subarray(base+rig.body.length,base+newSize).every(x=>x===0))
+    out.set(section(rest,'bind'),base+rig.bind.start)
+    out.set(records,base+rig.bones.start)
+    out.set(tail,base+rig.bones.start+records.length)
+    if(newSize<rig.body.length)out.fill(0,base+newSize,base+rig.body.length)
+    new DataView(out.buffer).setUint32(rig.sizeAt,newSize,true)
+    boneCount+=rig.boneIDs.length;matrixCount+=rig.matrixIDs.length
+  }
+  for(const [name,saved] of locate(out)){
+    const old=src.get(name),rest=ref.get(name)
+    requireRig(equal(section(saved,'bones'),section(rest,'bones'))&&equal(section(saved,'bind'),section(rest,'bind'))&&
+               equal(saved.body.subarray(saved.bones.end),old.body.subarray(old.bones.end))&&
+               equal(saved.body.subarray(0,saved.bind.start),old.body.subarray(0,old.bind.start))&&
+               equal(saved.body.subarray(saved.bind.end,saved.bones.start),old.body.subarray(old.bind.end,old.bones.start)))
+  }
+  return {data:encode(out.buffer),text:'Đã kiểm tra khung Nam và Nữ · '+boneCount+' xương · '+matrixCount+' ma trận.'}
+}
+
 function apply(json) {
   try {
-    const {data,x,y,z,s,action}=JSON.parse(json);
+    const {data,x,y,z,s,action,reference}=JSON.parse(json);
+    if(action==='repairBody'){
+      check(data.length<45000000&&reference.length<=64000)
+      return JSON.stringify(repairBody(new Uint8Array(decode(data)),new Uint8Array(decode(reference))))
+    }
     if(action==='magicAttachment'){
       const raw=new Uint8Array(decode(data))
       return JSON.stringify({data:encode(rebind(raw,'magic').buffer),text:'AIMMAGIC · Điểm gắn đã kiểm tra'})

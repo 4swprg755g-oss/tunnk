@@ -45,6 +45,7 @@ struct FormaValues: Decodable {
     let avatarHeadPosition: [Float]?
     let avatarGroupPosition: [Float]?
     let fileChecks: [String]?
+    let skin: [String:String]?
 }
 struct FormaFrame: Decodable {
     struct Shape: Decodable {
@@ -143,26 +144,70 @@ final class FormaSession: ObservableObject {
     func dragPatch(_ bytes:Data, name:String, values:[Float],action:String = "dragLocal") throws -> PatchResult {
         guard AvatarNumbers.valid(values,count:4), values[3] > 0, bytes.count <= 32 * 1024 * 1024,
               BodyLayout.match(bytes) != nil else { throw FormaIssue("Tệp hoặc thông số AIM Drag không hợp lệ.") }
-        if dragContext == nil {
-            guard let js = JSContext(), let url = Bundle.main.url(forResource:"AimDrag",withExtension:"js") else {
-                throw FormaIssue("Thiếu bộ xử lý AIM Drag.")
-            }
-            js.evaluateScript(try String(contentsOf:url,encoding:.utf8))
-            guard js.exception == nil else { throw FormaIssue("iOS không khởi tạo được bộ xử lý AIM Drag.") }
-            dragContext = js
-        }
         let payload: [String:Any] = ["action":action,"data":bytes.base64EncodedString(),"x":Double(values[0]),"y":Double(values[1]),
                                      "z":Double(values[2]),"s":Double(values[3])]
+        let (output,report) = try rigOperation(payload)
+        return try AvatarNumbers.makeResult(output,name:name,original:bytes,summary:report)
+    }
+    private func rigOperation(_ payload:[String:Any]) throws -> (Data,String) {
+        if dragContext == nil {
+            guard let js = JSContext(), let url = Bundle.main.url(forResource:"AimDrag",withExtension:"js") else {
+                throw FormaIssue("Thiếu bộ xử lý khung xương.")
+            }
+            js.evaluateScript(try String(contentsOf:url,encoding:.utf8))
+            guard js.exception == nil else { throw FormaIssue("iOS không khởi tạo được bộ xử lý khung xương.") }
+            dragContext = js
+        }
         let input = String(decoding:try JSONSerialization.data(withJSONObject:payload),as:UTF8.self)
         guard let api = dragContext?.objectForKeyedSubscript("InfinityDrag"),
               let answer = api.invokeMethod("apply",withArguments:[input]),
-              let result = answer.toString() else { throw FormaIssue("Không nhận được dữ liệu AIM Drag.") }
+              let result = answer.toString() else { throw FormaIssue("Không nhận được dữ liệu khung xương.") }
         let reply = try JSONDecoder().decode(FormaResult.self,from:Data(result.utf8))
         if let message = reply.failure { throw FormaIssue(message) }
         guard let raw = reply.data, let output = Data(base64Encoded:raw), let report = reply.text else {
-            throw FormaIssue("Không đọc được kết quả AIM Drag.")
+            throw FormaIssue("Không đọc được kết quả khung xương.")
         }
-        return try AvatarNumbers.makeResult(output,name:name,original:bytes,summary:report)
+        return (output,report)
+    }
+    func restoreBodyCopy() {
+        do {
+            guard let original = source, let reference = BundledInfo.original else {
+                throw FormaIssue("Thiếu tệp nguồn hoặc mẫu khôi phục.")
+            }
+            let (data,report) = try rigOperation(["action":"repairBody","data":original.base64EncodedString(),
+                                                 "reference":reference.base64EncodedString()])
+            guard original.count == data.count, BodyLayout.match(data) != nil else {
+                throw FormaIssue("Khung sau khôi phục không hợp lệ.")
+            }
+            guard data != original else {
+                notice = "Khung Nam và Nữ của tệp đã nạp đã khớp mẫu gốc. Nếu nhân vật bị lệch, hãy kiểm tra lại mã của bản đã xuất."
+                return
+            }
+            for sex in ["M","F"] { _ = try snapshot(data,sex:sex) }
+            let details = try audit(data,preserveHead:false)
+            output = FormaOutput(name:state?.filename ?? "assetindexer",bytes:data,isModel:false,
+                                 headReadback:report + "\n" + details,localOnly:true)
+        } catch { notice = error.localizedDescription }
+    }
+
+    func exportBodyOnly(_ profile:CustomAvatarProfile, mesh:Bool) {
+        do {
+            guard let source else { throw FormaIssue("Hãy nạp tệp trước.") }
+            let answer = try call(["op":"prepareAvatar","keep":true,
+                                   "dimensions":profile.explicitDimensions,"columns":profile.resolvedColumns])
+            guard let raw = answer.data, let logical = Data(base64Encoded:raw) else {
+                throw FormaIssue("Không đọc được bản chỉnh kích cỡ.")
+            }
+            let result = mesh ? try surfaceOutput(logical) : nil
+            let data = result?.bytes ?? logical
+            guard data != source else {
+                notice = "Tệp chưa thay đổi. Hãy chỉnh tỉ lệ hoặc các mục trong Thêm Atena."
+                return
+            }
+            let summary = (result?.report ?? "Bản Xương") + "\n" + (try audit(logical,preserveHead:false))
+            output = FormaOutput(name:state?.filename ?? "assetindexer",bytes:data,isModel:false,
+                                 headReadback:summary,editable:data == logical ? nil : logical,localOnly:true)
+        } catch { notice = error.localizedDescription }
     }
     func alignHead(_ patch:PatchResult,key:Int,label:String = "AIM Drag") throws -> PatchResult {
         let reply = try call(["op":"alignExtra","hash":key,"data":patch.outputData.base64EncodedString()])
@@ -291,8 +336,8 @@ final class FormaSession: ObservableObject {
         do { return try call(["op": "floatReport", "k": scope]).text ?? "" }
         catch { return error.localizedDescription }
     }
-    func asset() throws -> Data {
-        let answer = try call(["op": "export"])
+    func asset(logical:Bool = false) throws -> Data {
+        let answer = try call(["op":"export","logical":logical])
         guard let b64 = answer.data, let bytes = Data(base64Encoded: b64) else {
             throw FormaIssue("Không thể xuất assetindexer.")
         }
@@ -324,7 +369,7 @@ final class FormaSession: ObservableObject {
 
     func exportSurface(allowUnchanged:Bool = false) {
         do {
-            let logical = try asset()
+            let logical = try asset(logical:true)
             let baked = try surfaceOutput(logical)
             if allowUnchanged && baked.bytes == logical {
                 output = FormaOutput(name:state?.filename ?? "assetindexer",bytes:logical,isModel:false,
@@ -371,7 +416,7 @@ final class FormaSession: ObservableObject {
                 _ = try FormaMesh.settings(data)
                 output = FormaOutput(name: name, bytes: data, isModel: true)
             } else {
-                let bytes = try asset()
+                let bytes = try asset(logical:true)
                 let report = try audit(bytes, preserveHead: false)
                 output = FormaOutput(name: values.filename, bytes: bytes, isModel: false, headReadback:report)
             }
@@ -404,6 +449,13 @@ struct FormaExportSheet: View {
                     TextField("Tên bản xuất", text: $customName)
                         .autocapitalization(.none).disableAutocorrection(true)
                     Text("\(file.bytes.count) byte").font(.caption.monospaced()).foregroundColor(.secondary)
+                    if !file.isModel {
+                        Text("Mã bản xuất · " + String(AvatarVault.hash(file.bytes).prefix(12)))
+                            .font(.caption.monospaced()).textSelection(.enabled)
+                        if file.bytes == source {
+                            Label("Giống hệt tệp nguồn",systemImage:"equal.circle").foregroundColor(.orange)
+                        }
+                    }
                 }
                 Section("Thư viện Infinity") {
                     LibrarySave(label:"Lưu tệp đã tạo",bytes:file.bytes,name:chosenName,source:file.isModel ? nil : source,originalName:sourceName)
@@ -462,6 +514,19 @@ struct FormaExportSheet: View {
         }
         .sheet(isPresented: Binding(get: { shared != nil }, set: { if !$0 { shared = nil } })) {
             if let url = shared { ActivityShareSheet(items: [url]) }
+        }
+    }
+}
+
+struct RestoreBodyPrompt: ViewModifier {
+    @ObservedObject var session: FormaSession
+    @Binding var presented: Bool
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Khôi phục toàn bộ khung Nam và Nữ?",isPresented:$presented,titleVisibility:.visible) {
+            Button("Tạo bản khôi phục") { session.restoreBodyCopy() }
+            Button("Hủy",role:.cancel) {}
+        } message: {
+            Text("Bản sao lấy lại tên, liên kết, tư thế, kích thước và ma trận theo mẫu gốc, gồm cả các điểm gắn. Tệp đang mở và bản nháp vẫn giữ nguyên.")
         }
     }
 }
