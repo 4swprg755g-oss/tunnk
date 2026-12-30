@@ -6,7 +6,14 @@ Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số b
 
 **Trên Mac**, giải nén rồi mở `MidnightInfinity.xcodeproj`. Để cài lên máy thật qua Xcode, chọn nhóm ký và mã gói phù hợp. Để đóng gói IPA chưa ký, chạy `bash build-ios.sh` trong thư mục vừa giải nén. Script in ra thư mục kết quả riêng trong `build/`. Đã có sẵn dự án Xcode và tài nguyên. Chỉ dùng `project.yml` nếu bạn muốn tạo lại dự án bằng XcodeGen.
 
-**Trên GitHub**, đặt toàn bộ nội dung ZIP ở gốc kho riêng, bao gồm thư mục ẩn `.github`. Kiểm tra có `InfinityUI/AvatarWriter.swift` và `MidnightInfinity.xcodeproj/project.pbxproj` tại đúng vị trí. Chỉ thay YAML sẽ không cập nhật ứng dụng. Dùng **Actions → Infinity IPA → Run workflow** trên commit vừa tải lên. Lượt chạy mặc định dùng macOS 26 Apple Silicon. Khi GitHub thiếu máy, chọn **Infinity 10.0 Intel** hoặc **Dùng macOS 26 Intel ngay**. Re-run jobs chạy lại commit cũ trên Intel. Năng lực cấp máy phụ thuộc vào GitHub.
+**Trên GitHub**, đặt toàn bộ nội dung ZIP ở gốc kho riêng, bao gồm thư mục ẩn `.github`. Kiểm tra có `InfinityUI/AvatarWriter.swift` và `MidnightInfinity.xcodeproj/project.pbxproj` tại đúng vị trí. Chỉ thay YAML sẽ không cập nhật ứng dụng. Dùng **Actions → Infinity IPA → Run workflow** trên commit vừa tải lên. Mặc định dùng macOS 26 Apple Silicon. Cả hai loại máy đều tạo IPA cho iPhone arm64.
+
+### Khi GitHub báo “The job was not acquired by Runner”
+
+- Để bỏ qua hàng chờ Apple Silicon, mở **Actions → Infinity IPA → Run workflow**, chọn nhánh có mã nguồn, bật **Dùng macOS 26 Intel ngay**, giữ trống digest và scheme nếu tự build rồi bấm **Run workflow**. Cũng có thể chọn **Infinity 10.0 Intel** nếu kho có workflow này.
+- Để cập nhật kho đã có mã nguồn, chỉ cần thay `.github/workflows/infinity-ipa.yml` ở gốc kho và tạo commit. Bấm **Run workflow** để dùng commit mới. **Re-run all jobs** dùng lại commit của lượt cũ.
+- Ở lượt mặc định, nếu GitHub kết thúc job Apple Silicon trước khi ghi nhận bước đầu tiên, workflow thử macOS 26 Intel một lần nếu GitHub vẫn tiếp tục xử lý workflow. Khi GitHub hủy hoặc dừng hẳn lượt chạy do lỗi máy chủ, hãy chọn Intel trực tiếp. Không có bảo đảm GitHub sẽ cấp được máy.
+- Khi Apple Silicon đã chạy bước đầu nhưng không tải lên IPA thành công, workflow báo lỗi. Xem bước đầu tiên bị lỗi trong job Apple Silicon. Job **Report build failure** chỉ chuyển trạng thái lỗi đó về workflow. Không tự chạy bản thứ hai khi Xcode lỗi.
 
 Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 

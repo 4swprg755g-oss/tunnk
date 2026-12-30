@@ -1,4 +1,4 @@
-# Infinity 10.0 · build 119 · standalone and nested projects
+# Infinity 10.0 · build 119 · macOS 26 runner recovery
 name: Infinity IPA
 run-name: Infinity IPA · ${{ inputs.ticket }}
 on:
@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       use_intel:
-        description: 'Dùng macOS 26 Intel ngay. Khi chạy lại, workflow cũng dùng Intel.'
+        description: 'Dùng macOS 26 Intel ngay. Bỏ chọn để ưu tiên Apple Silicon và dự phòng Intel.'
         type: boolean
         required: false
         default: false
@@ -40,21 +40,29 @@ on:
         default: ''
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
   build:
-    name: iOS · Release · macOS 26 · ${{ (inputs.use_intel == true || github.run_attempt > 1) && 'Intel' || 'Apple Silicon' }}
-    runs-on: ${{ (inputs.use_intel == true || github.run_attempt > 1) && 'macos-26-intel' || 'macos-26' }}
+    name: iOS · Release · macOS 26 · Apple Silicon
+    if: ${{ inputs.use_intel != true && github.run_attempt == 1 }}
+    runs-on: macos-26
+    # A scheduler failure must not prevent the Intel job. Once execution
+    # starts, the separate check below propagates any real build failure.
+    continue-on-error: true
     timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-    steps:
+    env:
+      SELECTED_HOST: macos-26
+    outputs:
+      started: ${{ steps.host.outputs.started }}
+      delivered: ${{ steps.complete.outputs.delivered }}
+    steps: &iphone_release
       - name: Verify macOS 26 host
-        shell: bash
-        env:
-          SELECTED_HOST: ${{ (inputs.use_intel == true || github.run_attempt > 1) && 'macos-26-intel' || 'macos-26' }}
+        id: host
         run: |
           set -euo pipefail
+          echo 'started=yes' >> "$GITHUB_OUTPUT"
           os="$(sw_vers -productVersion)"
           cpu="$(uname -m)"
           case "$SELECTED_HOST" in
@@ -290,6 +298,9 @@ jobs:
           path: ${{ runner.temp }}/Infinity.ipa
           if-no-files-found: error
           retention-days: 14
+      - name: Mark completed upload
+        id: complete
+        run: echo 'delivered=yes' >> "$GITHUB_OUTPUT"
       - name: Save build log
         if: failure()
         uses: actions/upload-artifact@v6
@@ -298,3 +309,28 @@ jobs:
           path: ${{ runner.temp }}/infinity-build.log
           if-no-files-found: ignore
           retention-days: 5
+
+  intel:
+    name: iOS · Release · macOS 26 · Intel
+    needs: build
+    # Deliberately skipped ARM (Intel requested or Re-run all jobs), or
+    # no runner reached the first step. Never recompile an Xcode error.
+    if: ${{ !cancelled() && needs.build.outputs.started != 'yes' && needs.build.outputs.delivered != 'yes' }}
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      SELECTED_HOST: macos-26-intel
+    steps: *iphone_release
+
+  check_build_failure:
+    name: Report build failure
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.started == 'yes' && needs.build.outputs.delivered != 'yes' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Preserve failed status for a build that started
+        run: |
+          echo "::error::Apple Silicon đã bắt đầu chạy nhưng chưa tải lên IPA. Xem bước lỗi đầu tiên trong job Apple Silicon và Infinity-build-log nếu có."
+          exit 1
