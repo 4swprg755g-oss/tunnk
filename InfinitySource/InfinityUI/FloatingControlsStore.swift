@@ -18,10 +18,23 @@ final class FloatingControlsStore: ObservableObject {
     @Published var panelID:UUID?
     @Published var edit:FloatingControl?
     @Published var removal:FloatingControl?
+    enum OB56State:Equatable {
+        case stopped, running, resetting
+        var label:String {
+            switch self {
+            case .stopped: return "Đã dừng"
+            case .running: return "Đang chạy"
+            case .resetting: return "Đặt lại…"
+            }
+        }
+    }
+    @Published private(set) var ob56:SharedConfig
+    @Published private(set) var ob56State:OB56State = .stopped
     private var expiration:Task<Void,Never>?
 
     init(_ prefs:UserDefaults = .standard, boost:NetBoost? = nil) {
         self.prefs = prefs
+        ob56 = .load(prefs)
         self.boost = boost ?? NetBoost(prefs)
         board = FloatingBoard.load(prefs)
         board.save(prefs)
@@ -39,7 +52,7 @@ final class FloatingControlsStore: ObservableObject {
         boost.setEnabled(enabled)
     }
     func setShown(_ on:Bool) {
-        if !on { background() }
+        if !on { panelID = nil; stopDelay() }
         board.shown = on
     }
     func save(_ button:FloatingControl) {
@@ -62,10 +75,38 @@ final class FloatingControlsStore: ObservableObject {
         board.move(id,to:point,in:bounds)
     }
     func background() {
-        panelID = nil
+        // Keep the connection readout available on return from Settings.
+        if panelID.flatMap({ visibleButton($0)?.action }) != .wifi { panelID = nil }
         stopDelay()
     }
+    func updateOB56(_ value:SharedConfig) {
+        var c=value
+        c.normalize()
+        ob56 = c
+        c.save(prefs)
+        if ob56State == .running { InfinityRequestDelay.shared.setLive(c.delay) }
+    }
+    func startOB56() {
+        stopDelay()
+        ob56State = .running
+        InfinityRequestDelay.shared.setLive(ob56.delay)
+    }
+    func resetOB56() {
+        guard ob56State == .running else { return }
+        stopDelay()
+        ob56State = .resetting
+        let until = ContinuousClock.now.advanced(by:.seconds(3))
+        expiration = Task { @MainActor [weak self] in
+            do { try await Task.sleep(until:until,clock:.continuous) }
+            catch { return }
+            guard let self, !Task.isCancelled, self.ob56State == .resetting else { return }
+            self.expiration = nil
+            self.ob56State = .running
+            InfinityRequestDelay.shared.setLive(self.ob56.delay)
+        }
+    }
     func stopDelay() {
+        ob56State = .stopped
         expiration?.cancel()
         expiration = nil
         running = nil
@@ -98,7 +139,7 @@ final class FloatingControlsStore: ObservableObject {
     }
     func activate(_ button:FloatingControl,manage:()->Void) {
         guard let item = visibleButton(button.id) else { return }
-        if item.action == .panel || item.action == .boost {
+        if item.action.opensPanel {
             panelID = panelID == item.id ? nil : item.id
             return
         }

@@ -1,23 +1,5 @@
 import SwiftUI
 import UIKit
-import Network
-
-private final class ConnectionPath: ObservableObject {
-    @Published private(set) var label = "Đang kiểm tra đường mạng…"
-    private let monitor = NWPathMonitor()
-    init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            let text: String
-            if path.status != .satisfied { text = "Chưa có đường mạng khả dụng" }
-            else if path.usesInterfaceType(.wifi) { text = "Đang dùng Wi-Fi" }
-            else if path.usesInterfaceType(.cellular) { text = "Đang dùng dữ liệu di động" }
-            else { text = "Đang dùng đường mạng khác" }
-            DispatchQueue.main.async { [weak self] in self?.label = text }
-        }
-        monitor.start(queue:DispatchQueue(label:"Infinity.activePath"))
-    }
-    deinit { monitor.cancel() }
-}
 
 private struct KeyFace: View {
     let item:FloatingControl
@@ -25,8 +7,8 @@ private struct KeyFace: View {
     var active = false
     var body:some View {
         let d = size ?? CGFloat(item.diameter)
-        let panel = item.action == .panel || item.action == .boost
-        let tint = item.action == .boost ? Ink.rgb(0x69BEFF) : Ink.rgb(0x4BEF91)
+        let panel = item.action.opensPanel
+        let tint = item.action == .boost ? Ink.rgb(0x69BEFF) : (item.action == .wifi ? Ink.rgb(item.color) : Ink.rgb(0x4BEF91))
         let tone = panel && active ? tint : Ink.rgb(item.color)
         let show = item.showText && d >= 44
         return VStack(spacing:2) {
@@ -92,6 +74,7 @@ private struct MovableKey: View {
     let activate:()->Void
     @EnvironmentObject private var model:FloatingControlsStore
     @EnvironmentObject private var boost:NetBoost
+    @EnvironmentObject private var path:ConnectionPath
     @GestureState private var delta = CGSize.zero
     private var gesture:some Gesture {
         DragGesture(minimumDistance:7,coordinateSpace:.global)
@@ -107,7 +90,7 @@ private struct MovableKey: View {
         let anchor = CGPoint(x:max(r,min(bounds.width-r,point.x+delta.width)),
                              y:max(r,min(bounds.height-r,point.y+delta.height)))
         let isOpen = model.panelID == item.id
-        let active = item.action == .boost ? boost.enabled : model.running == item.id
+        let active = item.action == .wifi ? path.route.usesWiFi : (item.action == .boost ? boost.enabled : model.running == item.id)
         return ZStack(alignment:.topLeading) {
             KeyFace(item:item,active:active)
                 .opacity(delta == .zero ? item.opacity : 1)
@@ -125,14 +108,15 @@ private struct MovableKey: View {
                 .accessibilityAction { activate() }
                 .accessibilityAction(named:Text("Sửa nút")) { model.edit = item }
                 .accessibilityAction(named:Text("Xóa nút")) { model.removal = item }
-                .accessibilityValue(active ? "Đang bật" : "Đang tắt")
+                .accessibilityValue(item.action == .wifi ? path.route.label : (active ? "Đang bật" : "Đang tắt"))
                 .position(anchor)
 
             if isOpen {
                 let rect = QuickPanelLayout.frame(around:anchor,diameter:item.diameter,
                                                   in:bounds,compact:item.action == .boost)
                 Group {
-                    if item.action == .boost { QuickBoostPanel(item:item) }
+                    if item.action == .wifi { QuickWiFiPanel(item:item) }
+                    else if item.action == .boost { QuickBoostPanel(item:item) }
                     else { QuickLagPanel(item:item) }
                 }
                 .frame(width:rect.width,height:rect.height)
@@ -199,7 +183,7 @@ private struct QuickBoostPanel: View {
     }
 }
 
-private struct FLSlider: View {
+struct FLSlider: View {
     let label:String
     let limit:Int
     var signed = false
@@ -317,7 +301,7 @@ struct FloatingPanel: View {
     @EnvironmentObject private var model:FloatingControlsStore
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var boost:NetBoost
-    @StateObject private var path = ConnectionPath()
+    @EnvironmentObject private var path:ConnectionPath
     @State private var editor:FloatingControl?
     @State private var remove:FloatingControl?
     private var visible:Int { model.board.buttons.filter(\.visible).count }
@@ -327,7 +311,7 @@ struct FloatingPanel: View {
             HStack(spacing:8) {
                 VStack(alignment:.leading,spacing:6) {
                     Text("fakelag").font(.system(size:29,weight:.bold,design:.rounded))
-                    Label(path.label,systemImage:"network").font(.caption.weight(.medium))
+                    Label(path.route.label,systemImage:path.route.symbol).font(.caption.weight(.medium))
                         .foregroundColor(Ink.muted).fixedSize(horizontal:false,vertical:true)
                 }
                 Spacer(minLength:4)
@@ -348,11 +332,16 @@ struct FloatingPanel: View {
             }.surface()
         }
     }
+    private func isActive(_ item:FloatingControl) -> Bool {
+        if item.action == .wifi { return path.route.usesWiFi }
+        if item.action == .boost { return boost.enabled }
+        return model.running == item.id
+    }
     private func row(_ item:FloatingControl) -> some View {
         HStack(spacing:9) {
             Button { editor = item } label: {
                 HStack(spacing:12) {
-                    KeyFace(item:item,size:46,active:item.action == .boost ? boost.enabled : model.running == item.id)
+                    KeyFace(item:item,size:46,active:isActive(item))
                     VStack(alignment:.leading,spacing:4) {
                         Text(item.title).font(.system(.headline,design:.rounded)).foregroundColor(.white)
                         Text(item.detail == item.title ? "Chạm để sửa" : item.detail)
@@ -378,6 +367,8 @@ struct FloatingPanel: View {
         ScrollView(showsIndicators:false) {
             VStack(alignment:.leading,spacing:14) {
                 header
+                OB56Panel()
+                WiFiSetupEntry()
                 Text("FL điều chỉnh thời gian chờ. NB đề nghị iOS ưu tiên phản hồi. Cả hai chỉ áp dụng trong Infinity.").hint()
                 if let nb = model.board.buttons.first(where:{ $0.action == .boost && $0.visible }), model.board.shown {
                     Toggle(isOn:Binding(get:{boost.enabled},set:{ model.enableBoost(nb.id,$0) })) {
@@ -488,14 +479,16 @@ private struct KeyEditor: View {
             case .delay: Text("Chạm để trì hoãn từng yêu cầu thời tiết và IP mới trong thời gian đã chọn. Chạm lại để dừng ngay.")
             case .pause: Text("Tất cả yêu cầu thời tiết và IP mới cùng chờ đến hết giờ. Chạm lại hoặc dùng nút 0,0 giây để tiếp tục ngay.")
             case .boost: Text("Chạm NB để bật ưu tiên cho yêu cầu xem IP và cập nhật thời tiết thủ công. Mọi nút NB dùng chung một công tắc. Tốc độ thực tế phụ thuộc đường truyền.")
+            case .wifi: Text("WF sáng khi đường mạng hiện tại dùng Wi-Fi. Chạm để xem cách đổi Wi-Fi hoặc thiết lập AssistiveTouch. Nút WF chỉ hiện trong Infinity.")
             case .manager: Text("Mở danh sách nút nổi trong tab fakelag.")
             }
         }
         .onChange(of:draft.action) { next in
-            if !existing && next == .boost {
-                draft.x = 0
-                draft.y = 0.14
-                if draft.color == FloatingControl.colors[0] { draft.color = FloatingControl.colors[1] }
+            if !existing && next.opensPanel {
+                let placement = FloatingControl(next)
+                draft.x = placement.x
+                draft.y = placement.y
+                if next == .boost && draft.color == FloatingControl.colors[0] { draft.color = placement.color }
             }
             draft.normalize()
         }

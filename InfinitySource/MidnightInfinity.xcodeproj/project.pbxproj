@@ -229,11 +229,25 @@
 			name = NetworkCard.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		6AFDC578217EFF6D199BA2CD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/OB56Panel.swift";
+			name = OB56Panel.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		76D0BE02D041966BD822575C = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "InfinityUI/Province.swift";
 			name = Province.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		06AF842F0B99446415A61AEA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/SharedConfig.swift";
+			name = SharedConfig.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		91EC8BD80E9D05B1BF1655BF = {
@@ -262,6 +276,13 @@
 			lastKnownFileType = sourcecode.swift;
 			path = "InfinityUI/Wallpaper.swift";
 			name = Wallpaper.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		027BE859F819DB2AED1EE6AB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/WiFiPanel.swift";
+			name = WiFiPanel.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		FF2803ABACF745DBFAD96068 = {
@@ -354,6 +375,13 @@
 			path = "Resources/avatar_default.bin";
 			name = avatar_default.bin;
 			sourceTree = SOURCE_ROOT;
+		};
+		797E8F819F3875292BE227AC = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/Accessibility.framework";
+			name = Accessibility.framework;
+			sourceTree = SDKROOT;
 		};
 		A7F30C5926008DB5610F2364 = {
 			isa = PBXFileReference;
@@ -489,11 +517,14 @@
 				40D8EA9F0A0376F66E0C3F68,
 				73DB8349BDD4438C3A6536FD,
 				F13AB11694809F3452EA8316,
+				6AFDC578217EFF6D199BA2CD,
 				76D0BE02D041966BD822575C,
+				06AF842F0B99446415A61AEA,
 				91EC8BD80E9D05B1BF1655BF,
 				DB82259791221B46B891A7B4,
 				58901F5990DC9BFEF88095CD,
 				48496BBD4B65867887B2D5FD,
+				027BE859F819DB2AED1EE6AB,
 				FF2803ABACF745DBFAD96068,
 			);
 			sourceTree = "<group>";
@@ -528,6 +559,7 @@
 		63A1FE638E1D74404EBE9C2C = {
 			isa = PBXGroup;
 			children = (
+				797E8F819F3875292BE227AC,
 				A7F30C5926008DB5610F2364,
 				96F7DA239B2A8E4AE602A1DE,
 				A67820EE9A0CC6E4967481CD,
@@ -564,7 +596,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 122;
+				CURRENT_PROJECT_VERSION = 124;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -588,7 +620,7 @@
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 122;
+				CURRENT_PROJECT_VERSION = 124;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -740,9 +772,17 @@
 			isa = PBXBuildFile;
 			fileRef = F13AB11694809F3452EA8316;
 		};
+		7141846628B24DD275C95B18 = {
+			isa = PBXBuildFile;
+			fileRef = 6AFDC578217EFF6D199BA2CD;
+		};
 		8953BDCEA12B87A65FC80115 = {
 			isa = PBXBuildFile;
 			fileRef = 76D0BE02D041966BD822575C;
+		};
+		4231C4408242FF93BEC6BFF2 = {
+			isa = PBXBuildFile;
+			fileRef = 06AF842F0B99446415A61AEA;
 		};
 		8A9956DC4FD04992CCAF6C22 = {
 			isa = PBXBuildFile;
@@ -759,6 +799,10 @@
 		4A389A54F79BF3998DB96F7B = {
 			isa = PBXBuildFile;
 			fileRef = 48496BBD4B65867887B2D5FD;
+		};
+		D643E321D26F884A425579ED = {
+			isa = PBXBuildFile;
+			fileRef = 027BE859F819DB2AED1EE6AB;
 		};
 		96B15CE3DF11ED63EAD8E207 = {
 			isa = PBXBuildFile;
@@ -800,14 +844,21 @@
 				BD2F22C0A21E047C5BE9F475,
 				C6FA7AF8D2BBBC4518EC28D1,
 				9ABCE2FDAE4FAF14419BD969,
+				7141846628B24DD275C95B18,
 				8953BDCEA12B87A65FC80115,
+				4231C4408242FF93BEC6BFF2,
 				8A9956DC4FD04992CCAF6C22,
 				7318702E3FADB76F32124CE1,
 				4C9C1010E0CC39C30DCA78F6,
 				4A389A54F79BF3998DB96F7B,
+				D643E321D26F884A425579ED,
 				96B15CE3DF11ED63EAD8E207,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ED75CC3309AF774EB2B74452 = {
+			isa = PBXBuildFile;
+			fileRef = 797E8F819F3875292BE227AC;
 		};
 		3C64625ADF5E5D21CDFABEA0 = {
 			isa = PBXBuildFile;
@@ -861,6 +912,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ED75CC3309AF774EB2B74452,
 				3C64625ADF5E5D21CDFABEA0,
 				FFCED3E89D04AB52F5334235,
 				C8331AE458C4DDC8207B1530,

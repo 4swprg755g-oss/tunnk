@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 122
+# Infinity 10.0 · Bản dựng 124
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -17,9 +17,32 @@ Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số b
 
 Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 
+## Nút WF ngoài ứng dụng · iPhone iOS 18
+
+**Gói Infinity Wi-Fi** dành riêng cho iPhone arm64e đã có môi trường jailbreak rootless tương thích, hỗ trợ tiện ích SpringBoard. Hướng dẫn dùng, gỡ và kiểm tra trong [WiFiButton/README.md](WiFiButton/README.md). Gói .deb hoạt động độc lập với IPA. Có thể thử riêng gói này mà không cần build Infinity. Khả năng tương thích với máy thực tế chưa được xác nhận.
+
+## fakelag → OB56 Net
+
+Mở bảng **OB56 Net** rồi chọn một chế độ. **FakeLag** có độ trễ từ 0 đến 2.000 ms và dao động từ 0 đến ±500 ms. **Ping cao** dùng khoảng chờ cố định từ 0 đến 3.000 ms. Giá trị ban đầu lần lượt là 200, 50 và 500 ms. Các thông số lưu trên thiết bị. Khi mở lại app, OB56 ở trạng thái dừng.
+
+- **Bắt đầu** áp dụng độ trễ cho yêu cầu xem IP và thời tiết do Infinity gửi. Mỗi yêu cầu lấy thông số một lần. **Thử tại chỗ** đo thời gian chờ mà không gửi dữ liệu. Kết quả có thể chênh nhẹ do iOS lập lịch.
+- **Đặt lại 3 giây** giải phóng các yêu cầu đang chờ, tạm bỏ độ trễ và khôi phục với thông số mới nhất. **Dừng** hủy cả hẹn giờ. Khi chuyển sang FL hoặc đưa ứng dụng xuống nền, OB56 cũng dừng.
+- Bản này chạy trong Infinity. Không thay đổi ping trong game, Wi-Fi hệ thống hay cấu hình VPN. Đoạn Packet Tunnel được cung cấp không có máy chủ chuyển tiếp. Chuyển toàn bộ IPv4 vào luồng rồi ghi gói đi trở lại máy có thể làm mất kết nối. Xem [TN3120 của Apple](https://developer.apple.com/documentation/technotes/tn3120-expected-use-cases-for-network-extension-packet-tunnel-providers).
+
 ## fakelag · Nút nổi trong Infinity
 
-Khi mở lần đầu, **NB** nằm bên trái và **FL** nằm bên phải. Cả hai chỉ hiện trong Infinity. Kéo để di chuyển, nhấn giữ để sửa, nhân bản, ẩn hoặc xóa.
+Khi mở lần đầu, **WF** nằm dưới **NB** bên trái và **FL** nằm bên phải. Các nút này chỉ hiện trong Infinity. Kéo để di chuyển, nhấn giữ để sửa, nhân bản, ẩn hoặc xóa.
+
+### Wi-Fi · WF
+
+Chạm **WF** để xem đường mạng mà iOS đang cung cấp cho Infinity. WF sáng khi đường mạng đang dùng Wi-Fi. Khi iPhone chuyển sang dữ liệu di động hoặc chưa có mạng, WF vẫn không thể kết luận công tắc Wi-Fi của máy đã tắt. Infinity không tự chuyển mạng, không tắt Wi-Fi và không hẹn giờ bật lại Wi-Fi.
+
+- Để bật hoặc tắt hoàn toàn, dùng **Cài đặt → Wi-Fi** trên iPhone. Nút **Mở Cài đặt của Infinity** mở trang của ứng dụng. Từ đó, quay lại màn hình chính của Cài đặt và chọn Wi-Fi.
+- Để dùng nút nổi của hệ thống bên ngoài Infinity, chọn **fakelag → Nút nổi ngoài ứng dụng**. Trên iOS 26 trở lên khi build bằng Xcode 26 trở lên, **Mở AssistiveTouch** dẫn đến mục [AssistiveTouch](https://developer.apple.com/documentation/accessibility/accessibilitysettings/feature/assistivetouch). Nếu không có nút này, vào **Cài đặt → Trợ năng → Cảm ứng → AssistiveTouch** rồi bật thủ công.
+- Trong [AssistiveTouch](https://support.apple.com/vi-vn/111794), bạn có thể gán **Nhấn giữ → Siri** rồi thử yêu cầu “Bật Wi-Fi” hoặc “Tắt Wi-Fi” theo ngôn ngữ Siri của máy. Tính năng tùy thiết bị và ngôn ngữ. Hãy xác nhận và kiểm tra kết quả trong Cài đặt.
+- Gán **Chạm một lần → Trung tâm điều khiển** nếu bạn muốn [ngắt và kết nối lại mạng](https://support.apple.com/vi-vn/102412). Wi-Fi vẫn có thể hoạt động sau khi ngắt. iPhone có thể chuyển sang dữ liệu di động.
+
+Khi cập nhật từ bản 122, Infinity giữ vị trí nút cũ và thêm WF nếu danh sách chưa trống. Để thêm lại nút sau khi xóa, chọn **fakelag → Thêm nút → Khi chạm → Wi-Fi → Lưu**. Phần thiết lập AssistiveTouch vẫn có trong tab fakelag ngay cả khi bạn ẩn toàn bộ nút.
 
 ### NetBoost · NB
 
@@ -113,7 +136,7 @@ App tạm dừng khi xuống nền. Khi quay lại, app tiếp tục nếu đang
 ## Kiểm tra sau khi build
 
 - Chạy `node Checks/reopen.cjs` để kiểm tra nạp lại Lưới, đổi tỉ lệ nhiều lần và khôi phục khung.
-- Chạy `swiftc -swift-version 5 InfinityUI/FloatingControls.swift InfinityUI/FloatingControlsStore.swift InfinityUI/NetBoost.swift Checks/FloatingControlsTests.swift -o /tmp/infinity-tests && /tmp/infinity-tests` để kiểm tra các nút, hẹn giờ, lưu cấu hình và yêu cầu mô phỏng. Khi chạy trên Mac, bài kiểm tra còn đối chiếu loại dịch vụ mạng của yêu cầu ưu tiên. Trên iPhone, thử kéo FL sát các cạnh, mở bảng rồi dùng **Thử tại chỗ**.
+- Chạy `bash Checks/test-controls.sh` để kiểm tra các nút, hẹn giờ, lưu cấu hình và yêu cầu mô phỏng. Khi chạy trên Mac, bài kiểm tra còn đối chiếu loại dịch vụ mạng của yêu cầu ưu tiên. Trên iPhone, thử kéo FL sát các cạnh, mở bảng rồi dùng **Thử tại chỗ**.
 
 - Chạy `node Checks/intake.cjs` để kiểm tra nạp, đọc bảng kiểu, chỉnh tư thế, xuất và nạp lại. Có thể thêm đường dẫn tới assetindexer UnityFS tương thích chưa nén ở cuối lệnh. Kiểm tra này không ghi đè các tệp đầu vào.
 - Chạy `node Checks/body.cjs` để so sánh hai đường xuất, thử ghi lưới từng nhóm xương và kiểm tra hoàn tác. Chọn lại tệp riêng rồi kiểm tra tên và mã tệp còn đúng. Nạp lại bản tích hợp để kiểm tra trạng thái chờ tệp riêng.

@@ -1,12 +1,14 @@
 import Foundation
 
 enum FloatingAction: String, Codable, CaseIterable, Identifiable {
-    case panel, boost, pause, delay, manager
+    case panel, boost, wifi, pause, delay, manager
+    var opensPanel:Bool { self == .panel || self == .boost || self == .wifi }
     var id: String { rawValue }
     var title: String {
         switch self {
         case .panel: return "Bảng FL"
         case .boost: return "NetBoost"
+        case .wifi: return "Wi-Fi"
         case .pause: return "Tạm dừng yêu cầu"
         case .delay: return "Độ trễ có hẹn giờ"
         case .manager: return "Quản lý nút"
@@ -16,6 +18,7 @@ enum FloatingAction: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .panel: return "waveform.path.ecg"
         case .boost: return "bolt.circle.fill"
+        case .wifi: return "wifi"
         case .pause: return "pause.fill"
         case .delay: return "timer"
         case .manager: return "slider.horizontal.3"
@@ -25,6 +28,7 @@ enum FloatingAction: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .panel: return "FL"
         case .boost: return "NB"
+        case .wifi: return "WF"
         case .pause: return "Tạm dừng"
         case .delay: return "Độ trễ"
         case .manager: return "Sửa nút"
@@ -43,7 +47,7 @@ struct LocalDelay: Equatable {
 
     init(_ milliseconds:Int, jitter:Int = 0) {
         base = min(5000,max(0,milliseconds))
-        self.jitter = min(300,max(0,jitter))
+        self.jitter = min(500,max(0,jitter))
     }
     func sample(offset:Int) -> Int {
         min(5000,max(0,base + min(jitter,max(-jitter,offset))))
@@ -85,17 +89,22 @@ struct FloatingControl: Codable, Identifiable, Equatable {
         case .panel: return "\(delayMS) ms · ±\(jitterMS) ms"
         case .delay: return "\(delayMS) ms trong \(duration) giây"
         case .boost: return "Ưu tiên yêu cầu trong Infinity"
+        case .wifi: return "Xem kết nối và mở Cài đặt"
         case .manager: return action.title
         }
     }
     init(_ action:FloatingAction = .panel) {
         self.action = action
-        if action == .panel || action == .boost {
+        if action.opensPanel {
             diameter = 56
             y = 0.14
             if action == .boost {
                 x = 0
                 color = Self.colors[1]
+            } else if action == .wifi {
+                x = 0
+                y = 0.27
+                color = Self.colors[0]
             }
         } else if action == .delay {
             delayMS = 300
@@ -117,7 +126,8 @@ struct FloatingControl: Codable, Identifiable, Equatable {
 }
 
 struct FloatingBoard: Codable, Equatable {
-    static let key = "Infinity.floating.controls.v3"
+    static let key = "Infinity.floating.controls.v4"
+    private static let v3Key = "Infinity.floating.controls.v3"
     private static let v2Key = "Infinity.floating.controls.v2"
     private static let previousKey = "Infinity.floating.controls.v1"
     var buttons: [FloatingControl] = []
@@ -150,29 +160,31 @@ struct FloatingBoard: Codable, Equatable {
         result.shown = json["shown"] as? Bool ?? true
         return result
     }
-    private mutating func addBoostOnUpgrade() {
-        guard !buttons.isEmpty, !buttons.contains(where: { $0.action == .boost }) else { return }
-        var button = FloatingControl(.boost)
+    private mutating func addOnUpgrade(_ action:FloatingAction) {
+        guard !buttons.isEmpty, !buttons.contains(where: { $0.action == action }) else { return }
+        var button = FloatingControl(action)
         button.visible = buttons.contains(where: { $0.visible })
         buttons.append(button)
     }
     static func load(_ prefs:UserDefaults) -> Self {
-        for version in [key,v2Key] {
+        for version in [key,v3Key,v2Key] {
             guard let bytes = prefs.data(forKey:version),
                   var board = try? JSONDecoder().decode(Self.self,from:bytes) else { continue }
             var seen = Set<UUID>()
             board.buttons = board.buttons.filter { seen.insert($0.id).inserted }
             for i in board.buttons.indices { board.buttons[i].normalize() }
-            if version == v2Key { board.addBoostOnUpgrade() }
+            if version == v2Key { board.addOnUpgrade(.boost) }
+            if version != key { board.addOnUpgrade(.wifi) }
             return board
         }
         if let old = prefs.data(forKey:previousKey), var board = migrate(old) {
-            board.addBoostOnUpgrade()
+            board.addOnUpgrade(.boost)
+            board.addOnUpgrade(.wifi)
             return board
         }
         let visible = prefs.object(forKey:"Infinity.wifi.show") as? Bool ?? true
         let deletedAll = (prefs.object(forKey:"Infinity.wifi.mask") as? Int) == 0
-        return Self(buttons:deletedAll ? [] : [FloatingControl(),FloatingControl(.boost)],shown:visible)
+        return Self(buttons:deletedAll ? [] : [FloatingControl(),FloatingControl(.boost),FloatingControl(.wifi)],shown:visible)
     }
     func save(_ prefs:UserDefaults) {
         if let data = try? JSONEncoder().encode(self) { prefs.set(data,forKey:Self.key) }

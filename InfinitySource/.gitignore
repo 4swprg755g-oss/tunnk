@@ -8,3 +8,7 @@ build/
 *.xcresult
 ModelSource/node_modules/
 ModelSource/FormaCore.js
+
+/cache/
+WiFiButton/.theos/
+WiFiButton/packages/

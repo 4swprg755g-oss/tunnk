@@ -13,6 +13,7 @@ struct InfinityWorkspace: View {
     @EnvironmentObject private var destination: AvatarDestination
     @EnvironmentObject private var store: StorageManager
     @StateObject private var session = FormaSession()
+    @StateObject private var connectionPath = ConnectionPath()
     @StateObject private var controls = FloatingControlsStore(boost:.shared)
     @StateObject private var wallpaper = WallpaperStore()
     @StateObject private var meter = FrameMeter()
@@ -48,7 +49,9 @@ struct InfinityWorkspace: View {
     @AppStorage("InfinityTab.color") private var tone = Ink.tones[0]
 
     var body: some View {
-        workspace.environmentObject(controls).environmentObject(controls.boost).environmentObject(wallpaper).environmentObject(session).environmentObject(destination).environmentObject(music).environmentObject(store)
+        workspace.environmentObject(controls).environmentObject(controls.boost)
+            .environmentObject(connectionPath).environmentObject(wallpaper)
+            .environmentObject(session).environmentObject(destination).environmentObject(music).environmentObject(store)
             .onChange(of:session.output?.id) { _ in
                 guard let file = session.output, !file.isModel, !file.localOnly else { return }
                 destination.exported(name:file.name,data:file.bytes,source:session.source)
