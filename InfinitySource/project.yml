@@ -11,7 +11,8 @@ targets:
     - path: Resources
       buildPhase: resources
     dependencies:
-    - sdk: Accessibility.framework
+    - sdk: NetworkExtension.framework
+    - sdk: Security.framework
     - sdk: Network.framework
     - sdk: PhotosUI.framework
     - sdk: ImageIO.framework
@@ -26,12 +27,13 @@ targets:
     - sdk: SwiftUI.framework
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: Infinity.entitlements
         IPHONEOS_DEPLOYMENT_TARGET: '16.0'
         PRODUCT_BUNDLE_IDENTIFIER: com.tuan2319v.midnight.infinity
         PRODUCT_NAME: MidnightInfinity
         PRODUCT_MODULE_NAME: MidnightInfinity
         MARKETING_VERSION: '10.0'
-        CURRENT_PROJECT_VERSION: '124'
+        CURRENT_PROJECT_VERSION: '125'
         TARGETED_DEVICE_FAMILY: 1,2
         SWIFT_VERSION: '5.0'
         INFOPLIST_FILE: Info.plist

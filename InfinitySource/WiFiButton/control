@@ -1,9 +1,0 @@
-Package: com.tuan2319v.infinity.wifibutton
-Name: Infinity Wi-Fi
-Version: 1.0.0-1
-Architecture: iphoneos-arm64
-Description: Visible, movable Wi-Fi switches with optional timed restore, for an existing rootless iPhone setup. Experimental on iOS 18.
-Maintainer: Infinity
-Author: Infinity
-Section: Tweaks
-Depends: firmware (>= 18.0), firmware (<< 19.0), mobilesubstrate

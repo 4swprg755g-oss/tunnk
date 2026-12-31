@@ -12,6 +12,13 @@
 			name = AttachmentAudit.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		1A0E1DD23AA06E1BF00609B8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/AutomaticVPN.swift";
+			name = AutomaticVPN.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		C383A8B15FF701B1B04C74CD = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -80,27 +87,6 @@
 			lastKnownFileType = sourcecode.swift;
 			path = "InfinityUI/DocumentIntake.swift";
 			name = DocumentIntake.swift;
-			sourceTree = SOURCE_ROOT;
-		};
-		1904F222FEA68E9B5A83B289 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/FloatingControls.swift";
-			name = FloatingControls.swift;
-			sourceTree = SOURCE_ROOT;
-		};
-		B6C649FD137236A8EA10F63B = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/FloatingControlsStore.swift";
-			name = FloatingControlsStore.swift;
-			sourceTree = SOURCE_ROOT;
-		};
-		5D3839556A7700E26C9725D8 = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/FloatingPanel.swift";
-			name = FloatingPanel.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		121DAF5AC552DF87A6A14EE5 = {
@@ -229,25 +215,11 @@
 			name = NetworkCard.swift;
 			sourceTree = SOURCE_ROOT;
 		};
-		6AFDC578217EFF6D199BA2CD = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/OB56Panel.swift";
-			name = OB56Panel.swift;
-			sourceTree = SOURCE_ROOT;
-		};
 		76D0BE02D041966BD822575C = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = "InfinityUI/Province.swift";
 			name = Province.swift;
-			sourceTree = SOURCE_ROOT;
-		};
-		06AF842F0B99446415A61AEA = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/SharedConfig.swift";
-			name = SharedConfig.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		91EC8BD80E9D05B1BF1655BF = {
@@ -278,11 +250,32 @@
 			name = Wallpaper.swift;
 			sourceTree = SOURCE_ROOT;
 		};
-		027BE859F819DB2AED1EE6AB = {
+		E5F18C1F5AE07CF72DF5A2E5 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
-			path = "InfinityUI/WiFiPanel.swift";
-			name = WiFiPanel.swift;
+			path = "InfinityUI/WiFiMeasurement.swift";
+			name = WiFiMeasurement.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		040FDDF5C1140899A29E568D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/WiFiPage.swift";
+			name = WiFiPage.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		CD80CB7D982CB9507181B09D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/WiFiPolicy.swift";
+			name = WiFiPolicy.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		A9E0C769FAD3F711C4D37B8E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "InfinityUI/WiFiService.swift";
+			name = WiFiService.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		FF2803ABACF745DBFAD96068 = {
@@ -376,11 +369,18 @@
 			name = avatar_default.bin;
 			sourceTree = SOURCE_ROOT;
 		};
-		797E8F819F3875292BE227AC = {
+		B5B1E7E527062A03A4936E1E = {
 			isa = PBXFileReference;
 			lastKnownFileType = wrapper.framework;
-			path = "System/Library/Frameworks/Accessibility.framework";
-			name = Accessibility.framework;
+			path = "System/Library/Frameworks/NetworkExtension.framework";
+			name = NetworkExtension.framework;
+			sourceTree = SDKROOT;
+		};
+		B5090027005A8D2039CA4C0E = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/Security.framework";
+			name = Security.framework;
 			sourceTree = SDKROOT;
 		};
 		A7F30C5926008DB5610F2364 = {
@@ -486,6 +486,7 @@
 			isa = PBXGroup;
 			children = (
 				FD2AC191CAFA89DFB3E6AB8E,
+				1A0E1DD23AA06E1BF00609B8,
 				C383A8B15FF701B1B04C74CD,
 				5D7201AF55187547CB7E13B7,
 				12E16F3531B621D7C50F1D48,
@@ -496,9 +497,6 @@
 				98ADC1CC9819032434EC89CC,
 				11E4A341F85087CB0962BFD0,
 				DD84E6009940437D3401291D,
-				1904F222FEA68E9B5A83B289,
-				B6C649FD137236A8EA10F63B,
-				5D3839556A7700E26C9725D8,
 				121DAF5AC552DF87A6A14EE5,
 				01459187E1A9B3A3C2A666D1,
 				72C5D09E2D1564CD2D5C00DF,
@@ -517,14 +515,15 @@
 				40D8EA9F0A0376F66E0C3F68,
 				73DB8349BDD4438C3A6536FD,
 				F13AB11694809F3452EA8316,
-				6AFDC578217EFF6D199BA2CD,
 				76D0BE02D041966BD822575C,
-				06AF842F0B99446415A61AEA,
 				91EC8BD80E9D05B1BF1655BF,
 				DB82259791221B46B891A7B4,
 				58901F5990DC9BFEF88095CD,
 				48496BBD4B65867887B2D5FD,
-				027BE859F819DB2AED1EE6AB,
+				E5F18C1F5AE07CF72DF5A2E5,
+				040FDDF5C1140899A29E568D,
+				CD80CB7D982CB9507181B09D,
+				A9E0C769FAD3F711C4D37B8E,
 				FF2803ABACF745DBFAD96068,
 			);
 			sourceTree = "<group>";
@@ -556,10 +555,18 @@
 			name = Info.plist;
 			sourceTree = SOURCE_ROOT;
 		};
+		BCE05C4A0F02EC51907FE0C1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Infinity.entitlements;
+			name = Infinity.entitlements;
+			sourceTree = SOURCE_ROOT;
+		};
 		63A1FE638E1D74404EBE9C2C = {
 			isa = PBXGroup;
 			children = (
-				797E8F819F3875292BE227AC,
+				B5B1E7E527062A03A4936E1E,
+				B5090027005A8D2039CA4C0E,
 				A7F30C5926008DB5610F2364,
 				96F7DA239B2A8E4AE602A1DE,
 				A67820EE9A0CC6E4967481CD,
@@ -582,6 +589,7 @@
 				88D41815E08B813B0D239CAB,
 				5CF228462E5712E5101E7646,
 				D2DB5BE45D26CB12454063D4,
+				BCE05C4A0F02EC51907FE0C1,
 				63A1FE638E1D74404EBE9C2C,
 				82E3203ADCAD5D8225F36677,
 			);
@@ -591,12 +599,13 @@
 			isa = XCBuildConfiguration;
 			name = Debug;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Infinity.entitlements;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tuan2319v.midnight.infinity;
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 124;
+				CURRENT_PROJECT_VERSION = 125;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -615,12 +624,13 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Infinity.entitlements;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tuan2319v.midnight.infinity;
 				PRODUCT_NAME = MidnightInfinity;
 				PRODUCT_MODULE_NAME = MidnightInfinity;
 				MARKETING_VERSION = 10.0;
-				CURRENT_PROJECT_VERSION = 124;
+				CURRENT_PROJECT_VERSION = 125;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_VERSION = 5.0;
 				INFOPLIST_FILE = Info.plist;
@@ -647,6 +657,10 @@
 		F36F4DE56CD773DB9A398EC5 = {
 			isa = PBXBuildFile;
 			fileRef = FD2AC191CAFA89DFB3E6AB8E;
+		};
+		DBD61E6D1C25482E5DDB8B5C = {
+			isa = PBXBuildFile;
+			fileRef = 1A0E1DD23AA06E1BF00609B8;
 		};
 		93C18757565E66719D09A2ED = {
 			isa = PBXBuildFile;
@@ -687,18 +701,6 @@
 		0C446D190B55F3F969CD969B = {
 			isa = PBXBuildFile;
 			fileRef = DD84E6009940437D3401291D;
-		};
-		31FAEE5921C379AE5842CEE9 = {
-			isa = PBXBuildFile;
-			fileRef = 1904F222FEA68E9B5A83B289;
-		};
-		1C583A513920D8A01FA2E905 = {
-			isa = PBXBuildFile;
-			fileRef = B6C649FD137236A8EA10F63B;
-		};
-		A5341EBB378282789E6E3D77 = {
-			isa = PBXBuildFile;
-			fileRef = 5D3839556A7700E26C9725D8;
 		};
 		4EABE4A0996CE29FCD64B57D = {
 			isa = PBXBuildFile;
@@ -772,17 +774,9 @@
 			isa = PBXBuildFile;
 			fileRef = F13AB11694809F3452EA8316;
 		};
-		7141846628B24DD275C95B18 = {
-			isa = PBXBuildFile;
-			fileRef = 6AFDC578217EFF6D199BA2CD;
-		};
 		8953BDCEA12B87A65FC80115 = {
 			isa = PBXBuildFile;
 			fileRef = 76D0BE02D041966BD822575C;
-		};
-		4231C4408242FF93BEC6BFF2 = {
-			isa = PBXBuildFile;
-			fileRef = 06AF842F0B99446415A61AEA;
 		};
 		8A9956DC4FD04992CCAF6C22 = {
 			isa = PBXBuildFile;
@@ -800,9 +794,21 @@
 			isa = PBXBuildFile;
 			fileRef = 48496BBD4B65867887B2D5FD;
 		};
-		D643E321D26F884A425579ED = {
+		4A344133F26732D8DC7A638B = {
 			isa = PBXBuildFile;
-			fileRef = 027BE859F819DB2AED1EE6AB;
+			fileRef = E5F18C1F5AE07CF72DF5A2E5;
+		};
+		E2C93987EDFD0A192BAA154C = {
+			isa = PBXBuildFile;
+			fileRef = 040FDDF5C1140899A29E568D;
+		};
+		53F112E943A7ED0357DA9E47 = {
+			isa = PBXBuildFile;
+			fileRef = CD80CB7D982CB9507181B09D;
+		};
+		13BFD51AA6A9A51B204C9CDC = {
+			isa = PBXBuildFile;
+			fileRef = A9E0C769FAD3F711C4D37B8E;
 		};
 		96B15CE3DF11ED63EAD8E207 = {
 			isa = PBXBuildFile;
@@ -813,6 +819,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F36F4DE56CD773DB9A398EC5,
+				DBD61E6D1C25482E5DDB8B5C,
 				93C18757565E66719D09A2ED,
 				CC90165FB35E0F38B7CAA72B,
 				234A6495F4FF3645EBBBA195,
@@ -823,9 +830,6 @@
 				3C812F28CCA279755DE9F48A,
 				AADC5422B1ED839A431D8EDC,
 				0C446D190B55F3F969CD969B,
-				31FAEE5921C379AE5842CEE9,
-				1C583A513920D8A01FA2E905,
-				A5341EBB378282789E6E3D77,
 				4EABE4A0996CE29FCD64B57D,
 				7E97FDDF59797309C5892B34,
 				2983FCF4C5EF86DD721B645F,
@@ -844,21 +848,26 @@
 				BD2F22C0A21E047C5BE9F475,
 				C6FA7AF8D2BBBC4518EC28D1,
 				9ABCE2FDAE4FAF14419BD969,
-				7141846628B24DD275C95B18,
 				8953BDCEA12B87A65FC80115,
-				4231C4408242FF93BEC6BFF2,
 				8A9956DC4FD04992CCAF6C22,
 				7318702E3FADB76F32124CE1,
 				4C9C1010E0CC39C30DCA78F6,
 				4A389A54F79BF3998DB96F7B,
-				D643E321D26F884A425579ED,
+				4A344133F26732D8DC7A638B,
+				E2C93987EDFD0A192BAA154C,
+				53F112E943A7ED0357DA9E47,
+				13BFD51AA6A9A51B204C9CDC,
 				96B15CE3DF11ED63EAD8E207,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		ED75CC3309AF774EB2B74452 = {
+		B517ED5BECB884D4E0B1BBF2 = {
 			isa = PBXBuildFile;
-			fileRef = 797E8F819F3875292BE227AC;
+			fileRef = B5B1E7E527062A03A4936E1E;
+		};
+		21761B353B3DA26A2A46B6CE = {
+			isa = PBXBuildFile;
+			fileRef = B5090027005A8D2039CA4C0E;
 		};
 		3C64625ADF5E5D21CDFABEA0 = {
 			isa = PBXBuildFile;
@@ -912,7 +921,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				ED75CC3309AF774EB2B74452,
+				B517ED5BECB884D4E0B1BBF2,
+				21761B353B3DA26A2A46B6CE,
 				3C64625ADF5E5D21CDFABEA0,
 				FFCED3E89D04AB52F5334235,
 				C8331AE458C4DDC8207B1530,
@@ -1066,6 +1076,11 @@
 				TargetAttributes = {
 					8C3AB449FAEC8A83ED73A036 = {
 						CreatedOnToolsVersion = 16.0;
+						SystemCapabilities = {
+							com.apple.VPNLite = {
+								enabled = 1;
+							};
+						};
 					};
 				};
 			};

@@ -99,10 +99,10 @@ struct SectionLabel: View {
     }
 }
 enum Destination: Int, CaseIterable, Identifiable {
-    case home, avatar, bodyTab, fakelag, settings
+    case home, avatar, bodyTab, wifi, settings
     var id: Int { rawValue }
-    var name: String { ["Trang chủ","Avatar","Cơ thể","fakelag","Cài đặt"][rawValue] }
-    var symbol: String { ["house.fill","person.crop.square","cube.fill","waveform.path.ecg","slider.horizontal.3"][rawValue] }
+    var name: String { ["Trang chủ","Avatar","Cơ thể","Wi-Fi","Cài đặt"][rawValue] }
+    var symbol: String { ["house.fill","person.crop.square","cube.fill","wifi","slider.horizontal.3"][rawValue] }
 }
 struct Dock: View {
     let active: Destination

@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 124
+# Infinity 10.0 · Bản dựng 125
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -17,54 +17,32 @@ Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số b
 
 Sau khi build thành công, giải nén **Artifacts → Infinity-IPA** để lấy IPA chưa ký. Nếu gặp mã 65, mở **Infinity-build-log** và tìm dòng lỗi đầu tiên của Xcode. Nếu chưa được cấp máy, chưa có nhật ký Xcode. Gói có mã nguồn và nhạc riêng, hãy giữ trong kho riêng của bạn.
 
-## Nút WF ngoài ứng dụng · iPhone iOS 18
+## Wi-Fi và VPN tự động trên iOS 18
 
-**Gói Infinity Wi-Fi** dành riêng cho iPhone arm64e đã có môi trường jailbreak rootless tương thích, hỗ trợ tiện ích SpringBoard. Hướng dẫn dùng, gỡ và kiểm tra trong [WiFiButton/README.md](WiFiButton/README.md). Gói .deb hoạt động độc lập với IPA. Có thể thử riêng gói này mà không cần build Infinity. Khả năng tương thích với máy thực tế chưa được xác nhận.
+Bản 125 thay tab fakelag và các nút nổi mạng bằng tab **Wi-Fi** cạnh **Cài đặt**. Không cần jailbreak hay Phím tắt. Infinity đã bỏ cơ chế cố tình giữ yêu cầu mạng và công tắc VPN thủ công. Con số 0 ms chỉ mức chờ mà app tự thêm. Mạng thực luôn có độ trễ.
 
-## fakelag → OB56 Net
+### Cài một lần
 
-Mở bảng **OB56 Net** rồi chọn một chế độ. **FakeLag** có độ trễ từ 0 đến 2.000 ms và dao động từ 0 đến ±500 ms. **Ping cao** dùng khoảng chờ cố định từ 0 đến 3.000 ms. Giá trị ban đầu lần lượt là 200, 50 và 500 ms. Các thông số lưu trên thiết bị. Khi mở lại app, OB56 ở trạng thái dừng.
+1. Dùng dịch vụ tin cậy có **IKEv2 với tài khoản và mật khẩu EAP**, máy chủ có chứng chỉ hợp lệ. Gói này không kèm máy chủ hoặc thuê bao. Tài khoản VPN có thể khác tài khoản đăng nhập trang web của nhà cung cấp. Cấu hình WireGuard, OpenVPN, chứng chỉ máy khách hoặc khóa chia sẻ không dùng được với mẫu này.
+2. Trên cùng mạng Wi-Fi, chọn **Đo Wi-Fi** trước khi cấu hình để có số liệu so sánh. Thử chọn máy chủ gần vị trí của bạn. Tốc độ phụ thuộc cả máy chủ và tuyến đường.
+3. Mở **Wi-Fi → Thiết lập VPN**. Nhập tên máy chủ và tài khoản. Chỉ nhập tên miền hoặc địa chỉ IP, bỏ giao thức và cổng. Trong **Định danh nâng cao**, điền ID máy chủ theo chứng chỉ và ID máy khách khi nhà cung cấp yêu cầu. Nếu để trống, app dùng tên máy chủ và tài khoản.
+4. Chọn **một** trong hai cách cài dưới đây. Chỉ xác nhận khi đúng máy chủ và bạn tin cậy nhà cung cấp. Lưu lượng mạng có thể đi qua máy chủ đó.
 
-- **Bắt đầu** áp dụng độ trễ cho yêu cầu xem IP và thời tiết do Infinity gửi. Mỗi yêu cầu lấy thông số một lần. **Thử tại chỗ** đo thời gian chờ mà không gửi dữ liệu. Kết quả có thể chênh nhẹ do iOS lập lịch.
-- **Đặt lại 3 giây** giải phóng các yêu cầu đang chờ, tạm bỏ độ trễ và khôi phục với thông số mới nhất. **Dừng** hủy cả hẹn giờ. Khi chuyển sang FL hoặc đưa ứng dụng xuống nền, OB56 cũng dừng.
-- Bản này chạy trong Infinity. Không thay đổi ping trong game, Wi-Fi hệ thống hay cấu hình VPN. Đoạn Packet Tunnel được cung cấp không có máy chủ chuyển tiếp. Chuyển toàn bộ IPv4 vào luồng rồi ghi gói đi trở lại máy có thể làm mất kết nối. Xem [TN3120 của Apple](https://developer.apple.com/documentation/technotes/tn3120-expected-use-cases-for-network-extension-packet-tunnel-providers).
+**Ký có Personal VPN**. Bật [Personal VPN](https://developer.apple.com/documentation/networkextension/personal-vpn) cho App ID và dùng provisioning profile hỗ trợ [quyền allow-vpn](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.networking.vpn.api). Xcode dùng `Infinity.entitlements`. Khi build IPA chưa ký, tệp quyền nằm cạnh IPA để kiểm tra lúc ký. Chỉ thêm tệp quyền không cấp quyền cho chứng chỉ. Nhập mật khẩu trên iPhone, chọn **Cài VPN tự động → Lưu trên iPhone** và đồng ý trong hộp thoại iOS. Mật khẩu lưu trong Chuỗi khóa trên máy, cấu hình trong app dùng tham chiếu. Trạng thái “VPN đã kết nối” chỉ xuất hiện khi iOS xác nhận kết nối của Infinity.
 
-## fakelag · Nút nổi trong Infinity
+**ESign thiếu quyền Personal VPN**. Để trống ô mật khẩu, chọn **Xuất tệp cấu hình cho iOS**. Lưu `Infinity-WiFi.mobileconfig` vào Tệp trên iPhone, mở tệp, vào **Cài đặt → Đã tải về hồ sơ** hoặc **Cài đặt chung → VPN & Quản lý thiết bị**. Kiểm tra đúng một mục VPN IKEv2 của bạn trước khi cài. Hồ sơ tự tạo chưa ký, chứa tên máy chủ và tài khoản, không có mật khẩu, chứng chỉ gốc hay quyền quản lý thiết bị. Nhập mật khẩu khi iOS yêu cầu, rồi xóa bản tệp nếu không cần. Không chia sẻ tệp. iOS hoặc chính sách quản lý thiết bị có thể hạn chế việc cài. Với hồ sơ cài bên ngoài, kiểm tra trạng thái trong Cài đặt vì Infinity không thể đọc hồ sơ này.
 
-Khi mở lần đầu, **WF** nằm dưới **NB** bên trái và **FL** nằm bên phải. Các nút này chỉ hiện trong Infinity. Kéo để di chuyển, nhấn giữ để sửa, nhân bản, ẩn hoặc xóa.
+### Wi-Fi đi trực tiếp
 
-### Wi-Fi · WF
+Mặc định danh sách trống. Để dùng đường mạng gốc ở nơi VPN chậm hơn, vào **Thiết lập VPN → Wi-Fi đi trực tiếp**, nhập đúng tên mạng hoặc chọn **Nhập config.json**. Giải nén WiFi Proxy Pilot trước khi chọn tệp. Infinity chỉ đọc mảng tên `Whitelist` trong cấu hình phiên bản 1 hoặc 2. Bản mẫu kèm WiFi Proxy Pilot có danh sách trống. Tên mới được gộp vào danh sách để bạn kiểm tra, giữ khoảng trắng và loại trùng theo byte UTF-8. Tên hợp lệ dài từ 1 đến 32 byte. Quy tắc của iOS dùng tên mạng, hãy gõ đúng chữ hoa và chữ thường. Chỉ đưa vào danh sách các mạng bạn thực sự tin cậy. Tên mạng có thể bị giả mạo.
 
-Chạm **WF** để xem đường mạng mà iOS đang cung cấp cho Infinity. WF sáng khi đường mạng đang dùng Wi-Fi. Khi iPhone chuyển sang dữ liệu di động hoặc chưa có mạng, WF vẫn không thể kết luận công tắc Wi-Fi của máy đã tắt. Infinity không tự chuyển mạng, không tắt Wi-Fi và không hẹn giờ bật lại Wi-Fi.
+Dùng dấu trừ để bỏ từng tên. Cài hoặc xuất lại sau khi chỉnh. Quy tắc ưu tiên ngắt VPN Infinity với những tên đã chọn, yêu cầu VPN trên Wi-Fi còn lại và ngắt khi rời Wi-Fi. Danh sách được lưu trong cấu hình VPN, kể cả tệp xuất. Không nhập cổng proxy, địa chỉ kiểm tra hoặc các chương trình chạy trên Windows. Với tệp cài trong Cài đặt, hãy giữ danh sách riêng để sửa lại vì app không thể đọc cấu hình cài bên ngoài.
 
-- Để bật hoặc tắt hoàn toàn, dùng **Cài đặt → Wi-Fi** trên iPhone. Nút **Mở Cài đặt của Infinity** mở trang của ứng dụng. Từ đó, quay lại màn hình chính của Cài đặt và chọn Wi-Fi.
-- Để dùng nút nổi của hệ thống bên ngoài Infinity, chọn **fakelag → Nút nổi ngoài ứng dụng**. Trên iOS 26 trở lên khi build bằng Xcode 26 trở lên, **Mở AssistiveTouch** dẫn đến mục [AssistiveTouch](https://developer.apple.com/documentation/accessibility/accessibilitysettings/feature/assistivetouch). Nếu không có nút này, vào **Cài đặt → Trợ năng → Cảm ứng → AssistiveTouch** rồi bật thủ công.
-- Trong [AssistiveTouch](https://support.apple.com/vi-vn/111794), bạn có thể gán **Nhấn giữ → Siri** rồi thử yêu cầu “Bật Wi-Fi” hoặc “Tắt Wi-Fi” theo ngôn ngữ Siri của máy. Tính năng tùy thiết bị và ngôn ngữ. Hãy xác nhận và kiểm tra kết quả trong Cài đặt.
-- Gán **Chạm một lần → Trung tâm điều khiển** nếu bạn muốn [ngắt và kết nối lại mạng](https://support.apple.com/vi-vn/102412). Wi-Fi vẫn có thể hoạt động sau khi ngắt. iPhone có thể chuyển sang dữ liệu di động.
+### Kiểm tra kết nối
 
-Khi cập nhật từ bản 122, Infinity giữ vị trí nút cũ và thêm WF nếu danh sách chưa trống. Để thêm lại nút sau khi xóa, chọn **fakelag → Thêm nút → Khi chạm → Wi-Fi → Lưu**. Phần thiết lập AssistiveTouch vẫn có trong tab fakelag ngay cả khi bạn ẩn toàn bộ nút.
-
-### NetBoost · NB
-
-1. Chạm **NB** và bật **Ưu tiên phản hồi**. Nút chuyển sang màu xanh dương. Bạn cũng có thể dùng công tắc NetBoost trong tab **fakelag**.
-2. Mở **Cài đặt** trong Infinity, bấm **Xem IP công cộng** hoặc tự làm mới thời tiết. Bật NB không tự gửi yêu cầu mạng.
-3. Mở lại NB để xem thời gian tải của yêu cầu thủ công gần nhất cùng trạng thái NB lúc gửi. Số đo tính từ lúc gọi URLSession tới khi nhận phản hồi, sau khoảng chờ do FL tạo ra. Dữ liệu có thể đến từ bộ nhớ đệm. Số đo này không phải ping game. Infinity chỉ giữ số đo trong bộ nhớ và không ghi địa chỉ IP vào lịch sử NB.
-
-Khi bật NB, Infinity đề nghị iOS ưu tiên yêu cầu tương tác qua [responsiveData của Apple](https://developer.apple.com/documentation/foundation/nsurlrequest/networkservicetype-swift.enum/responsivedata). Tốc độ thực tế tùy thiết bị, đường truyền và dịch vụ. Cập nhật thời tiết tự động giữ mức mặc định. Đổi công tắc có hiệu lực với yêu cầu sắp gửi, kể cả yêu cầu còn chờ FL. Các yêu cầu đã gửi giữ nguyên cấu hình.
-
-Mọi nút NB dùng chung một công tắc. Infinity lưu trạng thái qua các lần mở và tắt NB khi bạn ẩn hoặc xóa nút NB cuối cùng, đổi tác vụ của nút NB duy nhất hay ẩn toàn bộ nút. Nếu đã xóa, chọn **fakelag → Thêm nút → Khi chạm → NetBoost → Lưu**. Khi nâng từ bản 121, các nút cũ vẫn được giữ. Danh sách đã xóa hết vẫn trống.
-
-### Độ trễ · FL
-
-**Chạm FL** để mở bảng cạnh nút. Bật công tắc, chỉnh **Độ trễ** từ 0 đến 1.000 ms và **Dao động** từ 0 đến ±300 ms. Mặc định là 200 ±50 ms. Mỗi yêu cầu mới lấy một giá trị ngẫu nhiên trong khoảng đã chọn, tối thiểu 0 ms. **Thử tại chỗ** đo thời gian chờ bằng đồng hồ của thiết bị mà không gửi dữ liệu. Thời gian đo có thể chênh nhẹ do iOS lập lịch.
-
-Bảng chỉ tác động tới yêu cầu thời tiết và xem IP công cộng của Infinity. Nút chỉ hiện trong Infinity. Wi-Fi hệ thống, VPN và các ứng dụng khác giữ nguyên.
-
-- **fakelag → Thêm nút** tạo thêm nút với tên, màu, biểu tượng, kích thước, độ rõ và thông số riêng. Nếu đã xóa hết, chọn **Thêm nút → Bảng FL → Lưu**.
-- **Tạm dừng yêu cầu** giữ các yêu cầu mới đến cùng một thời điểm, tùy chỉnh 0,0–5,0 giây. Chạm lần nữa để tiếp tục ngay. Nút đặt 0,0 giây dừng hiệu ứng đang chạy.
-- **Độ trễ có hẹn giờ** thêm thời gian chờ cho từng yêu cầu mới trong một khoảng thời gian. Chạm lần nữa để kết thúc sớm.
-- Mỗi lần chỉ một nút điều khiển độ trễ. Đóng bảng bằng dấu × vẫn giữ chế độ đang chạy. Tắt công tắc, chọn **Dừng ngay**, ẩn hay xóa nút đang chạy hoặc đưa Infinity xuống nền để kết thúc. Ứng dụng lưu thông số và bố cục trên máy. Công tắc FL bắt đầu ở trạng thái tắt khi mở lại.
-- Khi nâng từ bản 120, các nút quản lý và độ trễ cũ vẫn được giữ. Nếu trước đây đã dùng nút hệ thống, kiểm tra lại danh sách trong tab **fakelag**. Nút FL thay cho nhóm nút hệ thống đang hiện. Danh sách đã xóa hết vẫn để trống.
+- Khi có yêu cầu mạng qua Wi-Fi ngoài danh sách đi trực tiếp, [quy tắc theo yêu cầu](https://developer.apple.com/documentation/networkextension/neondemandrule) đề nghị iOS kết nối. Khi chuyển sang mạng khác, quy tắc sau yêu cầu ngắt VPN này. Thử mở một trang web và xem trạng thái trong Cài đặt. Không dùng đồng thời với một VPN khác.
+- Khi trạng thái ổn định, nhấn **Đo Wi-Fi** lần nữa. Lệnh đo chỉ chạy khi bạn chọn, không cho phép dữ liệu di động. Infinity liên hệ `speed.cloudflare.com` qua HTTPS, bỏ lần khởi động, lấy trung vị 5 lượt phản hồi và đo tải xuống 4 MB. Điểm đo nhận địa chỉ IP kết nối. Không gửi thông tin tài khoản VPN. Kết quả chỉ lưu trong bộ nhớ. Nếu mạng hoặc trạng thái VPN trong app thay đổi khi đo, hãy đo lại.
+- So sánh ms thấp hơn và Mbps cao hơn trên cùng Wi-Fi. Số đo là phản hồi HTTPS và tốc độ tải ngắn tới Cloudflare. Các dịch vụ khác có thể có kết quả khác. VPN đôi khi làm chậm mạng. Nếu kết nối kém, kiểm tra ID máy chủ, thử một máy chủ khác do nhà cung cấp hỗ trợ hoặc xóa cấu hình trong **Cài đặt → Cài đặt chung → VPN & Quản lý thiết bị**. Kiểm tra rõ tên Infinity Wi-Fi trước khi gỡ.
 
 ## Chỉnh kích cỡ
 
@@ -136,7 +114,7 @@ App tạm dừng khi xuống nền. Khi quay lại, app tiếp tục nếu đang
 ## Kiểm tra sau khi build
 
 - Chạy `node Checks/reopen.cjs` để kiểm tra nạp lại Lưới, đổi tỉ lệ nhiều lần và khôi phục khung.
-- Chạy `bash Checks/test-controls.sh` để kiểm tra các nút, hẹn giờ, lưu cấu hình và yêu cầu mô phỏng. Khi chạy trên Mac, bài kiểm tra còn đối chiếu loại dịch vụ mạng của yêu cầu ưu tiên. Trên iPhone, thử kéo FL sát các cạnh, mở bảng rồi dùng **Thử tại chỗ**.
+- Chạy `bash Checks/test-wifi.sh` bằng Swift 5.7 trở lên để kiểm tra dữ liệu IKEv2, tệp xuất, phép đo và hủy đo với phản hồi mô phỏng. Kiểm tra kết nối VPN thật cần iPhone và tài khoản hoạt động.
 
 - Chạy `node Checks/intake.cjs` để kiểm tra nạp, đọc bảng kiểu, chỉnh tư thế, xuất và nạp lại. Có thể thêm đường dẫn tới assetindexer UnityFS tương thích chưa nén ở cuối lệnh. Kiểm tra này không ghi đè các tệp đầu vào.
 - Chạy `node Checks/body.cjs` để so sánh hai đường xuất, thử ghi lưới từng nhóm xương và kiểm tra hoàn tác. Chọn lại tệp riêng rồi kiểm tra tên và mã tệp còn đúng. Nạp lại bản tích hợp để kiểm tra trạng thái chờ tệp riêng.

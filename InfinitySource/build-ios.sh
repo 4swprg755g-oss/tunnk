@@ -20,6 +20,8 @@ set -o pipefail
   test -s "$app/Info.plist"
   xcrun lipo "$app/MidnightInfinity" -verify_arch arm64
   for f in Resources/*.bin Resources/FormaCore.js Resources/AimDrag.js Resources/*.mp3 Resources/Horizon.mp4; do cmp "$f" "$app/$(basename "$f")"; done
+  plutil -lint Infinity.entitlements
+  cp Infinity.entitlements "$work/Infinity.entitlements"
   mkdir -p "$work/Pack/Payload"
   ditto "$app" "$work/Pack/Payload/MidnightInfinity.app"
   cd "$work/Pack"

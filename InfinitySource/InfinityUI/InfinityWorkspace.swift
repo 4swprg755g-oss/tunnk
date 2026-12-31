@@ -13,8 +13,7 @@ struct InfinityWorkspace: View {
     @EnvironmentObject private var destination: AvatarDestination
     @EnvironmentObject private var store: StorageManager
     @StateObject private var session = FormaSession()
-    @StateObject private var connectionPath = ConnectionPath()
-    @StateObject private var controls = FloatingControlsStore(boost:.shared)
+    @StateObject private var wifi = WiFiService()
     @StateObject private var wallpaper = WallpaperStore()
     @StateObject private var meter = FrameMeter()
     @StateObject private var weather = WeatherFeed()
@@ -49,8 +48,7 @@ struct InfinityWorkspace: View {
     @AppStorage("InfinityTab.color") private var tone = Ink.tones[0]
 
     var body: some View {
-        workspace.environmentObject(controls).environmentObject(controls.boost)
-            .environmentObject(connectionPath).environmentObject(wallpaper)
+        workspace.environmentObject(wallpaper)
             .environmentObject(session).environmentObject(destination).environmentObject(music).environmentObject(store)
             .onChange(of:session.output?.id) { _ in
                 guard let file = session.output, !file.isModel, !file.localOnly else { return }
@@ -86,7 +84,7 @@ struct InfinityWorkspace: View {
         .onChange(of:visible) { _ in sensors() }
         .onDisappear { meter.enable(false); weather.stop() }
         .onChange(of:phase) { next in
-            if next == .background { controls.background() }
+            if next == .background { wifi.cancelTest() }
             sensors()
         }
         .onChange(of:music.importing) { active in if !active { drainInbox() } }
@@ -231,7 +229,6 @@ struct InfinityWorkspace: View {
         VStack(spacing:0) {
             screen.frame(maxWidth:.infinity,maxHeight:.infinity)
                 .overlay {
-                    FloatingButtons { switchTo(.fakelag) }
                     if let video = music.videoID { VideoWindow(videoID:video).id(video) }
                 }
             Dock(active:selected,select:switchTo)
@@ -248,8 +245,8 @@ struct InfinityWorkspace: View {
         case .bodyTab:
             FormaBodyTab(session:session,openFile:bodyImport,more:sources,
                          compare:{chooseExternal(true,false)},exportAsset:exportAsset)
-        case .fakelag:
-            FloatingPanel(inTab:true)
+        case .wifi:
+            WiFiPage(service:wifi)
         case .settings:
             PreferencesPage(meter:meter,weather:weather,store:store,connect:peers,copies:sources,importFile:bodyImport,
                             notify:{session.notice = $0})

@@ -1,4 +1,4 @@
-# Infinity 10.0 · build 124 · macOS 26 runner recovery
+# Infinity 10.0 · build 125 · macOS 26 runner recovery
 name: Infinity IPA
 run-name: Infinity IPA · ${{ inputs.ticket }}
 on:
@@ -97,6 +97,8 @@ jobs:
           if not expected and project.is_file():
               root=Path(".")
               paths=["MidnightInfinity.xcodeproj","InfinityUI","Resources","Info.plist"]
+              if "Infinity.entitlements" in project.read_text():
+                  paths.append("Infinity.entitlements")
               for path in paths:
                   if Path(path).is_symlink() or not Path(path).exists() or not git("ls-files", "-z", "--", path):
                       raise SystemExit("Missing project input: "+path)
@@ -291,11 +293,17 @@ jobs:
           ditto "$app" "Payload/$(basename "$app")"
           zip -qry Infinity.ipa Payload
           unzip -tq Infinity.ipa
+          if [[ -f "$source_root/Infinity.entitlements" ]]; then
+            plutil -lint "$source_root/Infinity.entitlements"
+            cp "$source_root/Infinity.entitlements" "$RUNNER_TEMP/Infinity.entitlements"
+          fi
       - name: Upload IPA
         uses: actions/upload-artifact@v6
         with:
           name: Infinity-IPA
-          path: ${{ runner.temp }}/Infinity.ipa
+          path: |
+            ${{ runner.temp }}/Infinity.ipa
+            ${{ runner.temp }}/Infinity.entitlements
           if-no-files-found: error
           retention-days: 14
       - name: Mark completed upload
