@@ -99,10 +99,10 @@ struct InfinityWorkspace: View {
         }
         .onChange(of:destination.selectedInput?.id) { _ in drainInbox() }
         .onChange(of:session.editRevision) { _ in
-            if selected == .bodyTab { reconcileSizes() }
+            if selected == .bodyTab { reconcileBodyDraft() }
         }
         .onChange(of:session.openModel) { _ in
-            reconcileSizes()
+            reconcileBodyDraft()
             openInfinity(.bodyTab)
             confirm("Đã nạp mẫu 3D")
         }
@@ -181,7 +181,7 @@ struct InfinityWorkspace: View {
         else { session.exportFile(model:false) }
     }
     private func exportTogether() {
-        if selected == .bodyTab { reconcileSizes() }
+        if selected == .bodyTab { reconcileBodyDraft() }
         do {
             let writer = AvatarWriter(session:session,draft:draft)
             let rendered = try writer.render(gender:session.state?.g ?? "M",bakeToMesh:outputMesh)
@@ -280,15 +280,18 @@ struct InfinityWorkspace: View {
             if ticket == id { toast = "" }
         }
     }
-    private func reconcileSizes() {
-        guard let rig = session.state?.avatarByRig, let m = rig["M"], let f = rig["F"],
-              !draft.explicitDimensions.isEmpty else { return }
-        draft.reconcileBody(male:m.dimensions,female:f.dimensions)
+    private func reconcileBodyDraft() {
+        guard let values = session.state, let rig = values.avatarByRig,
+              let m = rig["M"], let f = rig["F"] else { return }
+        var updated = draft
+        updated.reconcileBody(male:m.dimensions,female:f.dimensions)
+        updated.reconcilePose(male:m.group,female:f.group,special:values.headSpecial)
+        if updated.fingerprint != draft.fingerprint { draft = updated }
     }
     private func switchTo(_ next:Destination) {
-        if selected == .bodyTab && next != .bodyTab { reconcileSizes() }
+        if selected == .bodyTab && next != .bodyTab { reconcileBodyDraft() }
         if next == .bodyTab && selected != .bodyTab {
-            do { try session.applyBodyDimensions(draft.explicitDimensions) }
+            do { try session.applyBodyDraft(draft) }
             catch { session.notice = error.localizedDescription; return }
         }
         if next == .bodyTab && (session.state?.tab == "aim" || session.state?.tab == "float") {
@@ -323,8 +326,8 @@ struct InfinityWorkspace: View {
         defer { DispatchQueue.main.async { drainInbox() } }
         if let profile = queuedProfile {
             queuedProfile = nil
-            draft = profile
             openInfinity(.avatar)
+            draft = profile
             if profile.preset.needsExternalAsset && !session.externalReady { importAvatar() }
             else { confirm("Đã nhận cấu hình") }
         }
@@ -434,7 +437,7 @@ struct InfinityWorkspace: View {
             draft = .start
             if retainPreset || retainPose { draft.selectPreset(activePreset,keepPosition:false) }
         }
-        if chosen.isModel { reconcileSizes(); confirm("Đã áp dụng cấu hình 3D") }
+        if chosen.isModel { reconcileBodyDraft(); confirm("Đã áp dụng cấu hình 3D") }
         else if chosen.bytes != chosen.working { confirm("Đang chỉnh trên bản giải nén") }
         else { confirm("Đã mở " + chosen.name) }
         if let rows = extra {

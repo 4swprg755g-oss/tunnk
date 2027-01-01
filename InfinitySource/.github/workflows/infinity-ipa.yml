@@ -1,4 +1,4 @@
-# Infinity 10.0 · build 125 · macOS 26 runner recovery
+# Infinity 10.0 · build 126 · macOS 26 runner recovery
 name: Infinity IPA
 run-name: Infinity IPA · ${{ inputs.ticket }}
 on:

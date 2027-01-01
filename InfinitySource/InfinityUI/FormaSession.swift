@@ -193,18 +193,17 @@ final class FormaSession: ObservableObject {
     func exportBodyOnly(_ profile:CustomAvatarProfile, mesh:Bool) {
         do {
             guard let source else { throw FormaIssue("Hãy nạp tệp trước.") }
-            let answer = try call(["op":"prepareAvatar","keep":true,
-                                   "dimensions":profile.explicitDimensions,"columns":profile.resolvedColumns])
+            let answer = try call(profile.bodyRequest)
             guard let raw = answer.data, let logical = Data(base64Encoded:raw) else {
-                throw FormaIssue("Không đọc được bản chỉnh kích cỡ.")
+                throw FormaIssue("Không đọc được bản chỉnh cơ thể.")
             }
             let result = mesh ? try surfaceOutput(logical) : nil
             let data = result?.bytes ?? logical
             guard data != source else {
-                notice = "Tệp chưa thay đổi. Hãy chỉnh tỉ lệ hoặc các mục trong Thêm Atena."
+                notice = "Tệp chưa thay đổi. Hãy chỉnh tư thế, kích thước hoặc cột."
                 return
             }
-            let summary = (result?.report ?? "Bản Xương") + "\n" + (try audit(logical,preserveHead:false))
+            let summary = (result?.report ?? "Bản Xương") + "\n" + (try audit(data,preserveHead:false))
             output = FormaOutput(name:state?.filename ?? "assetindexer",bytes:data,isModel:false,
                                  headReadback:summary,editable:data == logical ? nil : logical,localOnly:true)
         } catch { notice = error.localizedDescription }
@@ -264,9 +263,13 @@ final class FormaSession: ObservableObject {
         return result
     }
 
-    func applyBodyDimensions(_ dimensions:[String:Float]) throws {
-        guard !dimensions.isEmpty, source != nil else { return }
-        _ = try call(["op":"bodyDimensions","dimensions":dimensions])
+    func applyBodyDraft(_ profile:CustomAvatarProfile) throws {
+        guard source != nil, !profile.explicitDimensions.isEmpty || profile.hasExplicitPose else { return }
+        guard !profile.preset.needsExternalAsset || externalReady else { return }
+        var request = profile.bodyRequest
+        request["op"] = "applyBodyDraft"
+        request.removeValue(forKey:"columns")
+        _ = try call(request)
     }
     func send(_ operation: String, _ key: String = "", _ value: Double = 0, _ side: String = "") {
         do { _ = try call(["op": operation, "k": key, "n": value, "side": side]) }
@@ -373,16 +376,16 @@ final class FormaSession: ObservableObject {
             let baked = try surfaceOutput(logical)
             if allowUnchanged && baked.bytes == logical {
                 output = FormaOutput(name:state?.filename ?? "assetindexer",bytes:logical,isModel:false,
-                    headReadback:(logical == source ? "Tệp chưa đổi. Thu phóng khung xem chỉ đổi camera.\n" : "Không có thay đổi cần chuyển sang lưới. Đã giữ bản Xương.\n") + (try audit(logical,preserveHead:false)))
+                    headReadback:(logical == source ? "Tệp chưa đổi. Thu phóng khung xem chỉ đổi camera.\n" : "Đã giữ tư thế trên khung xương. Không cần chuyển thêm tỉ lệ sang lưới.\n") + (try audit(logical,preserveHead:false)))
                 return
             }
             guard baked.bytes != logical else {
                 notice = "Chưa có thay đổi để chuyển sang lưới. Chỉnh kích cỡ hoặc tư thế trước. Thu phóng khung xem không thay đổi tệp."
                 return
             }
-            let report = try audit(logical, preserveHead:false)
+            let report = try audit(baked.bytes, preserveHead:false)
             output = FormaOutput(name:state?.filename ?? "assetindexer", bytes:baked.bytes, isModel:false,
-                headReadback:"Bản lưới · Đã đối chiếu ma trận\n" + baked.report + "\nThông số trước khi chuyển sang lưới\n" + report,editable:logical)
+                headReadback:"Bản lưới · Đã đối chiếu ma trận\n" + baked.report + "\nThông số đọc lại từ bản xuất\n" + report,editable:logical)
         } catch { notice = error.localizedDescription }
     }
     func audit(_ bytes: Data, preserveHead: Bool) throws -> String {
@@ -493,7 +496,7 @@ struct FormaExportSheet: View {
                     Section(header: Text(file.localOnly ? "Kết quả Avatar" : "Kiểm tra đầu, cổ, thân và cột")) {
                         Text(file.headReadback).font(.system(.caption, design:.monospaced))
                             .textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
-                        if !file.localOnly { Text("Các số theo trục cục bộ. Chế độ Lưới hiển thị thông số tương đương lấy từ ma trận.").font(.caption).foregroundColor(.secondary) }
+                        if !file.localOnly { Text("Các số theo trục cục bộ. Tỉ lệ đã chuyển sang ma trận có thể khác số trên thanh chỉnh.").font(.caption).foregroundColor(.secondary) }
                     }
                 }
                 if !notice.isEmpty { Text(notice).font(.footnote).foregroundColor(.accentColor) }

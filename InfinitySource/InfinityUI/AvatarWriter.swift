@@ -134,7 +134,11 @@ struct AvatarWriter {
         let count = zip(bytes,source).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
         var report = count == 0 ? "Bản sao giống tệp đã nạp." : "Đã kiểm tra \(count) byte khác bản nạp."
         if let mesh = translated {
-            report += baked ? "\nBản Lưới · Đã đối chiếu ma trận\n" + mesh.report + "\nThông số trước khi chuyển sang lưới" : "\nChưa có biến đổi cần chuyển sang lưới. Giữ dữ liệu xương."
+            if baked {
+                report += "\nBản Lưới · Đã đối chiếu ma trận\n" + mesh.report
+                report += "\nThông số đọc lại từ bản xuất\n" + (try session.audit(bytes,preserveHead:false))
+                report += "\nThông số trước khi chuyển sang lưới"
+            } else { report += "\nGiữ dữ liệu xương. Không cần ghi thêm ma trận." }
         } else { report += "\nBản Xương" }
         let file = FormaOutput(name:patch.fileName,bytes:bytes,isModel:false,
             headReadback:report+"\n"+patch.summary,editable:baked ? logical : nil,localOnly:true)

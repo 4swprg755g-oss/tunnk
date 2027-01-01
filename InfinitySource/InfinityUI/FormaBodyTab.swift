@@ -159,7 +159,7 @@ struct FormaBodyTab: View {
         List {
             Section(header: Text("Mở và lưu")) {
                 Text("Nạp assetindexer UMA gốc hoặc bản đã chỉnh. Dùng Xuất để lưu bản mới hoặc chuyển sang Avatar.")
-                Text("Bản Lưới chuyển các thay đổi đầu, cổ, thân, vai, tay và chân sang ma trận lưới. Nếu không có thay đổi tương ứng thì xuất trực tiếp. Bản Xương giữ các thông số để mở lại.")
+                Text("Cả hai cách xuất đều giữ tư thế đầu và cổ khi chọn Bụng. Bản Lưới chuyển tỉ lệ các vùng khác sang ma trận. Bản Xương giữ số trên thanh chỉnh.")
                 Text("GLB lưu mẫu 3D và thông số của một giới tính. Giữ bản assetindexer để mở lại cả hai giới tính, vị trí điểm gắn tay và dữ liệu phụ.")
             }
             Section(header: Text("Cơ thể")) {

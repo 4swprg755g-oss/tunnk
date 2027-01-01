@@ -1,5 +1,5 @@
 import {Matrix4, Quaternion, Vector3} from 'three'
-import {parseFile} from './asset.js'
+import {parseFile,offsets} from './asset.js'
 import keys from './ids.json'
 // Select by stable IDs. An attachment may have been renamed to a body bone.
 // Do not bake props, column markers, or the visibility sentinel into the skin.
@@ -23,7 +23,7 @@ function matrix(d,at){
 function validate(a,b){
  if(!a.elements.every((x,i)=>Number.isFinite(x)&&Number.isFinite(b.elements[i])&&Math.abs(x-b.elements[i])<=4e-5*(1+Math.abs(b.elements[i]))))bad()
 }
-export function surface(reference,logical){
+export function surface(reference,logical,legacy=false){
  if(!reference||reference.byteLength!==logical.byteLength)bad()
  const old=parseFile(reference),now=parseFile(logical),output=logical.slice(0)
  const src=new DataView(reference),desired=new DataView(logical),out=new DataView(output)
@@ -34,6 +34,19 @@ export function surface(reference,logical){
   const originalByID=new Map(before.bones.map(node=>[node.hash,node]))
   if(bones.length!==before.bones.length||originalByID.size!==bones.length||byID.size!==bones.length)bad()
   const a=new Map(),b=new Map(),changed=new Set()
+  // The editor reads the head pivot and neck translation from their local
+  // transforms. Folding them into the bind matrices makes the skeleton jump
+  // back to rest when the file is opened again. Keep these two transforms
+  // together, including their dependent scale, while baking the other bones.
+  const poseIDs=new Set([after.head.hash,after.neck.hash])
+  const move=offsets(g,k=>now[g+k].base)
+  const posed=!legacy && (Object.values(move).some(n=>n!==0) ||
+   Math.abs(now[g+'pitch'].base)>.0001 ||
+   [after.head,after.neck].some(node=>{
+    const prior=originalByID.get(node.hash)
+    if(!prior)bad()
+    return values(desired,node.offset,7).some((v,i)=>v!==src.getFloat32(prior.offset+4*i,true))
+   }))
   for(let i=0;i<bones.length;i++){
    // Renaming an attachment can move every subsequent record and matrix block.
    // Bind the old transform by ID within the rig, never by byte offset or order.
@@ -42,7 +55,7 @@ export function surface(reference,logical){
    if(node.parent!==base.parent&&![keys.Head[0],3097930275,3941857333].includes(node.hash))bad()
    const pose=values(desired,node.offset,10)
    const previous=values(src,base.offset,10)
-   const transfer=animated.has(node.hash)&&!masked(pose)&&!masked(previous)
+   const transfer=animated.has(node.hash)&&!(posed&&poseIDs.has(node.hash))&&!masked(pose)&&!masked(previous)
    const from=transfer?previous:pose
    // A structural change stays on the skeleton, including its name and orientation.
    const structural=node.parent!==base.parent||node.name!==base.name
@@ -117,8 +130,18 @@ export function surface(reference,logical){
              targetWorld(node.hash).clone().multiply(matrix(desired,at)))
    }
   }
-  counters.push((g==='M'?'Nam':'Nữ')+' · '+changed.size+' xương · '+count+' ma trận')
+  if(posed){
+   for(const node of [after.head,after.neck])for(let i=0;i<40;i++)
+    if(out.getUint8(node.offset+i)!==desired.getUint8(node.offset+i))bad('Tư thế đầu hoặc cổ bị thay đổi khi ghi lưới.')
+  }
+  counters.push((g==='M'?'Nam':'Nữ')+' · '+changed.size+' xương · '+count+' ma trận'+(posed?' · Giữ tư thế đầu và cổ':''))
  }
- parseFile(output)
+ const final=parseFile(output)
+ if(!legacy)for(const g of ['M','F']){
+  const expected=offsets(g,k=>now[g+k].base),actual=offsets(g,k=>final[g+k].base)
+  if(Object.keys(expected).some(k=>Math.abs(actual[k]-expected[k])>.002)||
+     Math.abs(final[g+'pitch'].base-now[g+'pitch'].base)>.001)
+   bad('Đọc lại tư thế đầu và cổ không khớp. Hãy xuất bản Xương.')
+ }
  return {output,report:counters.join('\n')}
 }

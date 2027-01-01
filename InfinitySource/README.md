@@ -1,4 +1,4 @@
-# Infinity 10.0 · Bản dựng 125
+# Infinity 10.0 · Bản dựng 126
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
 
@@ -44,13 +44,22 @@ Dùng dấu trừ để bỏ từng tên. Cài hoặc xuất lại sau khi chỉ
 - Khi trạng thái ổn định, nhấn **Đo Wi-Fi** lần nữa. Lệnh đo chỉ chạy khi bạn chọn, không cho phép dữ liệu di động. Infinity liên hệ `speed.cloudflare.com` qua HTTPS, bỏ lần khởi động, lấy trung vị 5 lượt phản hồi và đo tải xuống 4 MB. Điểm đo nhận địa chỉ IP kết nối. Không gửi thông tin tài khoản VPN. Kết quả chỉ lưu trong bộ nhớ. Nếu mạng hoặc trạng thái VPN trong app thay đổi khi đo, hãy đo lại.
 - So sánh ms thấp hơn và Mbps cao hơn trên cùng Wi-Fi. Số đo là phản hồi HTTPS và tốc độ tải ngắn tới Cloudflare. Các dịch vụ khác có thể có kết quả khác. VPN đôi khi làm chậm mạng. Nếu kết nối kém, kiểm tra ID máy chủ, thử một máy chủ khác do nhà cung cấp hỗ trợ hoặc xóa cấu hình trong **Cài đặt → Cài đặt chung → VPN & Quản lý thiết bị**. Kiểm tra rõ tên Infinity Wi-Fi trước khi gỡ.
 
+## Tư thế đầu và cổ trong bản 126
+
+- Trong **Cơ thể → Đầu**, chọn **Bụng**. Hoặc nạp tệp trong **Avatar → AIM TUỲ CHỈNH** rồi chọn **Bụng** ở phần tư thế. Cả hai đặt mức hạ 30%, trước 10%, ngang 0% cho Nam và Nữ. **Gốc** trả cả góc cúi về 0°. Mẫu điểm gắn **6 · AIM Bụng** là thao tác riêng, không phải nút tư thế Bụng.
+- Bản Lưới cũ có thể giữ hình ảnh đã dời trong ma trận nhưng trả xương đầu và cổ về vị trí ban đầu. Từ bản 126, khi đổi tư thế, bản Lưới giữ biến đổi đầu và cổ trên khung, chỉ chuyển các tỉ lệ còn lại sang ma trận. Nếu chỉ đổi tư thế thì hai cách xuất có thể tạo tệp giống nhau. Tùy chọn riêng **Chỉ lưới đầu** vẫn chủ ý giữ xương gốc. Chọn **Xương** trong mục Đầu để dời cả đầu và cổ.
+- Khi chuyển từ Avatar sang Cơ thể, các trục và góc đã chỉnh được chuyển cùng nhóm kích thước. Hoàn tác một lần để bỏ cả nhóm. Đổi tư thế trong Cơ thể sẽ cập nhật các trục tương ứng ở Avatar. Đổi chiều dài hoặc độ dày cổ sau khi mở lại giữ nguyên mức hạ và lệch đã chọn.
+- Để đối chiếu, lưu bản mới, mở lại và kiểm tra **Hạ đầu**, **Đưa ra trước**, **Lệch trái** trên mỗi nhân vật. Bản Lưới có báo cáo đọc lại tệp xuất. Giữ thêm bản Xương để sửa kích thước sau này.
+- Với bản Lưới cũ chỉ có một tư thế chuẩn, ứng dụng thử nhận diện Ngực, Bụng và Hông bằng cách đối chiếu từng byte. Nếu không khớp, ứng dụng giữ dữ liệu và báo lưới đã chỉnh nhiều phần. Khi đó nên dùng bản Xương hoặc tệp gốc. Tệp nguồn luôn được giữ nguyên.
+- Đây là chỉnh sửa mô hình. Ở tệp 46.192 byte đã kiểm tra, bảng kiểu có 24 đối tượng và 659 trường. Không nhận diện được thành phần va chạm 3D hay trường xác định vùng tính sát thương. Việc kiểm tra tư thế không chứng minh thay đổi cách trò chơi tính bắn trúng đầu.
+
 ## Chỉnh kích cỡ
 
 1. Nạp tệp và mở **Avatar → Kích cỡ toàn thân** hoặc **Cơ thể → Thân**. Bấm **125%** để thử hoặc nhập tỉ lệ chính xác. Dòng **Toàn thân** trong khung 3D hiển thị tỉ lệ đang chỉnh. Kính lúp, chụm ngón tay và nút vừa khung chỉ thay đổi góc nhìn.
-2. Khi mở Cơ thể, các kích thước đã chỉnh ở Avatar được đưa vào bộ chỉnh chung. Có thể hoàn tác cả nhóm bằng một lần bấm. Khi chỉnh tiếp trong Cơ thể, ứng dụng cập nhật các giá trị tương ứng ở Avatar. Các trục chưa chỉnh vẫn lấy số riêng của từng bộ khung.
+2. Khi mở Cơ thể, tư thế và các kích thước đã chỉnh ở Avatar được đưa vào bộ chỉnh chung. Có thể hoàn tác cả nhóm bằng một lần bấm. Khi chỉnh tiếp trong Cơ thể, ứng dụng cập nhật các giá trị tương ứng ở Avatar. Các trục chưa chỉnh vẫn lấy số riêng của từng bộ khung.
 3. Trong **Avatar**, chọn **Lưới** rồi tạo tệp. Trong **Cơ thể**, chọn **Xuất → Lưới**. Chọn **Cơ thể và Avatar** nếu cần ghép thêm mẫu. Lưới là lựa chọn mặc định mới ở Avatar. Trang chủ dùng chung lựa chọn này. Bản Lưới ghi biến đổi vào các ma trận liên quan của cả Nam và Nữ, gồm cả vai, tay và chân. Màn hình kết quả hiển thị số ma trận đã kiểm tra.
 4. Chọn **Lưu thêm bản Xương** để giữ các giá trị thanh chỉnh. Với tỉ lệ toàn thân đồng đều, Infinity thử ghi lại và so khớp từng byte trước khi khôi phục thanh kích thước. Lưới biến đổi nhiều vùng có thể không suy ra được các số ban đầu. Hãy giữ bản Xương khi chỉnh nhiều vùng.
-5. **Avatar → Xuất riêng cơ thể** áp dụng kích thước và các cột đã chọn trên nền chỉnh sửa của tab Cơ thể. Nút này bỏ qua mẫu Avatar và tư thế trong mẫu. Khi chỉ muốn đổi tỉ lệ, tránh dùng mẫu đổi tên cổ và hông.
+5. **Avatar → Xuất riêng cơ thể** áp dụng tư thế đầu, góc cúi, kích thước và các cột đã chọn trên nền chỉnh sửa của tab Cơ thể. Nút này bỏ qua phần đổi tên hoặc điểm gắn của mẫu Avatar. Khi chỉ muốn đổi tỉ lệ, tránh dùng mẫu đổi tên cổ và hông.
 6. **Cơ thể → Xuất → Khôi phục khung Nam và Nữ** hoặc **Avatar → … → Khôi phục khung Nam và Nữ** kiểm tra mã và thứ tự của xương, khôi phục khung, điểm gắn và ma trận trên bản sao. Lệnh không áp dụng bản nháp. Chọn **Dùng làm nguồn mới** để sửa từ bản đó. Khi nguồn đã khớp mẫu, ứng dụng báo kết quả và giữ nguyên tệp. Kiểm tra mã rút gọn của bản xuất để phân biệt các tệp trùng tên.
 
 Bảng 3D minh họa tư thế. Kết quả kiểm tra tệp không xác nhận cách trò chơi xử lý hoạt ảnh, trang phục, kích thước hoặc sát thương. Kiểm tra trên các mẫu đã cung cấp không nhận diện được thành phần va chạm 3D hay tên trường mô tả vùng trúng đạn.
@@ -112,6 +121,8 @@ Lần đầu mở app, Infinity bật nhạc nền và chọn **NTP VINAHOUSE ·
 App tạm dừng khi xuống nền. Khi quay lại, app tiếp tục nếu đang bật nhạc và iOS cho phép phát. Có ba bài tích hợp và một vị trí để nhập nhạc cá nhân tối đa 64 MiB. Nếu đã chọn bài không còn trong bản cài, ứng dụng chọn bài đầu danh sách. Video YouTube có thể cần chạm Phát.
 
 ## Kiểm tra sau khi build
+
+- Chạy `node Checks/pose.cjs` hoặc thêm đường dẫn đến các tệp ngoài chưa nén để đối chiếu tư thế giữa Avatar và Cơ thể, xuất hai kiểu, nạp lại, đổi kích thước cổ và hoàn tác. Đặt biến môi trường `INFINITY_125_CORE` tới tệp `Resources/FormaCore.js` của bản 125 nếu cần kiểm tra khôi phục lưới cũ.
 
 - Chạy `node Checks/reopen.cjs` để kiểm tra nạp lại Lưới, đổi tỉ lệ nhiều lần và khôi phục khung.
 - Chạy `bash Checks/test-wifi.sh` bằng Swift 5.7 trở lên để kiểm tra dữ liệu IKEv2, tệp xuất, phép đo và hủy đo với phản hồi mô phỏng. Kiểm tra kết nối VPN thật cần iPhone và tài khoản hoạt động.

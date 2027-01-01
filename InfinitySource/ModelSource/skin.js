@@ -3,6 +3,9 @@
 import packed from './binds.json'
 import {decode} from './base64.js'
 import {surface} from './surface.js'
+import {groupPosition} from './asset.js'
+
+export const places={base:[0,0,0],chest:[19,12,0],belly:[30,10,0],hip:[40,10,0]}
 
 const rest={}
 for(const sex of ['M','F']){
@@ -18,6 +21,7 @@ function classify(source,fields,g){
  const changed=bound.filter(b=>!identical(new Uint8Array(source,b.bind-60,48),expected.get(b.hash)))
  if(changed.length===0)return 'original'
  if(changed.length===1&&changed[0].hash===profile.head.hash)return 'head'
+ if(changed.length===2&&changed.every(b=>b===profile.head||b===profile.neck))return 'possiblePose'
  if(changed.length!==bound.length)return 'mixed'
  const field=fields[g+'size']
  if(!field||field.targets.length!==3||field.targets.some(t=>Math.abs(t.orig-field.base)>1e-5))return 'mixed'
@@ -38,10 +42,41 @@ function classify(source,fields,g){
  return size
 }
 
+// Old mesh files do not store a control record. Recover a known preset only
+// when the old serializer reproduces every input byte, including both rigs.
+function recoverPose(source,fields,g,result){
+ const p=fields[g+'headMode'].profile
+ if(p.mode!==1||!p.neck.bind||!p.head.bind)return
+ const base=source.slice(0)
+ const group=[p.neck,p.head]
+ for(const bone of group)new Uint8Array(base,bone.bind-60,48).set(rest[g].get(bone.hash))
+ const logical=base.slice(0),dv=new DataView(logical)
+ for(const [drop,front,shift] of Object.values(places))for(const share of [.5,1]){
+  const pos=groupPosition(g,{drop,front,shift},p,share,
+   [fields[g+'neck'].base,fields[g+'neckW'].base,fields[g+'neckW'].base])
+  for(const [i,arr] of [pos.neck,pos.pivot].entries())
+   arr.forEach((v,j)=>dv.setFloat32(group[i].offset+4*j,v,true))
+  if(!equalBuffers(surface(base,logical,true).output,source))continue
+  if(result.reference===source){result.reference=source.slice(0);result.logical=source.slice(0)}
+  for(const bone of group){
+   for(const dst of [result.reference,result.logical])
+    new Uint8Array(dst,bone.bind-60,48).set(rest[g].get(bone.hash))
+   new Uint8Array(result.logical,bone.offset,12).set(new Uint8Array(logical,bone.offset,12))
+  }
+  result.kind[g]='pose'
+  return
+ }
+}
+
 export function inspectSkin(source,fields){
  const result={reference:source,logical:source,kind:{}}
  for(const g of ['M','F']){
   const kind=classify(source,fields,g)
+  if(kind==='possiblePose'){
+   result.kind[g]='mixed'
+   try {recoverPose(source,fields,g,result)} catch { /* unknown meshes stay untouched */ }
+   continue
+  }
   if(typeof kind!=='number'){result.kind[g]=kind;continue}
   // Trust a recovered scale only if re-encoding it recreates the actual input
   // byte for byte, including translations, unrelated bones, and column markers.

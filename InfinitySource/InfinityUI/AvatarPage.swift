@@ -167,15 +167,49 @@ extension CustomAvatarProfile {
         bodyMultiplier = 1
         neckScale = 1
     }
-    var avatarRequest: [String:Any] {
+    var hasExplicitPose:Bool { !groupMove.isEmpty || headPose?["pitch"] != nil }
+
+    // A body edit or an undo can invalidate a previous Avatar override. Track
+    // only explicitly shared axes and let per-rig values pass through otherwise.
+    mutating func reconcilePose(male:[Float],female:[Float],special:Bool) {
+        guard hasExplicitPose, male.count == 4, female.count == 4 else { return }
+        let axes = ["drop","front","shift","pitch"]
+        let limits = Self.groupLimits + [85]
+        let active = groupMove
+        var next = headPose ?? [:]
+        for i in axes.indices {
+            let key = axes[i]
+            guard i == 3 ? next[key] != nil : active[key] != nil else { continue }
+            let v = male[i]
+            let shared = !special && v.isFinite && abs(v) <= limits[i] && abs(v - female[i]) <= 0.00051
+            if preset == .headGroup && i < 3 {
+                if shared {
+                    if abs(activeTransform[i] - v) > 0.00051 { edit(i,v) }
+                } else {
+                    editedPositionAxes?.removeAll { $0 == i }
+                    if editedPositionAxes?.isEmpty == true { editedPositionAxes = nil }
+                    if i == 0 { posX = 0 } else if i == 1 { posY = 0 } else { posZ = 0 }
+                }
+            } else if shared {
+                if abs((next[key] ?? 0) - v) > 0.00051 { next[key] = v }
+            } else { next.removeValue(forKey:key) }
+        }
+        headPose = next.isEmpty ? nil : next
+    }
+
+    var bodyRequest: [String:Any] {
         let dims = explicitDimensions
         let fraction: Float = preset == .diTat ? 1 : 0.5
         var message: [String:Any] = ["op":"prepareAvatar","keep":true,"groupMove":groupMove,
             "dimensions":dims,"columns":resolvedColumns,"magic":false,"neckShare":fraction]
+        if let pitch = headPose?["pitch"] { message["pitch"] = pitch }
+        return message
+    }
+    var avatarRequest: [String:Any] {
+        var message = bodyRequest
         if preset == .aimHead && !usesHeadAttachment {
             message["headScales"] = ["M":headScales(0), "F":headScales(1)]
         }
-        if let pitch = headPose?["pitch"] { message["pitch"] = pitch }
         return message
     }
     var safeToImport: Bool {
@@ -419,8 +453,8 @@ struct AvatarPage: View {
                 Text("Lưới").tag(true)
             }.pickerStyle(.segmented)
             Text(bakeToMesh
-                 ? "Ghi tỉ lệ vào lưới và kiểm tra lại cả hai bộ khung. Giữ bản Xương để sửa tiếp. Có thể đọc lại tỉ lệ toàn thân khi khớp cả bộ khung."
-                 : "Giữ thông số xương để nạp lại và chỉnh tiếp. Nếu tư thế bị hoạt ảnh ghi đè, thử xuất bản Lưới.").hint()
+                 ? "Giữ tư thế đầu và cổ trên khung xương. Các tỉ lệ khác được chuyển sang lưới. Lưu thêm bản Xương để chỉnh tiếp."
+                 : "Giữ vị trí, góc xoay và kích thước của cả hai bộ khung để mở lại.").hint()
             if swap {
                 Text("Mẫu này đổi tên cổ và hông, có thể làm lệch đầu. Để chỉ chỉnh kích cỡ, dùng nút bên dưới.").font(.footnote).foregroundColor(.orange)
             }
@@ -430,7 +464,7 @@ struct AvatarPage: View {
             } label: {
                 Label("Xuất riêng cơ thể",systemImage:"figure.stand").frame(maxWidth:.infinity,minHeight:36)
             }.buttonStyle(.bordered).disabled(session.source == nil)
-            Text("Giữ chỉnh sửa từ tab Cơ thể và áp dụng kích thước, cột đã chọn. Bỏ qua mẫu và tư thế của Avatar.").hint()
+            Text("Gồm tư thế đầu, cổ, kích thước và cột đã chọn. Bỏ qua phần đổi tên và điểm gắn của mẫu Avatar.").hint()
         }.surface()
     }
     private var bodySizeCard: some View {
@@ -712,7 +746,7 @@ private struct SharedPresetEditor: View {
             PresetNumber(title:"Trái (+) / phải (−) (%)",value:poseBinding(2),range:-55...55,step:0.1,adjustment:1)
             PresetNumber(title:"Trước (+) / sau (−) (%)",value:poseBinding(1),range:-45...45,step:0.1,adjustment:1)
             PresetNumber(title:"Cúi (+) / ngả đầu (−) · °",value:poseBinding(3),range:-85...85,step:0.5,adjustment:5)
-            Text("Theo tệp giữ tư thế ban đầu của mỗi nhân vật. Mắt, tóc hoặc phụ kiện ở tệp khác có thể không đi theo. Mô hình không xác nhận vị trí trúng đạn.").hint()
+            Text("Bụng dời đầu và cổ trên mô hình. Vị trí tính sát thương do trò chơi xác định. Phụ kiện trong tệp khác có thể không đi theo.").hint()
         }
     }
     private var drag: Bool { draft.preset == .aimDrag }

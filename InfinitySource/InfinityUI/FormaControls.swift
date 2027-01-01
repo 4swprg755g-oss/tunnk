@@ -182,7 +182,7 @@ struct FormaControls: View {
                             Button { exportMesh() } label: {
                                 Label("Xuất bản Lưới toàn thân",systemImage:"cube.transparent")
                             }.buttonStyle(AccentButton(filled:false)).disabled(s.filename.isEmpty)
-                            Text("Ghi tỉ lệ đầu, cổ, thân, tay, vai và chân vào ma trận lưới. Lưu thêm bản Xương để chỉnh tiếp.").hint()
+                            Text("Giữ tư thế đầu, cổ khi ghi tỉ lệ vào lưới. Lưu thêm bản Xương để chỉnh tiếp.").hint()
                         }
                         Text("Chạm vào số để nhập chính xác. Chụm hai ngón để thu phóng. Bấm Vừa khung để căn lại sau khi đổi kích cỡ.")
                             .font(.caption).foregroundColor(.secondary).padding(.bottom, 16)
@@ -252,11 +252,11 @@ struct FormaControls: View {
                 Text("Chỉ lưới đầu").tag(true)
             }.pickerStyle(.segmented).disabled(!s.canMesh && !s.meshEnabled)
             if s.meshEnabled {
-                Text("Ghi dịch chuyển và tỉ lệ vào ma trận lưới. Bật Đầu cột hoặc cắt đầu sẽ chuyển về Xương.").hint()
+                Text("Chỉ lưới đầu giữ xương ở gốc. Chọn Xương để dời đầu và cổ trên bộ khung.").hint()
             } else if !s.canMesh {
                 Text("Lưới cần mẫu tương thích với góc đầu chuẩn và Đầu cột đang tắt.").hint()
             } else {
-                Text("Chọn Ngực, Bụng hoặc Hông để dời cả cổ và đầu theo khung xương. Chọn Xuất → Xương để giữ liên kết.").hint()
+                Text("Ngực, Bụng và Hông dời đầu và cổ trên mô hình. Vị trí tính sát thương do trò chơi xác định.").hint()
             }
         }
     }
