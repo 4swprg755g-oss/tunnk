@@ -1,6 +1,34 @@
-# Infinity 10.0 · Bản dựng 126
+# Infinity 10.0 · Bản dựng 128
 
 Gói mã nguồn độc lập cho iPhone và iPad từ iOS 16. Kiểm tra số bản dựng ở cuối **Cài đặt** sau khi cài. Tên dự án và scheme là `MidnightInfinity`. Mã gói mặc định là `com.tuan2319v.midnight.infinity`. Mã 3105 nằm trong `Host/` để lưu trữ, ngoài target ứng dụng.
+
+## AIM Neck trong bản 128
+
+Chọn **Avatar → Chọn mẫu → 5 · AIM NECK**. Bảng **Điểm gắn** có hai cột **Gốc** và **Đang dùng**. Chạm một dòng để chỉnh giá trị Float32 cho Nam và Nữ. Chuyển nhân vật phía trên để xem hai bộ số. Các trục chưa chỉnh giữ giá trị của từng bên.
+
+- **Tệp gốc** là lựa chọn ban đầu. Khi không có chỉnh sửa khác, bản Xương giữ nguyên dữ liệu đã nạp. Chỉnh một dòng sẽ ghi đúng dòng đó trên hai bộ khung.
+- **AIM Neck → Đủ mẫu** áp dụng 10 số mỗi bên. Điểm gắn tay trái đổi tên thành `bone_Head` và chuyển sang cha `bone_Spine1`. Tỉ lệ của Nam là 1,55555546 và của Nữ là 1,5. **Chỉ Float32** giữ tên và liên kết từ tệp nạp.
+- **Mẫu cũ** giữ lựa chọn Neck của bản 127 và các mã chia sẻ cũ.
+- **Thông số preset đầu** cho phép chỉnh lên xuống, trái phải, trước sau và góc cúi. **Gốc** bỏ chỉnh sửa tư thế của Avatar và lấy lại giá trị hiện có từ tệp hoặc tab Cơ thể. Đổi mẫu điểm gắn sẽ xóa các số điểm gắn bạn nhập, vẫn giữ tư thế đầu riêng.
+
+Tệp tham chiếu đổi điểm gắn, giữ nguyên xương đầu và cổ thật. Hãy dùng một tệp gốc chưa chỉnh nếu muốn đối chiếu đúng mẫu.
+
+## Các mẫu Avatar
+
+Vào **Avatar → Chọn mẫu**. Để đối chiếu với tệp tham chiếu, mở một bản gốc, chọn **Đủ mẫu** và xuất bản **Xương** khi chưa chỉnh thông số khác. **Chỉ Float32** giữ tên và liên kết cha có sẵn. Chế độ này không hoàn tác các lần đổi tên trước. Chọn **Xuất riêng cơ thể** nếu chỉ cần tư thế, cột và kích thước.
+
+| Mẫu | Dữ liệu trong tệp tham chiếu | Tùy chọn |
+| --- | --- | --- |
+| 2 · AIM Drag USP | 10 số Nam và 10 số Nữ, đổi tên và cha của điểm gắn tay trái | Giữ riêng hai bộ số. Chỉnh một dòng để đồng bộ dòng đó. Có thể chọn Drag bản cũ. |
+| 3 · AIM R8 | 10 số Nam, đổi tên và cha của một điểm gắn | Mặc định đồng bộ sang Nữ. Tắt **Áp dụng điểm gắn cho cả Nữ** để khớp mẫu chỉ sửa Nam. |
+| 9 · AIMMAGIC | 10 số mỗi bên, cùng tỉ lệ điểm gắn 10×, khác nhau ở xoay X | Chọn **Mới · 10×** hoặc **Cũ · 8,888×**. Mở bảng đối chiếu để xem số thực tế. |
+| 10 · AIMBOT Dị Tật | 29 số Nam và 21 số Nữ, đổi 5 tên xương | Giữ mã và liên kết cha. Số 500 ở ma trận e33 của ngón tay trái Nữ. Tư thế, kích thước đầu và cột được chỉnh tay có ưu tiên. |
+
+Mẫu số 1 vẫn là **AIM Dị Tật** cũ. Mã chia sẻ cũ giữ cách ghi trước đây. Mẫu mới dùng số thập phân Float32, tìm theo từng bộ khung, mã xương và quan hệ cha rồi đọc lại sau khi ghi. Với bản cập nhật mới, hãy nạp tệp gốc đúng phiên bản. Nếu cấu trúc cần thiết đã đổi, ứng dụng có thể từ chối xuất. Tệp nén được chỉnh trên bản giải nén. Bản sao giữ phần dữ liệu phía sau dung lượng UnityFS khai báo.
+
+Tên mẫu do người dùng đặt. Đây là công cụ chỉnh mô hình cục bộ. Các tệp mẫu không xác nhận vùng trúng đạn và không có logic tự ngắm hoặc tự bắn. Đầu, tư thế và tỉ lệ điểm gắn có thể ảnh hưởng hình dạng vật đi kèm.
+
+Bảng `Checks/Infinity-128-Float32.csv` liệt kê 120 số khác bản gốc của năm tệp, gồm từng trục và tên cha trước và sau. Chạy `node Checks/samples.cjs` để kiểm tra hai bố cục, cách ghi, mở lại và phân biệt các xương trùng tên. Nếu thay đổi mã JavaScript, chạy `node build.cjs` trong `ModelSource` sau khi cài phụ thuộc, rồi chép `FormaCore.js` vào `Resources`. Bản ZIP đã có sẵn tệp này.
 
 ## Tự build
 
@@ -67,8 +95,8 @@ Bảng 3D minh họa tư thế. Kết quả kiểm tra tệp không xác nhận 
 ## Avatar
 
 - Đã bỏ **8 · Tư thế Dị Tật**. Mã cũ 19 được loại khỏi danh sách mẫu và không được gán lại. Mẫu **1 · AIM Dị Tật** và **9 · AIMMAGIC** giữ nguyên số.
-- **AIM TUỲ CHỈNH** là tên mới của **Đầu và cổ**. Chọn tệp riêng để chỉnh. **5 · AIM NECK** giữ nguyên mã mẫu và 10 giá trị của **5 · AIM Neck 1**.
-- **9 · AIMMAGIC** có thể dùng luôn với mẫu tích hợp. Mẫu này ghi 10 thông số của điểm gắn trong ảnh lên cả hai bộ khung. Điểm gắn có tên mới `bone_Spine` và xương cha `bone_Spine1`. Mục **Đối chiếu nguồn với AIMMAGIC** so sánh tệp đang mở với ảnh. Tỉ lệ 8.888 có thể làm to vật đi kèm. Đây là thông số mô hình, không xác định vùng tính sát thương hoặc điều khiển ngắm bắn.
+- **AIM TUỲ CHỈNH** là tên mới của **Đầu và cổ**. Chọn tệp riêng để chỉnh. **5 · AIM NECK** giữ nguyên mã mẫu, các giá trị cũ nằm trong **Mẫu cũ**.
+- **9 · AIMMAGIC** dùng được với tệp có sẵn hoặc tệp nhập. Mẫu đầy đủ đổi điểm gắn thành `bone_Spine` với cha `bone_Spine1`. Bảng **Đối chiếu nguồn với AIMMAGIC** so sánh từng nhân vật với lựa chọn hiện tại.
 - Với các chỉnh sửa mới, app áp dụng cùng lựa chọn cho Nam và Nữ. Khi chỉ chuyển nhân vật để xem, các trục chưa chỉnh vẫn lấy từ từng bộ khung. Nhập GLB có cấu hình Forma sẽ áp dụng tư thế cho cả hai.
 - Mô hình 3D trong Avatar và Cơ thể dùng chung nền của ứng dụng. Tên tác giả hiển thị ở Trang chủ.
 

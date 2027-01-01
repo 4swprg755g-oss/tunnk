@@ -2,7 +2,7 @@ import Foundation
 import JavaScriptCore
 import SwiftUI
 
-/// Compares the source to a screenshot. No setters or writes into the editor.
+/// Compare the opened file with the selected sample and any explicit overrides.
 private struct AttachmentAudit {
     struct Schema: Decodable {
         let objects, fields, colliders: Int
@@ -13,7 +13,6 @@ private struct AttachmentAudit {
         let values: [Float]
     }
 
-    static let reference = AvatarNumbers.magic
     let entries: [Entry]
     let schema: Schema?
 
@@ -46,6 +45,7 @@ private struct AttachmentAudit {
 @MainActor
 struct AttachmentAuditCard: View {
     let source: Data
+    let draft: CustomAvatarProfile
     @State private var expanded = false
     @State private var report: AttachmentAudit?
     @State private var index = 0
@@ -53,7 +53,7 @@ struct AttachmentAuditCard: View {
     var body: some View {
         DisclosureGroup(isExpanded:$expanded) {
             VStack(alignment:.leading,spacing:12) {
-                Text("Cột Tệp là dữ liệu nguồn. Cột Ảnh là mẫu AIMMAGIC.").hint()
+                Text("Cột Tệp là dữ liệu nguồn. Cột Mẫu gồm cả các số bạn vừa chỉnh.").hint()
                 if let report {
                     metadata(report.schema)
                     if report.entries.isEmpty {
@@ -68,7 +68,7 @@ struct AttachmentAuditCard: View {
                         }
                         if report.entries.indices.contains(index) { comparison(report.entries[index]) }
                     }
-                    Text("Tỉ lệ 8.888 thuộc điểm gắn, có thể làm to vật đi kèm.").hint()
+                    Text("Tăng tỉ lệ điểm gắn có thể làm to vật đi kèm.").hint()
                 } else { ProgressView("Đang đọc cấu trúc UnityFS…") }
             }.padding(.top,12)
         } label: {
@@ -101,18 +101,18 @@ struct AttachmentAuditCard: View {
         }
     }
     private func comparison(_ row: AttachmentAudit.Entry) -> some View {
-        let ref = AttachmentAudit.reference
+        let ref = draft.attachmentValues(row.rig == "Nam" ? 0 : 1,original:row.values)
         let same = zip(row.values,ref).filter { $0.0.bitPattern == $0.1.bitPattern }.count
         return VStack(alignment:.leading,spacing:9) {
-            Text(row.rig + " · " + String(same) + "/10 số trùng ảnh").font(.footnote.bold())
+            Text(row.rig + " · " + String(same) + "/10 số trùng mẫu").font(.footnote.bold())
             Text("Tệp   " + row.name + "  /  " + row.parent).foregroundColor(.primary)
-            Text("Ảnh   bone_Spine  /  bone_Spine1").foregroundColor(.accentColor)
+            Text(draft.keepMagicLink ? "Mẫu   " + row.name + "  /  " + row.parent : "Mẫu   bone_Spine  /  bone_Spine1").foregroundColor(.accentColor)
             Divider()
             Grid(horizontalSpacing:8,verticalSpacing:9) {
                 GridRow {
                     Text("Trường").gridColumnAlignment(.leading)
                     Text("Tệp").gridColumnAlignment(.trailing)
-                    Text("Ảnh").gridColumnAlignment(.trailing)
+                    Text("Mẫu").gridColumnAlignment(.trailing)
                 }.foregroundColor(.secondary)
                 ForEach(ref.indices,id:\.self) { i in
                     GridRow {

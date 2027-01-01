@@ -15,7 +15,7 @@ extension CustomAvatarProfile {
         presetID = new.id
         let pos: [Float]
         switch new {
-        case .headGroup, .diTat: pos = [0,0,0]
+        case .headGroup, .diTat, .botDiTat: pos = [0,0,0]
         case .aimDrag: pos = AvatarNumbers.drag
         case .aimR8: pos = AvatarNumbers.r8
         case .aimHead: pos = AvatarNumbers.aimHead[0]
@@ -28,6 +28,10 @@ extension CustomAvatarProfile {
         dragValues = nil
         r8Edits = nil
         linkR8 = nil
+        useReferenceAsset = nil
+        onlyFloats = nil
+        mirrorR8 = nil
+        applyNeckSample = nil
         headRows = nil
         headAttachment = new == .aimHead ? true : nil
         headPose = nil
@@ -52,11 +56,12 @@ extension CustomAvatarProfile {
         if preset == .headGroup && name == "Đầu và cổ" { copy.name = preset.title }
         if preset == .neckOne && name == "5 · AIM Neck 1" { copy.name = preset.title }
         if preset == .aimLock && name == "7 · AIM Neck 2" { copy.name = preset.title }
-        if preset == .aimDrag && safeToImport { copy.sharedDrag = sharedDrag }
+        if preset == .aimDrag && !sampleSlot && safeToImport { copy.sharedDrag = sharedDrag }
         return copy
     }
 
     var activeTransform: [Float] {
+        if sampleSlot { return sampleValues(0) }
         switch preset {
         case .aimHead: return headValues(0)
         case .neckOne, .abdomen, .aimLock, .aimMagic:
@@ -69,7 +74,7 @@ extension CustomAvatarProfile {
         case .aimDrag:
             let d = sharedDrag
             return [d[0],d[1],d[2],0,0,0,1,d[3],d[3],1]
-        case .headGroup, .diTat: return [posX,posY,posZ,0,0,0,1,1,1,1]
+        case .headGroup, .diTat, .botDiTat: return [posX,posY,posZ,0,0,0,1,1,1,1]
         }
     }
     static let groupLimits:[Float] = [80,45,55]
@@ -90,14 +95,20 @@ extension CustomAvatarProfile {
             guard (0..<10).contains(index), value.isFinite, abs(value) <= 10 else { return }
         }
         if index >= 7 && value == 0 { return }
-        if usesHeadAttachment && index >= 7 && !(0.1...10).contains(value) { return }
-        if index >= 3 && !preset.isSlot && !usesHeadAttachment && !(preset == .aimDrag && index == 7 && value > 0) { return }
+        if (usesHeadAttachment || sampleSlot) && index >= 7 && !(0.1...10).contains(value) { return }
+        if index >= 3 && !sampleSlot && !preset.isSlot && !usesHeadAttachment && !(preset == .aimDrag && index == 7 && value > 0) { return }
         var t = activeTransform
         t[index] = value
         if index < 3 {
             let axes = editedPositionAxes ?? []
             if !axes.contains(index) { editedPositionAxes = (axes + [index]).sorted() }
             posX = t[0]; posY = t[1]; posZ = t[2]
+        }
+        if sampleSlot {
+            var changes = r8Edits ?? [:]
+            changes[index] = value
+            r8Edits = changes
+            return
         }
         switch preset {
         case .aimDrag:
@@ -106,14 +117,21 @@ extension CustomAvatarProfile {
             var values = r8Edits ?? [:]
             values[index] = value
             r8Edits = values
-        case .diTat, .headGroup: break
+        case .diTat, .headGroup, .botDiTat: break
         }
     }
-    mutating func useR8Reference() {
-        choose(.aimR8)
-        linkR8 = true
-        for (i,v) in AvatarNumbers.r8Linked.enumerated() { edit(i,v) }
-        editedPositionAxes = nil
+    mutating func useReference(_ item: AvatarPreset) {
+        choose(item)
+        if item == .aimMagic {
+            useReferenceAsset = true
+            let row = AvatarNumbers.magicAsset[0]
+            posX = row[0]; posY = row[1]; posZ = row[2]
+        }
+        if item == .aimR8 || item == .aimDrag || item == .neckOne {
+            useReferenceAsset = true
+            let row = sampleValues(0)
+            posX = row[0]; posY = row[1]; posZ = row[2]
+        }
     }
     mutating func selectPreset(_ next:AvatarPreset, keepPosition:Bool) {
         if next == .headGroup {
@@ -129,7 +147,7 @@ extension CustomAvatarProfile {
         }
         let transferringSlot = (preset == .aimDrag || preset == .aimR8) && (next == .aimDrag || next == .aimR8)
         let axes = keepPosition && transferringSlot ? (editedPositionAxes ?? []) : []
-        if next == .aimR8 { useR8Reference() } else { choose(next) }
+        useReference(next)
         if next == .aimHead || next.attachmentTemplate != nil {
             // Previous size overrides must not silently mask the chosen preset.
             for key in ["head","wide","depth"] { dimensions?.removeValue(forKey:key) }
@@ -207,6 +225,15 @@ extension CustomAvatarProfile {
     }
     var avatarRequest: [String:Any] {
         var message = bodyRequest
+        if let key = sampleKey {
+            message["sample"] = key
+            message["onlyFloats"] = onlyFloats == true
+            if key == "neck" { message["sourceSlot"] = neckFromSource }
+            message["mirrorR8"] = preset == .aimR8 && mirrorR8 != false
+            if sampleSlot, let edits = r8Edits {
+                message["slotEdits"] = Dictionary(uniqueKeysWithValues: edits.map { (String($0.key),$0.value) })
+            }
+        }
         if preset == .aimHead && !usesHeadAttachment {
             message["headScales"] = ["M":headScales(0), "F":headScales(1)]
         }
@@ -217,6 +244,8 @@ extension CustomAvatarProfile {
         if let axes = editedPositionAxes, axes.count > 3 || Set(axes).count != axes.count || !axes.allSatisfy({ (0...2).contains($0) }) { return false }
         if let d = dragValues, !AvatarNumbers.valid(d,count:4) || d[3] <= 0 { return false }
         guard supported, linkR8 != true || preset.isSlot || preset == .aimHead else { return false }
+        if useReferenceAsset == true && !sampleSlot && !referenceMagic { return false }
+        if sampleSlot && (linkR8 == true || !(0...1).allSatisfy({ AvatarNumbers.validHeadRow(sampleValues($0)) })) { return false }
         if headAttachment == true && preset != .aimHead { return false }
         if let rows = headRows, preset != .aimHead || !AvatarNumbers.validHeadRows(rows) { return false }
         if preset == .aimHead && !AvatarNumbers.validHeadRows([headValues(0),headValues(1)]) { return false }
@@ -227,7 +256,7 @@ extension CustomAvatarProfile {
         }
         if preset == .headGroup && (0...2).contains(where: { abs(activeTransform[$0]) > Self.groupLimits[$0] }) { return false }
         if let edits = r8Edits {
-            guard (preset.isSlot || preset == .aimHead || usesHeadAttachment), edits.count <= 10,
+            guard (sampleSlot || preset.isSlot || preset == .aimHead || usesHeadAttachment), edits.count <= 10,
                   edits.allSatisfy({ (0..<10).contains($0.key) && $0.value.isFinite && abs($0.value) <= 10 && ($0.key < 7 || $0.value != 0) }),
                   !(3...6).allSatisfy({ edits[$0] == 0 }) else { return false }
         }
@@ -411,7 +440,7 @@ struct AvatarPage: View {
                         .surface()
                     }
                     if draft.preset == .aimMagic, let bytes = session.source {
-                        AttachmentAuditCard(source:bytes).id(session.opened)
+                        AttachmentAuditCard(source:bytes,draft:draft).id(session.opened)
                     }
                     DisclosureGroup("Kích thước đầu") {
                         VStack(spacing:12) {
@@ -430,7 +459,7 @@ struct AvatarPage: View {
                     outputSettings
                     Button(action:process) {
                         Label("Tạo tệp " + (draft.preset.title.components(separatedBy:" · ").last ?? "Avatar"),systemImage:"wand.and.stars")
-                    }.buttonStyle(AccentButton()).disabled(session.source == nil || ((draft.preset.isSlot || draft.usesHeadAttachment) && selectedPair == nil))
+                    }.buttonStyle(AccentButton()).disabled(session.source == nil || ((draft.sampleSlot || draft.preset.isSlot || draft.usesHeadAttachment) && selectedPair == nil))
                     if let patch = result { resultPanel(patch) }
                 }
                 if !store.customProfiles.isEmpty {
@@ -673,7 +702,7 @@ private struct SharedPresetEditor: View {
     private var group: Bool { draft.preset == .headGroup }
     private var chooser: some View {
         Menu {
-            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .aimMagic]) { item in
+            ForEach([AvatarPreset.headGroup, .diTat, .aimDrag, .aimR8, .aimHead, .neckOne, .abdomen, .aimLock, .aimMagic, .botDiTat]) { item in
                 Button {
                     if item != draft.preset {
                         draft.selectPreset(item,keepPosition:keepPosition)
@@ -714,6 +743,10 @@ private struct SharedPresetEditor: View {
     }
     private func placement(_ label:String, _ drop:Float, _ front:Float) -> some View {
         Button {
+            if drop == 0 && draft.preset == .neckOne {
+                draft.headPose = nil
+                return
+            }
             poseBinding(0).wrappedValue = drop
             poseBinding(1).wrappedValue = front
             poseBinding(2).wrappedValue = 0
@@ -729,7 +762,7 @@ private struct SharedPresetEditor: View {
     private var poseFields:some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Text(group ? "Tư thế" : "AIM TUỲ CHỈNH").font(.system(.headline,design:.rounded)).lineLimit(1).minimumScaleFactor(0.76)
+                Text(draft.preset == .neckOne ? "Thông số preset đầu" : (group ? "Tư thế" : "AIM TUỲ CHỈNH")).font(.system(.headline,design:.rounded)).lineLimit(1).minimumScaleFactor(0.76)
                 Spacer()
                 Button("Theo tệp") {
                     draft.headPose = nil
@@ -753,10 +786,14 @@ private struct SharedPresetEditor: View {
     private var aimHead: Bool { draft.preset == .aimHead }
     private var r8: Bool { draft.preset.isSlot }
     private var swap: Bool { draft.preset == .diTat }
-    private var available: Bool { !(r8 || draft.usesHeadAttachment) || pair != nil }
+    private var available: Bool { !(draft.sampleSlot || r8 || draft.usesHeadAttachment) || pair != nil }
 
     private func binding(_ index:Int) -> Binding<Float> {
         Binding(get: {
+            if draft.neckFromSource, let current = pair {
+                return draft.r8Edits?[index] ?? current.both[previewSex].values[index]
+            }
+            if draft.sampleSlot { return draft.sampleValues(slotSex)[index] }
             if draft.usesHeadAttachment, let current = pair {
                 return draft.attachmentValues(previewSex,original:current.both[previewSex].values)[index]
             }
@@ -773,7 +810,7 @@ private struct SharedPresetEditor: View {
     private func field(_ index:Int, _ title:String) -> some View {
         let scale = index >= 7
         let bounds:ClosedRange<Float>
-        if draft.usesHeadAttachment { bounds = scale ? 0.1...10 : -10...10 }
+        if draft.sampleSlot || draft.usesHeadAttachment { bounds = scale ? 0.1...10 : -10...10 }
         else { bounds = scale ? (drag ? 0.01...5 : -5...5) : (index < 3 ? -1...1 : -5...5) }
         let unit:Float = index == 0 ? 0.025 : (scale ? 0.05 : 0.01)
         return PresetNumber(title:title,value:binding(index),range:bounds,
@@ -782,32 +819,53 @@ private struct SharedPresetEditor: View {
     private var status: some View {
         HStack(spacing:9) {
             Image(systemName:available ? "link" : "exclamationmark.triangle")
-            Text(available ? "Đồng bộ Nam và Nữ" : "Chưa đủ hai điểm gắn").font(.subheadline.bold())
+            Text(available ? scope : "Chưa đủ hai điểm gắn").font(.subheadline.bold())
             Spacer(minLength:2)
-            Button((aimHead || draft.usesHeadAttachment) ? "Đặt lại mẫu" : ((r8 || group) ? "Theo tệp" : "Mặc định")) {
+            Button((aimHead || draft.usesHeadAttachment || draft.sampleKey != nil) ? "Đặt lại mẫu" : ((r8 || group) ? "Theo tệp" : "Mặc định")) {
                 let current = draft.preset
                 let pose = draft.headPose
                 let imported = draft.headRows
                 let attachment = draft.usesHeadAttachment
-                draft.choose(current)
+                if draft.sampleKey != nil || current == .aimMagic { draft.useReference(current) } else { draft.choose(current) }
                 if current == .aimHead {
                     draft.headRows = imported
                     draft.headAttachment = attachment
                     for key in ["head","wide","depth"] { draft.dimensions?.removeValue(forKey:key) }
                 }
-                if current != .headGroup { draft.headPose = pose }
+                if current != .headGroup && current != .neckOne { draft.headPose = pose }
+                if current == .neckOne {
+                    for key in ["head","wide","depth"] { draft.dimensions?.removeValue(forKey:key) }
+                }
             }.font(.caption.bold()).padding(.vertical,7)
         }.foregroundColor(available ? Color.accentColor : Color.orange)
     }
     @ViewBuilder private var attachmentPanel: some View {
-        Text("bone_Left_Weapon → " + draft.preset.attachmentName).font(.footnote.monospaced()).textSelection(.enabled)
-        Text("Cha mới · bone_Spine1").font(.footnote.monospaced()).foregroundColor(Color.accentColor)
+        if draft.preset == .aimMagic {
+            Picker("Mẫu AIM Magic",selection:Binding(get:{ draft.referenceMagic },set:{ fresh in
+                let pose = draft.headPose
+                let only = draft.onlyFloats
+                if fresh { draft.useReference(.aimMagic) } else { draft.choose(.aimMagic) }
+                draft.onlyFloats = only
+                draft.headPose = pose
+            })) {
+                Text("Mới · 10×").tag(true)
+                Text("Cũ · 8,888×").tag(false)
+            }.pickerStyle(.segmented)
+            floatMode
+        }
+        if draft.keepMagicLink {
+            Text("Giữ tên và xương cha của điểm gắn.").hint()
+        } else {
+            Text("bone_Left_Weapon → " + draft.preset.attachmentName).font(.footnote.monospaced()).textSelection(.enabled)
+            Text("Cha mới · bone_Spine1").font(.footnote.monospaced()).foregroundColor(Color.accentColor)
+        }
         if let pair {
             let male = draft.attachmentValues(0,original:pair.male.values)
             let female = draft.attachmentValues(1,original:pair.female.values)
             let saved = draft.selectedAttachment
             if draft.preset == .aimMagic {
-                Text("Tỉ lệ 8.888 thuộc điểm gắn. Không có thông số vùng trúng đạn đã xác minh trong mẫu này.").hint()
+                Text(draft.referenceMagic ? "20 Float32 · Mỗi bên có giá trị xoay X riêng. Chỉnh một dòng sẽ đồng bộ dòng đó cho Nam và Nữ." : "10 Float32 dùng chung cho Nam và Nữ.").hint()
+                Text("Tỉ lệ thuộc điểm gắn. Tệp không xác nhận vùng trúng đạn.").hint()
             } else if draft.preset == .abdomen {
                 Text("Mẫu đặt 7 số. Xoay X, Z và W theo tệp riêng của từng nhân vật, trừ khi bạn tự chỉnh.").hint()
             } else {
@@ -847,8 +905,8 @@ private struct SharedPresetEditor: View {
     @ViewBuilder private func attachmentField(_ i: Int, fromFile: Bool) -> some View {
         let edited = draft.r8Edits?[i] != nil
         field(i,BodyLayout.titles[i] + (fromFile && !edited ? " · Theo tệp" : ""))
-        if edited && fromFile {
-            Button("Lấy lại " + BodyLayout.titles[i] + " từ tệp") {
+        if edited && (fromFile || draft.preset == .aimMagic) {
+            Button("Lấy lại " + BodyLayout.titles[i] + (fromFile ? " từ tệp" : " từ mẫu")) {
                 draft.r8Edits?.removeValue(forKey:i)
                 if draft.r8Edits?.isEmpty == true { draft.r8Edits = nil }
             }.buttonStyle(.borderless).font(.footnote)
@@ -874,8 +932,135 @@ private struct SharedPresetEditor: View {
             }
         }
     }
+    private var maleOnly: Bool { draft.sampleSlot && r8 && draft.mirrorR8 == false }
+    private var slotSex: Int { maleOnly ? 0 : previewSex }
+    private var scope: String { maleOnly ? "Điểm gắn Nam" : "Đồng bộ Nam và Nữ" }
+    private var floatMode: some View {
+        Picker("Dữ liệu mẫu",selection:Binding(get:{ draft.onlyFloats == true },set:{ draft.onlyFloats = $0 })) {
+            Text("Đủ mẫu").tag(false)
+            Text("Chỉ Float32").tag(true)
+        }.pickerStyle(.segmented)
+    }
+    private var sampleMode: some View {
+        VStack(alignment:.leading,spacing:10) {
+            floatMode
+            if draft.preset == .botDiTat {
+                Text("50 Float32 · Nam 29 · Nữ 21").font(.subheadline.bold())
+                Text(draft.onlyFloats == true ? "Giữ nguyên tên và liên kết xương của tệp đã nạp." : "Mẫu đổi 5 tên xương, gồm cổ và hông của cả hai nhân vật. Giữ nguyên xương cha.").hint()
+                Text("Giá trị 500 nằm ở ma trận ngón tay trái của Nữ. Mẫu chỉnh mô hình, không tự ngắm hoặc bắn.").hint()
+            } else {
+                if r8 {
+                    Toggle("Áp dụng điểm gắn cho cả Nữ",isOn:Binding(get:{ draft.mirrorR8 != false },set:{ draft.mirrorR8 = $0 }))
+                        .font(.subheadline)
+                    Text(maleOnly ? "Như tệp R8 bạn gửi. Chỉ 10 số của Nam thay đổi. Điểm gắn Nữ giữ nguyên." : "Tệp R8 chỉ có dữ liệu sửa ở Nam. Infinity áp dụng cùng 10 số cho Nữ.").hint()
+                } else {
+                    Text("20 Float32 · Nam 10 · Nữ 10").font(.subheadline.bold())
+                    Text("Mỗi nhân vật giữ bộ số riêng của mẫu USP. Khi bạn chỉnh một dòng, cả hai cùng nhận giá trị đó.").hint()
+                }
+                Text(draft.onlyFloats == true ? "Giữ tên và xương cha của điểm gắn." : "bone_Left_Weapon → bone_Head · Cha mới bone_Spine1").hint()
+                if available {
+                    DisclosureGroup(maleOnly ? "Chỉnh 10 số của Nam" : "Chỉnh 10 số · " + (slotSex == 0 ? "Nam" : "Nữ")) {
+                        VStack(alignment:.leading,spacing:12) {
+                            ForEach(0..<10,id:\.self) { i in
+                                field(i,BodyLayout.titles[i])
+                                if draft.r8Edits?[i] != nil {
+                                    Button("Khôi phục " + BodyLayout.titles[i]) {
+                                        draft.r8Edits?.removeValue(forKey:i)
+                                        if draft.r8Edits?.isEmpty == true { draft.r8Edits = nil }
+                                        draft.editedPositionAxes?.removeAll(where:{ $0 == i })
+                                    }.font(.caption.bold()).buttonStyle(.borderless)
+                                }
+                            }
+                        }.padding(.top,8)
+                    }.font(.subheadline)
+                }
+                Button(r8 ? "Theo tệp đã nạp" : "Dùng Drag bản cũ") {
+                    let current = draft.preset
+                    let pose = draft.headPose
+                    draft.choose(current)
+                    draft.headPose = pose
+                }.font(.footnote.bold()).buttonStyle(.bordered)
+            }
+        }
+    }
+    @State private var neckField: Int?
+    private var neckMode: Binding<Int> {
+        Binding(get:{
+            if draft.sampleKey != "neck" { return 2 }
+            return draft.neckFromSource ? 0 : 1
+        },set:{ mode in
+            let pose = draft.headPose
+            if mode == 2 { draft.choose(.neckOne) }
+            else {
+                draft.useReference(.neckOne)
+                draft.applyNeckSample = mode == 1
+            }
+            draft.headPose = pose
+            neckField = nil
+        })
+    }
+    private func neckTable(_ slot: AvatarNumbers.Slot) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("Điểm gắn · " + slot.title).font(.subheadline.bold())
+            Text("Chạm vào một dòng để chỉnh cả Nam và Nữ. Các dòng khác giữ giá trị riêng.").hint()
+            HStack(spacing:6) {
+                Text("Trường").frame(width:66,alignment:.leading)
+                Text("Gốc").frame(maxWidth:.infinity,alignment:.trailing)
+                Text("Đang dùng").frame(maxWidth:.infinity,alignment:.trailing)
+                Color.clear.frame(width:14,height:1)
+            }.font(.caption.bold()).foregroundColor(.secondary)
+            ForEach(0..<10,id:\.self) { i in
+                let source = slot.values[i]
+                let value = binding(i).wrappedValue
+                Divider()
+                Button {
+                    neckField = neckField == i ? nil : i
+                } label: {
+                    HStack(spacing:6) {
+                        Text(BodyLayout.titles[i]).frame(width:66,alignment:.leading)
+                        Text(String(source)).foregroundColor(.secondary).frame(maxWidth:.infinity,alignment:.trailing)
+                        Text(String(value)).foregroundColor(value.bitPattern == source.bitPattern ? Color.primary : Color.accentColor)
+                            .frame(maxWidth:.infinity,alignment:.trailing)
+                        Image(systemName:neckField == i ? "chevron.up" : "pencil").frame(width:14)
+                    }.monospacedDigit().font(.caption).lineLimit(1).minimumScaleFactor(0.62)
+                        .frame(minHeight:38).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if neckField == i {
+                    field(i,BodyLayout.titles[i])
+                    if draft.r8Edits?[i] != nil {
+                        Button(draft.neckFromSource ? "Khôi phục dòng gốc" : "Khôi phục dòng theo mẫu") {
+                            draft.r8Edits?.removeValue(forKey:i)
+                            if draft.r8Edits?.isEmpty == true { draft.r8Edits = nil }
+                            draft.editedPositionAxes?.removeAll(where:{ $0 == i })
+                        }.font(.footnote.bold()).buttonStyle(.borderless)
+                    }
+                }
+            }
+        }
+    }
+    @ViewBuilder private var neckPanel: some View {
+        Picker("Mẫu điểm gắn",selection:neckMode) {
+            Text("Tệp gốc").tag(0)
+            Text("AIM Neck").tag(1)
+            Text("Mẫu cũ").tag(2)
+        }.pickerStyle(.segmented)
+        if draft.sampleKey == "neck" {
+            if draft.neckFromSource {
+                Text("Tệp gốc giữ tên và xương cha. Chỉ các số bạn chỉnh mới được ghi.").hint()
+            } else {
+                floatMode
+                Text(draft.onlyFloats == true ? "Ghi 10 số mỗi bên và giữ liên kết hiện tại." : "Đổi điểm gắn tay trái thành bone_Head, nối với bone_Spine1. Xương đầu thật vẫn giữ mã riêng.").hint()
+            }
+            if let pair { neckTable(pair.both[previewSex]) }
+            else { Text("Tệp cần có đủ điểm gắn Nam và Nữ.").hint() }
+        } else { attachmentPanel }
+    }
     @ViewBuilder private var descriptionPanel: some View {
-        if aimHead {
+        if draft.preset == .neckOne {
+            neckPanel
+        } else if draft.sampleKey != nil {
+            sampleMode
+        } else if aimHead {
             aimHeadPanel
         } else if draft.preset.attachmentTemplate != nil {
             attachmentPanel
@@ -887,7 +1072,7 @@ private struct SharedPresetEditor: View {
                         Text(found.renamed ? "Đã nhận diện điểm gắn đổi tên" : "bone_Left_Weapon").font(.caption.monospaced()).foregroundColor(Ink.muted)
                     }
                     Spacer()
-                    Button("Mẫu R8") { let pose = draft.headPose; draft.useR8Reference(); draft.headPose = pose }.font(.caption.bold()).buttonStyle(.bordered)
+                    Button("Mẫu R8") { let pose = draft.headPose; draft.useReference(.aimR8); draft.headPose = pose }.font(.caption.bold()).buttonStyle(.bordered)
                 }
                 Text(draft.linkR8 == true ? "CSV · bone_Head → bone_Spine1 · Nam và Nữ" : "Theo tệp · Giữ liên kết").hint()
                 Text("Đã chỉnh \(draft.r8Edits?.count ?? 0)/10 thông số. Thanh chưa chỉnh hiển thị số của nhân vật đang xem.").hint()
@@ -897,7 +1082,12 @@ private struct SharedPresetEditor: View {
         } else if group {
             Text("Đầu và cổ di chuyển cùng nhau. Chỉnh tư thế sẽ hiện lại đầu nếu tệp đã cắt đầu.").hint()
         } else if drag {
-            Text("AIM Drag · Điểm gắn lưng của cả hai nhân vật. Tỉ lệ X âm, Y dương và Z bằng 1.").hint()
+            Text("Drag bản cũ · Điểm gắn lưng của cả hai nhân vật. Tỉ lệ X âm, Y dương và Z bằng 1.").hint()
+            Button("Dùng mẫu USP mới") {
+                let pose = draft.headPose
+                draft.useReference(.aimDrag)
+                draft.headPose = pose
+            }.font(.footnote.bold()).buttonStyle(.bordered)
         } else {
             Text("Đổi tên cổ và hông hai chiều. Chỉ trục vị trí bạn chỉnh mới ghi vào xương đầu.").hint()
         }
@@ -951,7 +1141,7 @@ private struct SharedPresetEditor: View {
                 descriptionPanel
                 Divider()
                 poseFields
-                if !group && !aimHead && !draft.usesHeadAttachment && available {
+                if draft.sampleKey == nil && !group && !aimHead && !draft.usesHeadAttachment && available {
                     Divider()
                     Text(swap ? "VỊ TRÍ CỤC BỘ CỦA ĐẦU" : "VỊ TRÍ ĐIỂM GẮN").smallTitle()
                     field(0,"Vị trí X · Lên / xuống")

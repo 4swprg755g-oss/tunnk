@@ -4,7 +4,7 @@ import CryptoKit
 enum AvatarPreset: Int, CaseIterable, Identifiable {
     // IDs 13, 18 and 19 are retired. Never assign a removed ID to another preset.
     case diTat = 1, aimDrag = 2, aimR8 = 11, headGroup = 12, aimHead = 14
-    case neckOne = 15, abdomen = 16, aimLock = 17, aimMagic = 20
+    case neckOne = 15, abdomen = 16, aimLock = 17, aimMagic = 20, botDiTat = 21
     var id: Int { rawValue }
     var needsExternalAsset: Bool { self == .headGroup }
     var attachmentName: String { self == .aimMagic ? "bone_Spine" : "bone_Head" }
@@ -41,6 +41,7 @@ enum AvatarPreset: Int, CaseIterable, Identifiable {
         case .abdomen: return "6 · AIM Bụng"
         case .aimLock: return "7 · AIMLOCK"
         case .aimMagic: return "9 · AIMMAGIC"
+        case .botDiTat: return "10 · AIMBOT Dị Tật"
         }
     }
 }
@@ -80,7 +81,35 @@ struct CustomAvatarProfile: Identifiable, Codable {
     var dragY: Float? = nil
     var editedPositionAxes: [Int]? = nil
     var headPose: [String:Float]? = nil
-    var selectedAttachment: [Float?]? { preset.attachmentTemplate }
+    var selectedAttachment: [Float?]? { sampleKey == "neck" ? nil : preset.attachmentTemplate }
+    // Absent in older share codes. Keep their original writer and slot choices.
+    var useReferenceAsset: Bool? = nil
+    var onlyFloats: Bool? = nil
+    var mirrorR8: Bool? = nil
+    var applyNeckSample: Bool? = nil
+    var neckFromSource: Bool { sampleKey == "neck" && applyNeckSample != true }
+    var sampleKey: String? {
+        if preset == .botDiTat { return "botDiTat" }
+        guard useReferenceAsset == true else { return nil }
+        switch preset {
+        case .aimDrag: return "dragUSP"
+        case .neckOne: return "neck"
+        case .aimR8: return "r8"
+        default: return nil
+        }
+    }
+    var sampleSlot: Bool { sampleKey != nil && preset != .botDiTat }
+    func sampleValues(_ sex: Int) -> [Float] {
+        let values: [Float]
+        switch preset {
+        case .neckOne: values = AvatarNumbers.neckAsset[sex]
+        case .aimDrag: values = AvatarNumbers.dragUSP[sex]
+        default: values = AvatarNumbers.r8Linked
+        }
+        return values.indices.map { r8Edits?[$0] ?? values[$0] }
+    }
+    var referenceMagic: Bool { preset == .aimMagic && useReferenceAsset == true }
+    var keepMagicLink: Bool { preset == .aimMagic && onlyFloats == true }
     var linkR8: Bool? = nil
     var r8Edits: [Int:Float]? = nil
     // Missing in build 112 share codes, which only resized the existing head.
@@ -89,6 +118,10 @@ struct CustomAvatarProfile: Identifiable, Codable {
         selectedAttachment != nil || (preset == .aimHead && headAttachment == true)
     }
     func attachmentValues(_ sex: Int, original: [Float]) -> [Float] {
+        if referenceMagic {
+            let values = AvatarNumbers.magicAsset[sex]
+            return values.indices.map { r8Edits?[$0] ?? values[$0] }
+        }
         guard let values = selectedAttachment else { return headValues(sex) }
         guard original.count == values.count else { return [] }
         return values.indices.map { i in r8Edits?[i] ?? values[i] ?? original[i] }
@@ -256,12 +289,26 @@ final class UnityFSEngine {
 }
 
 enum AvatarNumbers {
+    // Source UnityFS, after block expansion. The rotation X components differ.
+    static let magicAsset: [[Float]] = [
+        [0.953339994, -0.99851501, -0.310763001, 0.00633999845, 0.0412559994, -0.0370349996, 0.998441994, 10, 10, 10],
+        [0.953339994, -0.99851501, -0.310763001, 0.00633999985, 0.0412559994, -0.0370349996, 0.998441994, 10, 10, 10]
+    ]
     static let magic: [Float] = [
         0.35400003, -0.0035150382, -0.0007629738,
         0.0063397544, 0.04125602, -0.03703474, 0.99844205,
         8.888, 8.888, 8.888
     ]
 
+    // Same decimal Float32 values as the two source rows in ModelSource/samples.json.
+    static let neckAsset: [[Float]] = [
+        [-0.143957391, -0.0102023827, -6.00741643e-08, 6.18079128e-14, 3.99176855e-07, -0.143920109, 0.99589324, 1.55555546, 1.55555546, 1.55555546],
+        [-0.143957391, -0.0102023827, -6.00741643e-08, 6.18079128e-14, 3.99176855e-07, -0.143920109, 0.99589324, 1.5, 1.5, 1.5]
+    ]
+    static let dragUSP: [[Float]] = [
+        [-0.317272276, -0.00395274302, -1.99999999e-06, 0, 2.68632102, -7.99999998e-06, -1.29999999e-05, 1.55555558, 1.55555558, 1.55555558],
+        [-0.310743719, -0.00395374279, -1.99999999e-06, 0, 2.68632102, -7.99999998e-06, -1.29999999e-05, 1.5, 1.5, 1.5]
+    ]
     static let drag: [Float] = [-0.3133402466773987, -0.07463853806257248, -0.01, 1.5555556]
     // Position XYZ, rotation XYZW and scale XYZ, from the paired source asset.
     static let r8:[Float] = [

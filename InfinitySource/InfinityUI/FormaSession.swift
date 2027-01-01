@@ -68,6 +68,7 @@ private struct FormaResult: Decodable {
     let state: FormaValues?
     let frame: FormaFrame?
     let data, doc, text, failure: String?
+    let sampleRows: [[String]]?
 }
 private struct FormaIssue: LocalizedError {
     let message: String
@@ -346,14 +347,19 @@ final class FormaSession: ObservableObject {
         }
         return bytes
     }
-    func prepareAvatar(_ draft: CustomAvatarProfile, keep: Bool) throws -> Data {
+    func prepareAvatar(_ draft: CustomAvatarProfile, keep: Bool) throws -> (data: Data, report: String, rows: [PatchChangeRow]) {
         var message = draft.avatarRequest
         message["keep"] = keep
         let answer = try call(message)
         guard let text = answer.data, let data = Data(base64Encoded:text) else {
             throw FormaIssue("Không thể chuẩn bị dữ liệu Avatar.")
         }
-        return data
+        guard draft.sampleKey != nil else { return (data,"",[]) }
+        guard let rows = answer.sampleRows, rows.allSatisfy({ $0.count == 3 }), let report = answer.text else {
+            throw FormaIssue("Chưa xác minh được dữ liệu mẫu. Hãy kiểm tra FormaCore trong bản dựng.")
+        }
+        let changes = rows.map { PatchChangeRow(field:$0[0],beforeVal:$0[1],afterVal:$0[2]) }
+        return (data,report,changes)
     }
 
     func snapshot(_ data:Data, sex:String) throws -> FormaFrame {

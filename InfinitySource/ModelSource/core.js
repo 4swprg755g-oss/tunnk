@@ -1,3 +1,4 @@
+import {applySample} from './samples.js'
 import {surface} from './surface.js'
 import {equalBuffers,places} from './skin.js'
 import {decodeHeads,encodeHeads,allowMesh,adjusted,summary} from './head.js'
@@ -486,6 +487,10 @@ function prepareAvatar(request){
    group=''
    accepted=true
    return answer
+  }
+  if(request.op==='prepareAvatar'&&request.sample){
+   const {output,text,sampleRows}=applySample(data,request,S)
+   return {data:encode(output),text,sampleRows}
   }
   return {data:encode(data),text:details(data)}
  }finally{if(!accepted)S=previous}

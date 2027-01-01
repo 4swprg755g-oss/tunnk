@@ -10,7 +10,10 @@ struct AvatarWriter {
         let pair = try AvatarNumbers.resolveR8(data)
         for (sex,item) in pair.both.enumerated() {
             let expected = draft.attachmentValues(sex,original:original.both[sex].values)
-            guard item.bone.name == draft.preset.attachmentName, item.bone.parent == 0xa41ff7b2,
+            let before = original.both[sex].bone
+            let name = draft.keepMagicLink ? before.name : draft.preset.attachmentName
+            let parent = draft.keepMagicLink ? before.parent : 2753558450
+            guard item.bone.name == name, item.bone.parent == parent,
                   item.values.count == 10, expected.count == 10 else {
                 throw AvatarNumbers.Issue(draft.preset.title + " · Sai liên kết điểm gắn của " + item.title)
             }
@@ -28,7 +31,25 @@ struct AvatarWriter {
         let original = try AvatarNumbers.resolveR8(source)
         // Reuse the validated string/parent rewrite. The name may get shorter,
         // so resolve the offsets again by the stable ID, never by the new name.
-        var bytes = try session.dragPatch(base,name:name,values:AvatarNumbers.drag,action:draft.preset == .aimMagic ? "magicAttachment" : "linkR8").outputData
+        var bytes = base
+        if draft.preset == .aimMagic {
+            guard let layout = BodyLayout.match(base) else { throw AvatarNumbers.Issue("Thiếu khung xương AIM Magic.") }
+            for slot in try AvatarNumbers.resolveR8(base).both {
+                let bone = slot.bone
+                let hand = bone.parent == 1892485702 && bone.name == "bone_Left_Weapon"
+                let linked = bone.parent == 2753558450 && ["bone_Spine","bone_Head"].contains(bone.name)
+                let rig = layout.bones.filter { $0.rig == bone.rig }
+                guard hand || linked,
+                      rig.contains(where: { $0.key == 2753558450 && $0.name == "bone_Spine1" }),
+                      rig.contains(where: { $0.key == 1892485702 && $0.name == "bone_LeftHand" }) else {
+                    throw AvatarNumbers.Issue("AIM Magic · Cấu trúc điểm gắn của " + slot.title + " đã đổi. Chưa xuất tệp.")
+                }
+            }
+        }
+        if !draft.keepMagicLink {
+            let action = draft.preset == .aimMagic ? "magicAttachment" : "linkR8"
+            bytes = try session.dragPatch(base,name:name,values:AvatarNumbers.drag,action:action).outputData
+        }
         guard bytes.count == source.count else { throw AvatarNumbers.Issue("Sai dung lượng khi đổi liên kết.") }
         let pair = try AvatarNumbers.resolveR8(bytes)
         for (sex,item) in pair.both.enumerated() {
@@ -45,8 +66,12 @@ struct AvatarWriter {
         var changes = [PatchChangeRow]()
         for (before,after) in zip(original.both,verified.both) {
             let prefix = after.title + " · "
-            changes.append(PatchChangeRow(field:prefix+"Tên",beforeVal:before.bone.name,afterVal:after.bone.name))
-            changes.append(PatchChangeRow(field:prefix+"Cha",beforeVal:before.bone.parent == 0xa41ff7b2 ? "bone_Spine1" : "bone_LeftHand",afterVal:"bone_Spine1"))
+            if before.bone.name != after.bone.name {
+                changes.append(PatchChangeRow(field:prefix+"Tên",beforeVal:before.bone.name,afterVal:after.bone.name))
+            }
+            if before.bone.parent != after.bone.parent {
+                changes.append(PatchChangeRow(field:prefix+"Cha",beforeVal:"bone_LeftHand",afterVal:"bone_Spine1"))
+            }
             for i in 0..<10 {
                 changes.append(PatchChangeRow(field:prefix+BodyLayout.titles[i],
                     beforeVal:String(before.values[i]),afterVal:String(after.values[i])))
@@ -55,7 +80,8 @@ struct AvatarWriter {
         let count = draft.selectedAttachment.map { values in
             values.indices.filter { values[$0] != nil || draft.r8Edits?[$0] != nil }.count
         } ?? 10
-        let summary = draft.preset.title + " · " + String(count) + " thông số mỗi bên · Đã kiểm tra 20 Float32\n" + draft.preset.attachmentName + " · Cha bone_Spine1 · Điểm gắn tay trái"
+        let link = draft.keepMagicLink ? "Chỉ Float32 · Giữ tên và xương cha" : draft.preset.attachmentName + " · Cha bone_Spine1 · Điểm gắn tay trái"
+        let summary = draft.preset.title + " · " + String(count) + " thông số mỗi bên · Đã kiểm tra 20 Float32\n" + link
         return try AvatarNumbers.makeResult(bytes,name:name,original:source,summary:summary,changes:changes)
     }
 
@@ -65,7 +91,12 @@ struct AvatarWriter {
         if draft.preset.needsExternalAsset && !session.externalReady {
             throw AvatarNumbers.Issue("Chọn tệp UnityFS từ bên ngoài trước khi chỉnh đầu và cổ.")
         }
-        let base = try session.prepareAvatar(draft,keep:true)
+        let prepared = try session.prepareAvatar(draft,keep:true)
+        let base = prepared.data
+        if draft.sampleKey != nil {
+            guard let original = session.source else { throw AvatarNumbers.Issue("Nạp tệp trước khi chỉnh.") }
+            return try AvatarNumbers.makeResult(base,name:name,original:original,summary:prepared.report,changes:prepared.rows)
+        }
         switch draft.preset {
         case .headGroup:
             guard let original = session.source else { throw AvatarNumbers.Issue("Nạp tệp trước khi chỉnh.") }
@@ -112,6 +143,7 @@ struct AvatarWriter {
                 return try session.alignHead(patch,key:3097930275,label:"AIM R8")
             }
             return patch
+        case .botDiTat: throw AvatarNumbers.Issue("Thiếu mẫu AIMBOT Dị Tật.")
         case .diTat: return try AvatarNumbers.exchange(draft,to:base,name:name)
         }
     }
