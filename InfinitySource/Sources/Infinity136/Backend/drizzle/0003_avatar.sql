@@ -1,0 +1,1 @@
+ALTER TABLE service ADD COLUMN avatar TEXT NOT NULL DEFAULT '{}';
